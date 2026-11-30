@@ -42,21 +42,17 @@ actually enforcing.
      docs/content-only package.
    - Identify ESLint major/version and plugin versions.
 
-2. **Extract resolved rules**
-   - Prefer the helper script in `scripts/eslint-rule-audit.mjs`.
-   - Run it against the target repo. The plugin is installed outside the project, so always address
-     the script through `${CLAUDE_PLUGIN_ROOT}` rather than a relative or guessed path:
-
-     ```bash
-     node "${CLAUDE_PLUGIN_ROOT}/skills/craft-lint/scripts/eslint-rule-audit.mjs" /absolute/path/to/target-repo
-     ```
-
-   - The script writes evidence under the target repo:
-     - `.craftsman/lint-audit/resolved-print-config-results.json`
-     - `.craftsman/lint-audit/resolved-print-config-summary.json`
-     - `.craftsman/lint-audit/standard-rule-gap-matrix.json`
-     - `.craftsman/lint-audit/standard-rule-gap-matrix.md`
-     - `.craftsman/lint-audit/top-project-gap-summary.json`
+2. **Extract resolved rules** (mandatory; do it by hand with the project's own ESLint)
+   - Read `references/resolved-rule-extraction.md` and follow it. In short: for each package that has
+     ESLint, run the project's already-installed ESLint binary
+     (`./node_modules/.bin/eslint --print-config <representative-file>`, from that package's
+     directory) and read the `rules` object from the JSON it prints.
+   - Never fetch ESLint from a registry to run this. Use the version the project installed; if none
+     is installed, that is a finding (record `no-eslint-bin`) and you fall back to reading the
+     config files.
+   - Classify each rule in the standard list as error / warn / off / missing, per package, and write
+     the evidence under `.craftsman/lint-audit/` in the target repo (the file layout is in the
+     reference).
 
 3. **Compare to the standard**
    - Read `references/standard.md`.
@@ -86,6 +82,7 @@ actually enforcing.
 ## Reference index
 
 - `references/standard.md` — version policy, context presets, rule contract, migration sequence.
+- `references/resolved-rule-extraction.md` — the by-hand `--print-config` procedure: which commands, what to read, the 30 standard rules, status codes and failure handling.
 
 ## Audit checklist (for craft-audit)
 
@@ -110,11 +107,11 @@ Forbidden: `###` headings; `## ID · 🔴 · open` shorthand; severity/status as
       domain N-A or partial with a one-line reason and stop — do not force ESLint 10. → SKILL.md
       Applicability
 - [ ] Inventory ESLint/package/plugin versions, config files, lint scripts, formatter config, TS strictness, CI lint gates, and pre-commit/lint-staged setup. → `references/standard.md` § Version Policy
-- [ ] Run resolved-rule extraction with `scripts/eslint-rule-audit.mjs` or document why it cannot run. → `scripts/eslint-rule-audit.mjs`
+- [ ] Run resolved-rule extraction by hand with the project's installed ESLint (`--print-config` on a representative file per package) and classify the 30 standard rules, or document why it cannot run. → `references/resolved-rule-extraction.md`
 - [ ] Compare resolved rules to context presets: base, typechecked TS, node, React, Next, a11y, security, tests, architecture. → `references/standard.md` § Presets
 - [ ] Flag syntax-only TypeScript linting as insufficient for production TypeScript. → `references/standard.md` § Required Rule Contract (TypeScript Typechecked)
 - [ ] Flag `next lint`, missing config, build-skipped linting, warnings-as-steady-state, stale `.eslintignore`, and unused-disable comments that do not fail. → `references/standard.md` § Anti-Patterns
 - [ ] Identify rules currently warn/off/missing that should be errors for runtime quality. → `references/standard.md` § Required Rule Contract
 - [ ] Propose the smallest migration to ESLint 10 flat config, with ESLint 8 exception only for named blockers. → `references/standard.md` § Migration Sequence
-- [ ] Verify with `--print-config`, lint, and typecheck where feasible. → `scripts/eslint-rule-audit.mjs`
+- [ ] Verify with `--print-config`, lint, and typecheck where feasible. → `references/resolved-rule-extraction.md`
 

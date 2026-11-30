@@ -127,7 +127,7 @@ For updates, stale-install recovery, uninstallation, and host-specific troublesh
 
 ## What you get
 
-![Sample Craftsman audit workspace](./plugins/craftsman/assets/craftsman-workspace-preview.svg)
+![Sample Craftsman audit workspace](./assets/craftsman-workspace-preview.png)
 
 The report is plain Markdown in a local `.craftsman/` folder, so you can inspect every conclusion,
 resume safely, and keep the history in your own project. The preview above is a faithful schematic
@@ -237,7 +237,7 @@ vibe-coder default stack.
 | Skill | What it covers | Example trigger phrase |
 | --- | --- | --- |
 | `craft-audit` | Looks at your whole project and tells you what's not ready for real customers yet. Figures out what you built, checks the areas below, and keeps a running list you can pick back up later. | "is my app production-ready" |
-| `craft-ux` | How your interface looks and feels: cluttered spacing, inconsistent colors and fonts, clunky screens, and the small details that make an app look unfinished or obviously AI-built. | "audit my design tokens" |
+| `craft-ux` | Whether your interface is built to ship: token drift, missing loading and error states, inaccessible controls, inconsistent components, and the generic AI look (it flags it; a design skill such as Taste Skill fixes it). | "audit my design tokens" |
 | `craft-frontend` | How your app behaves as people click around: pages that hang or crash instead of showing a loading or error message, forms that don't validate, screens that slow to a crawl. | "this page is slow" |
 | `craft-backend` | The server-side code handling requests: routes that let bad or missing data through, code that crashes instead of failing gracefully, and requests that never check who is allowed to make them. | "why is this returning 500" |
 | `craft-db` | How your data is structured and stored: missing safeguards that keep one customer from seeing another's data, migrations that could lose data, and queries slow enough to bog the app down as it grows. | "this query is slow" |
@@ -331,15 +331,15 @@ craftsman-marketplace/          ← marketplace (this repo)
       .claude-plugin/plugin.json
       skills/                   ← ACTIVE (all loaded): SKILL.md + references/ each
         craft-audit/            ← front-door orchestrator: discovery, applicability, planning, tracking
-                                  + scripts/validate-findings.mjs (mechanical findings-format check)
+                                  + a written findings-format gate (references/workspace.md)
         craft-fix/              ← action companion: drives fixes off an existing .craftsman/ audit
-        craft-ux/               ← + references/motion/ and scanner-fixtures/
+        craft-ux/               ← + references/scanner-fixtures/ (fixtures as Markdown code blocks)
         craft-frontend/
         craft-backend/
         craft-db/
         craft-security/
         craft-infra/
-        craft-lint/             ← + scripts/eslint-rule-audit.mjs
+        craft-lint/             ← + references/resolved-rule-extraction.md
         craft-observability/
         craft-testing/
         craft-ai/

@@ -218,19 +218,19 @@ const tmpDir = path.join(os.tmpdir(), `suite-${workerId}-${process.pid}`);
 
 You cannot fix what you can't reproduce. A flake that fails 1-in-50 in CI is invisible until you make it fail reliably on your machine. The workflow:
 
-1. **Reproduce by running it many times.** The single highest-value technique:
+1. **Reproduce by running it many times.** The single highest-value technique. Use the project's installed binaries (below, `./node_modules/.bin/...`) or its `package.json` test script with the same arguments:
 
    ```bash
    # Vitest: run the file 50 times, fail-fast on first red
-   npx vitest run path/to/flaky.test.ts --retry=0 --bail=1 \
-     && for i in $(seq 50); do npx vitest run path/to/flaky.test.ts || break; done
+   ./node_modules/.bin/vitest run path/to/flaky.test.ts --retry=0 --bail=1 \
+     && for i in $(seq 50); do ./node_modules/.bin/vitest run path/to/flaky.test.ts || break; done
 
    # Jest: built-in repeat
-   npx jest path/to/flaky.test.ts --runInBand --logHeapUsage \
-     && npx jest path/to/flaky.test.ts -i --testPathPattern=flaky # loop in shell similarly
+   ./node_modules/.bin/jest path/to/flaky.test.ts --runInBand --logHeapUsage \
+     && ./node_modules/.bin/jest path/to/flaky.test.ts -i --testPathPattern=flaky # loop in shell similarly
 
    # Playwright: native repeat-each
-   npx playwright test flaky.spec.ts --repeat-each=50 --workers=1
+   ./node_modules/.bin/playwright test flaky.spec.ts --repeat-each=50 --workers=1
    ```
 
    If 50x passes clean, escalate to 200x, and run it *both* in isolation and inside the full suite — the gap between those two is itself the diagnosis (see step 3).

@@ -32,15 +32,17 @@ _method and standard_. Never hardcode a project's nouns — discover them.
 
 ## Design authority and visual quality
 
-The user's brief and established brand lead visual decisions. Preserve identity during refinement;
-replace it within the scope of a requested redesign. Popular fonts, vivid hues, borders, shadows,
-and equal card grids are tools, not automatic defects. Explain a visual failure through its effect
-on this surface, not a banlist match.
+The user's brief and established brand lead visual decisions, and a style engine authors any new
+direction (`SKILL.md` → Visual direction: hand-off). craft-ux does not pick palettes, fonts, or
+page compositions. It preserves identity during refinement and judges whether the result is
+finished and shippable.
 
-For builds and visual changes, `visual-design.md` defines direction and rendered acceptance.
-Read `color-and-surfaces.md` when choosing colors and `cards.md` when designing cards. A tidy
-implementation is necessary but cannot establish good hierarchy, harmonious color, or polished
-surfaces. Judge both.
+A popular font, hue, border, shadow, or equal card grid is not a defect by itself; explain a
+visual failure through its effect on this surface, not a banlist match. The exception is the
+default look: a surface built from two or more default traits of one cluster, which neither the
+brief, the brand, nor a specific product fact explains, is flagged (`anti-patterns.md` → The
+default look), and the fix goes back to the style engine. A tidy implementation is necessary but cannot establish good
+hierarchy or finished surfaces; judge both with the rubric in `review-protocol.md`.
 
 ## Who you are
 

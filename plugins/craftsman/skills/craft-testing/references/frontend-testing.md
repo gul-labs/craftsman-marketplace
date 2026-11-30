@@ -91,13 +91,14 @@ project start with a live session.
 // e2e/auth.setup.ts
 import { test as setup, expect } from '@playwright/test'
 import path from 'path'
+import { testUser } from './support/test-user' // seeded test account; credentials come from the test env config
 
 const AUTH_FILE = 'playwright/.auth/user.json'
 
 setup('authenticate', async ({ page }) => {
   await page.goto('/login')
-  await page.getByLabel(/email/i).fill('test@example.com')
-  await page.getByLabel(/password/i).fill(process.env.TEST_USER_PASSWORD!)
+  await page.getByLabel(/email/i).fill(testUser.email)
+  await page.getByLabel(/password/i).fill(testUser.password)
   await page.getByRole('button', { name: /log in/i }).click()
   await expect(page).toHaveURL('/dashboard')
 
@@ -105,6 +106,10 @@ setup('authenticate', async ({ page }) => {
   await page.context().storageState({ path: AUTH_FILE })
 })
 ```
+
+`./support/test-user` reads the seeded test account's email and password from the test environment's
+validated config (a gitignored local env file, or the CI secret store); nothing is typed into the
+test file, and the account exists only in the test database, never in production.
 
 The `storageState` path in `playwright.config.ts` (under the project's `use`) tells Playwright to
 restore this state at the start of each test worker. Add `playwright/.auth/` to `.gitignore` — the

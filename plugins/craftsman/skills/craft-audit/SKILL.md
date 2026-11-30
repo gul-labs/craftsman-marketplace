@@ -175,12 +175,14 @@ Run these in order. Each step writes its output into `.craftsman/` so the next s
    **Synthesis protocol — read `references/synthesis.md` and run its four stages in order** before
    writing the tracker. It holds the full procedure; the shape of it is:
 
-   a. **Collect and validate** every `audits/<scope>/<domain>/findings.md` — run
-      `validate-findings.mjs`, and `validate-synthesis.mjs` as the gate before the tracker is
-      written. **Path binding** is enforced here: a shape-valid finding in the wrong file is a
-      blocker, not something to re-home during synthesis. Any file that fails is a blocker — never
-      write a normalizer that accepts broken variants; re-run that domain pass instead. The
-      remediation closure check gates every `open → fixed` transition.
+   a. **Collect and validate** every `audits/<scope>/<domain>/findings.md` — work through the
+      written Findings gate checklist (`references/workspace.md`) on every file and record the
+      result; the Synthesis gate checklist (`references/synthesis.md`) is the second gate before
+      the tracker is written. Neither can be skipped. **Path binding** is enforced here: a
+      shape-valid finding in the wrong file is a blocker, not something to re-home during
+      synthesis. Any file that fails is a blocker — never write a normalizer that accepts broken
+      variants; re-run that domain pass instead. The remediation closure check gates every
+      `open → fixed` transition.
    b. **Flatten** into one pooled list (inline for ≤ 3 pairs, delegated above that).
    c. **Deduplicate and reconcile** per steps 2–2c of `references/prioritization.md`, writing
       `dedup-map.md` before the tracker.
@@ -209,9 +211,9 @@ Run these in order. Each step writes its output into `.craftsman/` so the next s
 | Task                                                                                  | Load                                  |
 | ------------------------------------------------------------------------------------- | ------------------------------------- |
 | **Detect project shape + classify which domains apply** (evidence-based)              | `references/discovery.md`             |
-| **Workspace layout, file templates, tracker format, readiness grade, stable finding IDs, date stamps** | `references/workspace.md`             |
+| **Workspace layout, file templates, tracker format, readiness grade, stable finding IDs, date stamps, the Findings gate checklist** | `references/workspace.md`             |
 | **Re-running an audit: staleness detection, finding-by-finding diff, delta report** | `references/rerun.md`                  |
-| **Synthesis: validating findings files, the by-hand fallback checklist, dedup, ranking, writing the tracker** | `references/synthesis.md`      |
+| **Synthesis: validating findings files, the Synthesis gate checklist, dedup, ranking, writing the tracker** | `references/synthesis.md`      |
 | **Delegating a large audit: the ≤3/>3 threshold, context budget split, subagent prompts, write-capability fallback** | `references/delegation.md` |
 | **Persona-aware finding voice, severity, ruthless sequencing, MVP vs enterprise tiers** | `references/prioritization.md`       |
 | **What to recommend when a surface is missing** (tiered, dated, defers to existing)   | `references/recommended-stack.md`     |
@@ -263,5 +265,5 @@ in `CLAUDE.md`.
 - [ ] Cross-domain boundaries: domain skills do not duplicate each other's guidance (orchestrator owns discovery/planning/tracking; domain skills own findings)
 - [ ] Discovery requires explicit-invariant all-call-site coverage and records the search basis/exclusions
 - [ ] Applicability is capability-backed; native UI/storage profiles do not inherit browser/CSS or Postgres-only checks by analogy
-- [ ] Synthesis requires `dedup-map.md` plus `validate-synthesis.mjs`; semantic reconciliation cannot be skipped because exact keys do not match
+- [ ] Synthesis requires `dedup-map.md` plus the written Synthesis gate checklist with its result recorded; semantic reconciliation cannot be skipped because exact keys do not match
 - [ ] Tracker separates `unverified-from-repo` human checks from eligible totals and exposes grade distance plus overdue Fix-attempt verification

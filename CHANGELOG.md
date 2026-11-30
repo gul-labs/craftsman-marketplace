@@ -24,6 +24,96 @@ not a synonym for "public."
 
 ## [Unreleased]
 
+Marketplace `0.12.0`; `craftsman` moves to `0.8.0`.
+
+MINOR on the `0.x` line, MAJOR in spirit: `craft-ux`'s trigger narrows, so it stops firing on
+requests to design or restyle a page. It keeps the production standard (tokens, components,
+states, the accessibility and motion floor, the static and live reviews) and hands visual
+direction to a dedicated style engine, Taste Skill by default.
+
+The problem this release answers: pages built with `craft-ux` came out dull and alike. On one
+brief (an electric boat rental), six builds were compared side by side, five guided by a design
+skill and one with none. The `craft-ux` build and the no-skill build were nearly the same page:
+a cream ground, a Fraunces serif display, an eyebrow label, two CTAs, three-column cards. The two
+builds free of those traits came from the two skills that name the model's default look and
+check against it. Release 0.7.0 had removed `craft-ux`'s equivalent guards (the direction dials,
+the aesthetic library, the beige-and-brass warning) and added "cream … identities are not
+banned"; 14 of the 15 starter palettes sat within a few percent of white.
+
+### Changed
+
+- `craft-ux` `description:` now covers auditing, reviewing, and hardening UI and design systems.
+  "Designing", "redesigning", "polishing", "make this look better", and "fix the styling" are
+  gone; the description points page design at a style engine.
+- `craft-ux` `SKILL.md`: new "Visual direction: hand-off" section, a table of which installed
+  skill owns each need (`design-taste-frontend` by default, `impeccable` on request; Emil
+  Kowalski's motion skills; the GSAP skills; `break-ui`; `mobile-native`; React Bits), with
+  sources. Without the engine installed, craft-ux says so and limits itself to hygiene.
+- `anti-patterns.md`: new "The default look" check. Five recognisable clusters (warm editorial,
+  dark neon, broadsheet, the SaaS card kit, template chrome), each with listed traits. A surface
+  is flagged when it shows two traits of one cluster that neither the brief, the brand, nor a
+  specific product fact explains. Reported 🟡 with the matched traits; the fix is a style-engine
+  run, never a palette or font from craft-ux. "Forced novelty" now applies to task UI only.
+  Tested blind on six builds of one brief: it flagged the builds made with `craft-ux` 0.7.1, with
+  no skill, with Emil Kowalski's skill, and with UI/UX Pro Max, and passed the Taste Skill and
+  Anthropic `frontend-design` builds.
+- Audit checklist (sourced by `craft-audit`): the visual-quality, color, and card items now point
+  at the files that hold them, and a new item flags the default look.
+- `review-protocol.md` holds the visual acceptance rubric (moved from `visual-design.md`, with an
+  Identity row). `live-audit.md` holds the rendered-check rules.
+- `layer-1-tokens.md` absorbs the color role table, brand vs component-library semantics, the
+  pair and state rules, and token-format matching; the font suggestions and "do not ban
+  Fraunces" text are gone. `layer-2-primitives.md` absorbs dark-mode pairing; `layer-3-components.md`
+  absorbs card containment, anatomy, semantics, and review.
+- `composition.md` is now "Page & dashboard hygiene". The stock landing-page section sequence,
+  above-the-fold composition, social-proof placement, layout rhythm, landing spacing, and
+  "Expression with a purpose" are gone.
+- `layer-5-motion.md` is the motion floor; designing motion goes to the installed motion skills.
+  Five hygiene rules from the removed motion files are kept in craft-ux: backward fill on delayed
+  CSS entrances and hover effects gated on hover-capable devices (`layer-5-motion.md`); commit on
+  release and pointer capture for custom drags (`layer-2-primitives.md` → Touch and Mobile);
+  toast timers that pause while the tab is hidden (`layer-3-components.md`).
+- `foundations.md`, `redesign-audit.md`, `building-a-design-system.md`: direction comes from the
+  brand or a style engine; the redesign workflow is a hygiene pass before and after it.
+- `craft-frontend`: the hand-off line names UI hygiene, not visual polish.
+- `THIRD_PARTY_NOTICES.md`: the two removed sections give way to the MIT notice for the vendored
+  `web-interface-guidelines.md`, which was missing.
+
+### Removed
+
+- `craft-ux` references: `visual-design.md`, `color-and-surfaces.md`, `cards.md`,
+  `starter-kits.md`, and `references/motion/` (`emil-craft.md`, `fluid-gestures.md`,
+  `jakub-polish.md`, `jhey-experimental.md`), about 2,260 lines. About 120 lines of hygiene moved
+  into the files above; the motion files are covered by the installed `animate`,
+  `review-animations`, `animation-performance`, and `mobile-native` skills, and by the GSAP skills.
+- `scripts/verify-palettes.py`, `scripts/test-verify-palettes.py`, and their CI step.
+
+### Plugin directory compliance
+
+The Claude plugin directory refused `craftsman` 0.7.1 (`79889c7`) on Nov 6, 2026 under its
+policy for organizations that are not Verified: such a plugin may ship only Markdown, text, JSON,
+YAML and PNG/JPEG/GIF/WebP/ICO files, and its text may not read a credential from the user's
+machine. `plugins/craftsman` now ships only Markdown, JSON and one PNG.
+
+- `craft-audit`: `validate-findings.mjs` and `validate-synthesis.mjs` moved out of the plugin to
+  the repo's `scripts/` (maintainer and CI use only). Every rule they enforced is now a written,
+  mandatory checklist the orchestrator applies by reading the workspace: the Findings gate in
+  `references/workspace.md` and the Synthesis gate in `references/synthesis.md`.
+- `craft-lint`: `eslint-rule-audit.mjs` moved to the repo's `scripts/`. The new reference
+  `references/resolved-rule-extraction.md` gives the same extraction as manual steps using the
+  target project's own installed ESLint.
+- `craft-ux`: the four scanner fixtures (`.tsx`, `.ts`, `.css`) are now byte-identical fenced
+  blocks in `references/scanner-fixtures/README.md`, with steps to write them to a scratch folder.
+- Plugin icon is now `assets/craftsman-mark.png` (512 px, no metadata). The SVG sources and the
+  README's workspace preview moved to the repo-root `assets/`, which does not ship.
+- Reference docs no longer show credential reads in examples (`config.md`,
+  `serverless-vs-server.md`, `frontend-testing.md`) or commands that download and run a package
+  (`npx` in `sentry.md`, `flake.md`, `supply-chain.md`, `craft-security` `SKILL.md`). The advice
+  itself is unchanged: validated env schema, installed and pinned tools.
+- New `scripts/check-directory-policy.mjs`, run first in CI, re-implements the directory's file
+  and text rules over `plugins/craftsman` so a non-compliant change fails the PR. CI also checks
+  the worked example against `scripts/validate-findings.mjs`.
+
 ### Fixed
 
 - `taxcraft` `tools/transcript-parser`: Wage and Income transcripts in the layout the IRS Online

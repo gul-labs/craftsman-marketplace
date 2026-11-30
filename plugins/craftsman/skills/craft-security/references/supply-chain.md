@@ -102,7 +102,8 @@ them overstates or understates the risk depending on which one you have:
 This bites the vibe-coded MVP hardest: nobody reviews license terms when `npm install`-ing a package
 that looked like it just solved a problem.
 
-- **One-pass check.** Run `npx license-checker` (or `pnpm licenses list`) to see every license actually
+- **One-pass check.** Run `pnpm licenses list` (pnpm) or `yarn licenses list` (Yarn 1); npm has no built-in
+  equivalent, so use a license-report tool installed per its own documentation. Either way, see every license actually
   in your tree — direct and transitive. Do this before a launch or a fundraising due-diligence pass,
   not after someone asks.
 - **Permissive licenses need no action.** MIT, Apache-2.0, BSD, ISC — these are fine, use freely.

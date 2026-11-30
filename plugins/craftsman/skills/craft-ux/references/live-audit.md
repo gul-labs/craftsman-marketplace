@@ -42,8 +42,16 @@ browser".
 
 ## Lightweight visual checks versus flow audits
 
-A build/polish task uses `visual-design.md` for a rendered desktop/mobile check of the changed
-surface. A local static component preview or screenshots need no account, seeded tenant, or full
+After a UI build or visual change, inspect the actual result whenever rendering tools are
+available. Use the smallest relevant surface: a component preview for a component, the page for a
+page. Capture desktop and mobile together (for example 1280–1440 and 375–390 CSS px), plus
+affected supported themes and meaningful states, and look at both the whole composition and detail
+crops. Judge them with the visual acceptance rubric in `review-protocol.md`. Fix the
+highest-impact problems in one batch, capture again, and stop; a further pass needs a specific
+unresolved defect or user feedback. If the app cannot run, current screenshots are limited
+evidence: say what remains unverified.
+
+A local static component preview or screenshots need no account, seeded tenant, or full
 flow matrix. The preflight below applies when this deeper audit drives an application and may
 reach stateful flows; it must not block inspection of an inert local specimen.
 
@@ -135,9 +143,9 @@ finding in itself, not a reason to push ahead.
 
 These are invisible to source-reading and are the whole reason this pass exists:
 
-- **Aesthetic coherence.** Apply `visual-design.md` to the rendered composition: hierarchy,
-  color distribution, surface depth, card anatomy, type, crop, and responsive rhythm. Passing
-  interaction checks does not establish that the result meets the visual brief.
+- **Aesthetic coherence.** Apply the visual acceptance rubric in `review-protocol.md` to the
+  rendered composition: hierarchy, color roles, card anatomy, type, crop, responsive rhythm, and
+  the default-look check. Passing interaction checks does not establish that the result is finished.
 - **Contrast in context.** A token may pass a contrast formula in the abstract, but the real defect
   is text over a *gradient*, over an *image*, on a *hover/active* background, or in a *disabled*
   state. Read the rendered colors, not the class names.

@@ -261,13 +261,15 @@ match. The standing contract is narrow and verifiable: _every violation the pros
 check that fires on its example_, and the lists are tuned per repo. A scanner shrinks drift; it does
 not prove its absence. Add a category above → add its check here in the same change.
 
-**Make "test each one" mechanical — don't trust it to honor system.** `scanner-fixtures/` ships
-known-positive and known-negative lines, one pair per check (`positives.tsx`, `negatives.tsx`, plus
-`cross-layer.*` for check 8). A check is healthy only when it returns ≥1 hit on the positives and 0
-on the negatives — the negatives are the guard against over-matching greps that cry wolf (the exact
-trap the shipped `h-screen`/`outline-none` greps in `review-protocol.md` are anchored to avoid). Run
-the self-test (see `scanner-fixtures/README.md`) whenever you edit a check, and add a positive +
-negative line in the same change as any new category.
+**Make "test each one" mechanical — don't trust it to honor system.** `scanner-fixtures/README.md`
+carries known-positive and known-negative lines as fenced code blocks, one pair per check
+(`positives.tsx`, `negatives.tsx`, plus `cross-layer.*` for check 8). A check is healthy only when
+it returns ≥1 hit on the positives and 0 on the negatives — the negatives are the guard against
+over-matching greps that cry wolf (the exact trap the shipped `h-screen`/`outline-none` greps in
+`review-protocol.md` are anchored to avoid). To self-test, write each fixture block to a scratch
+directory outside the project (the README includes a snippet that extracts them), then run the
+checks there, not against the repo (see `scanner-fixtures/README.md`). Do this whenever you edit a
+check, and add a positive + negative line in the same change as any new category.
 
 **Wire it into pre-commit and CI.** Add it to the pre-commit hook (so it fails fast locally) and
 to the CI lint job (so it blocks merge). The value comes from the gate — a scanner that only runs

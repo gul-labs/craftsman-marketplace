@@ -713,51 +713,97 @@ The canonical optional-label order after the required fields is: `**Last-checked
   heading only; never duplicate them below
 - Omitting `**Fingerprint:**` or `**Last-checked:**`
 
-**Mechanical validation checklist** (orchestrator runs this per `findings.md` before synthesis):
+### Findings gate (mandatory, cannot be skipped)
 
-- Prefer the helper script in `scripts/validate-findings.mjs`.
-- Run it against the target repo's workspace. The plugin is installed outside the project, so always
-  address the script through `${CLAUDE_PLUGIN_ROOT}` rather than a relative or guessed path:
+The orchestrator works through this checklist for every `findings.md` before synthesis. Nothing
+ships with the plugin to do it for you: you apply the checks by reading the files in the target
+repo's `.craftsman/` workspace. The gate cannot be skipped, shortened to a sample, or replaced with
+"looks fine". Record the result (see "Recording the result" below) before moving on.
 
-  ```bash
-  node "${CLAUDE_PLUGIN_ROOT}/skills/craft-audit/scripts/validate-findings.mjs" /absolute/path/to/target-repo/.craftsman
-  ```
+**Which files.** Start from the `.craftsman/` directory (it must contain `audits/`). Collect every
+file named `findings.md` anywhere under `audits/`, at any depth. For each one, the folder that holds
+it is the `<domain>`, and every folder between `audits/` and the domain folder, joined with `/`, is
+the `<scope>` (so `audits/apps/web/security/findings.md` is scope `apps/web`, domain `security`). A
+`findings.md` sitting less than two folders below `audits/` is not a domain file; leave it out. The
+gate fails outright if there is no `audits/` folder, if a folder under it can't be read (a partial
+scan never counts as a pass), or if there are zero domain `findings.md` files. A single
+`findings.md` that can't be opened or read fails as that file.
 
-- If the script isn't available or fails to run, fall back to executing the six checks below by hand
-  — they are the spec the script implements, and remain the documented fallback.
+**What counts as a label line.** A line that, after any leading spaces, *starts* with a bold
+`**Name:**` token. A label mentioned mid-sentence ("this needs a **Fix:** later") is prose, not a
+label line.
 
-1. Every finding heading matches (full line, conceptual regex):
+Run checks 1–8 on every file:
+
+1. **Known domain.** The `<domain>` folder name is one of `ux`, `frontend`, `backend`, `db`,
+   `security`, `infra`, `observability`, `testing`, `lint`, `ai`. Any other name fails the whole
+   file; don't check it further.
+2. **No disguised finding headings.** Look at every line that is not already a canonical heading
+   (check 4). Strip leading spaces, `>` quote markers, and list markers (`-`, `*`, `+`, `1.`), as
+   many layers as there are. The line fails if what is left is a Markdown heading — `#` through
+   `######` followed by text, or a text line underlined by a line of only `===` or `---` — and that
+   heading text looks like a finding. It looks like a finding when it contains any of: the word
+   `severity` followed by 🔴, 🟡 or 🟢; the word `status` followed by `open`, `fixed`, `regressed` or
+   `wontfix` (any letter case); or an ID piece like `-SEC-004` (a dash, a domain code from the
+   table above, a dash, three digits). This is what rejects `### apps-web-SEC-001 …`,
+   `> ## …`, or a `- ## …` list item. A plain prose sentence that mentions an ID is fine.
+3. **Finding blocks.** Every line that begins at column 0 with `## ` starts a finding block, which
+   runs until the next such line or the end of the file. There are no other `## ` sections in a
+   findings file: any `## ` line is held to the heading grammar in check 4.
+4. **Heading grammar.** Each block's `## ` line matches, as the whole line:
    `^## [A-Za-z0-9][A-Za-z0-9-]*-(UX|FE|BE|DB|SEC|INFRA|OBS|TEST|LINT|AI)-\d{3} · severity [🔴🟡🟢] · status (open|fixed|regressed|wontfix \(.+\)|fixed \(merged into .+\))$`
-   Status forms: `open` · `fixed` · `regressed` · `wontfix (reason)` (reason non-empty) ·
-   `fixed (merged into <ID>)` (ID non-empty). ID shape is
-   `<scopeLabel>-<DOMAINCODE>-NNN` (DOMAINCODE one of UX|FE|BE|DB|SEC|INFRA|OBS|TEST|LINT|AI; NNN exactly 3 digits).
-2. For each finding block (from a `## ` heading until the next `## ` or EOF):
-   - Contains exactly one of each required label lines in this order (allow multi-line values after
-     the label until the next `**` label or heading):
-     `**What breaks (plain language):**` then `**Technical:**` then `**Fix:**` then
-     `**Fingerprint:**` then `**Last-checked:**`
-   - Fingerprint value matches: `` `scope=... · domain=... · class=... · resource=...` ``
-   - Last-checked value is non-empty and matches:
-     `\d{4}-\d{2}-\d{2} · ([0-9a-f]{4,40}|none \(no git\))`
-   - Optional `**Confidence:**` line, if present, comes immediately after Last-checked (before any
-     Fix-attempt lines) and its value is exactly one of `verified | inferred | unverified-from-repo`;
-     absent means `verified`
-   - Optional `**Fix-attempt:**` lines only after Last-checked (and after Confidence, when present)
-3. No `###` finding headings anywhere in the file
-4. No body bullets `- **Severity:**` or `- **Status:**`
-5. Empty findings file (header only, zero findings) is valid if it has the file header stamp and no
-   malformed headings
-6. **Path binding (orchestrated runs):** for a file at
-   `audits/<scope>/<domain>/findings.md`, every finding must bind to that path:
-   - Fingerprint `scope=` equals the directory `<scope>` path exactly (e.g. `apps/web`, `root`)
-   - Fingerprint `domain=` equals the directory `<domain>` name exactly (e.g. `security`, `db`)
-   - Heading label uses `scopeLabel = scope.replaceAll('/', '-')` and the DOMAINCODE from the
-     domain-code table for that `<domain>` (e.g. `audits/apps/web/security/` → headings start
-     `apps-web-SEC-`, fingerprint `scope=apps/web · domain=security · …`)
-   A shape-valid finding written to the wrong scope/domain file is a blocker — reject it; do not
-   re-home it during synthesis. Solo domain runs (no orchestrator path) still emit the correct
-   scope/domain for the surface they audited.
+   In words: the ID is `<scopeLabel>-<DOMAINCODE>-NNN` (the scopeLabel starts with a letter or digit
+   and contains only letters, digits and dashes; NNN is exactly three digits), then
+   ` · severity ` and one emoji, then ` · status ` and one of `open`, `fixed`, `regressed`,
+   `wontfix (<reason>)` with a non-empty reason, or `fixed (merged into <ID>)` with a non-empty ID.
+   Nothing may follow the status. If the heading doesn't match, the block fails; skip checks 5–8
+   for it.
+5. **Heading matches the file's path.** The heading's DOMAINCODE is the code for the path's
+   `<domain>` (`ux`→`UX`, `frontend`→`FE`, `backend`→`BE`, `db`→`DB`, `security`→`SEC`,
+   `infra`→`INFRA`, `observability`→`OBS`, `testing`→`TEST`, `lint`→`LINT`, `ai`→`AI`), and its
+   scopeLabel equals the path's `<scope>` with every `/` replaced by `-` (`apps/web` → `apps-web`,
+   `root` → `root`).
+6. **No severity or status bullets.** No line in the block starts with `-`, one or more spaces, then
+   `**Severity:**` or `**Status:**` (so `- **Severity:**` and `-   **Status:**` both fail). Those live in the heading only.
+7. **Required labels, once each, in order.** The block contains exactly one label line for each of
+   `**What breaks (plain language):**`, `**Technical:**`, `**Fix:**`, `**Fingerprint:**`,
+   `**Last-checked:**`, and they appear in that order. A value may run over several lines. A
+   missing or repeated required label fails the block; skip check 8 for it. Then:
+   - The `**Fingerprint:**` line itself carries, in backticks,
+     `` `scope=<scope> · domain=<domain> · class=<class> · resource=<resource>` ``, in that order,
+     separated by ` · `, with every value non-empty (scope, domain and class may not contain `·`
+     or a backtick; resource may not contain a backtick). Its `scope=`
+     value (trimmed) equals the path's `<scope>` exactly, and its `domain=` value equals the path's
+     `<domain>` exactly.
+   - The value after `**Last-checked:**` on the same line is exactly `YYYY-MM-DD · <sha>`, where the
+     sha is 4–40 lowercase hex characters, or exactly `YYYY-MM-DD · none (no git)`.
+8. **Only the allowed labels after Last-checked.** Below the `**Last-checked:**` line, the only
+   label lines allowed in the block are:
+   - `**Confidence:**`, at most once, with a value of exactly `verified`, `inferred` or
+     `unverified-from-repo` (no Confidence line means `verified`);
+   - `**Deployment-state:**`, at most once, with a value of exactly `active`, `not-applicable`,
+     `unverified-from-repo`, or `pending (<reason>)` with a non-empty reason;
+   - `**Fix-attempt:**`, any number of times (only craft-fix appends these).
+   Order: Confidence comes before Deployment-state and before every Fix-attempt; Deployment-state
+   comes before every Fix-attempt. Any other label line below Last-checked fails the block.
+   Continuation lines of a multi-line value are not label lines and are fine.
 
-A file that fails any check is a blocker — do not synthesize from it; re-prompt the domain pass (or
-fix the file) with this template before continuing. Prefer re-emission over inventing a normalizer
-that accepts broken variants.
+**Empty findings file.** A file with no `## ` lines at all has zero findings. It is valid only if
+it contains the file header stamp line,
+`> Generated: <date> · commit <sha> · driven by <domain>-craft · scope: <path>` (each part
+non-empty), and passes checks 1 and 2.
+
+**Path binding** (checks 5 and 7) is what stops a shape-valid finding from landing in the wrong
+file: `audits/apps/web/security/findings.md` must hold headings starting `apps-web-SEC-` and
+fingerprints `scope=apps/web · domain=security · …`. A finding in the wrong scope or domain file is
+a blocker; do not re-home it during synthesis. Solo domain runs (no orchestrator path) still emit
+the correct scope and domain for the surface they audited.
+
+**Recording the result.** For each file, note `pass` with its finding count (by severity and by
+status), or `fail` with each failing line number and the check it broke. The gate passes only when
+every file has zero failures.
+
+**On failure.** A file that fails any check is a blocker. Do not synthesize from it, and do not
+invent a normalizer that accepts broken variants. Re-prompt that domain pass with the failed file,
+the failing lines, and the canonical template above (re-emission is preferred), or fix the file,
+then run the gate again on it before continuing.

@@ -6,51 +6,19 @@ lives in `prioritization.md`; this file is the mechanical procedure that feeds i
 
 ## a. Collect and validate
 
-Read every `audits/<scope>/<domain>/findings.md` from disk. Prefer the helper script for the
-mechanical validation. Run it against the target repo's workspace — the plugin is installed outside
-the project, so always address the script through `${CLAUDE_PLUGIN_ROOT}` rather than a relative or
-guessed path:
-
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/craft-audit/scripts/validate-findings.mjs" /absolute/path/to/target-repo/.craftsman
-```
-
-After reconciliation (stage c) and before writing `master-tracker.md`, run the synthesis gate:
-
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/craft-audit/scripts/validate-synthesis.mjs" /absolute/path/to/target-repo/.craftsman
-```
-
-Both exit non-zero and print `file:line` errors on failure.
-
-### By-hand fallback
-
-If the script is unavailable, work the checklist below — it documents exactly what the script
-enforces, applied to every file:
-
-1. Every finding heading matches (full line):
-   `^## [A-Za-z0-9][A-Za-z0-9-]*-(UX|FE|BE|DB|SEC|INFRA|OBS|TEST|LINT|AI)-\d{3} · severity [🔴🟡🟢] · status (open|fixed|regressed|wontfix \(.+\)|fixed \(merged into .+\))$`
-   (ID shape: `<scopeLabel>-<DOMAINCODE>-NNN`; DOMAINCODE one of UX|FE|BE|DB|SEC|INFRA|OBS|TEST|LINT|AI; NNN exactly 3 digits)
-2. For each finding block (from a `## ` heading until the next `## ` or EOF): exactly one of
-   each required label in order — `**What breaks (plain language):**` then `**Technical:**`
-   then `**Fix:**` then `**Fingerprint:**` then `**Last-checked:**` (multi-line values allowed
-   until the next `**` label or heading); Fingerprint value matches
-   `` `scope=... · domain=... · class=... · resource=...` ``; Last-checked value is non-empty
-   and matches `\d{4}-\d{2}-\d{2} · ([0-9a-f]{4,40}|none \(no git\))`; optional labels, in
-   order, may follow: `**Confidence:**` then `**Fix-attempt:**` (both after Last-checked)
-3. No `###` finding headings anywhere in the file
-4. No body bullets `- **Severity:**` or `- **Status:**`
-5. Empty findings file (header only, zero findings) is valid if it has the file header stamp
-   and no malformed headings
-6. **Path binding:** for `audits/<scope>/<domain>/findings.md`, every finding's Fingerprint
-   `scope=` equals that `<scope>` path, Fingerprint `domain=` equals that `<domain>` name, and
-   the heading uses `scopeLabel = scope.replaceAll('/', '-')` plus the DOMAINCODE for that
-   domain (see domain-code table in `workspace.md`). Shape-valid findings in the wrong file
-   are blockers — do not re-home during synthesis; re-prompt the domain pass.
+Read every `audits/<scope>/<domain>/findings.md` from disk and work through the **Findings gate** in
+`workspace.md` (section "Findings gate (mandatory, cannot be skipped)") for every file. You apply it
+by reading the files; nothing ships with the plugin to run it for you, and it cannot be skipped.
+Record each file's pass or its failing lines and checks.
 
 A file that fails any check is a **blocker** — do **not** synthesize from it and do **not** invent a
 normalizer that accepts broken variants. Re-run that domain pass (prefer re-prompting the domain
 subagent with the failed file plus the canonical template) or fix the file before continuing.
+Path binding is part of that gate: shape-valid findings in the wrong file are blockers too — do not
+re-home them during synthesis.
+
+The second gate, the **Synthesis gate** below, runs after stage c and before `master-tracker.md`
+is written.
 
 ### Remediation closure check
 
@@ -71,6 +39,44 @@ Apply steps 2–2c of `prioritization.md` — dedup/merge, cross-domain rollup, 
 same-resource merge. Write `dedup-map.md` before the tracker: exact-key groups, semantic candidates,
 every reconciliation decision, and raw versus distinct eligible counts. A zero semantic-rollup
 outcome requires an explicit review record.
+
+### Synthesis gate (mandatory, cannot be skipped)
+
+After `dedup-map.md` is written and before `master-tracker.md` is written, work through this
+checklist by reading `.craftsman/dedup-map.md` and the findings files. It cannot be skipped because
+the exact keys happened not to match.
+
+1. **The map exists.** `.craftsman/dedup-map.md` (at the workspace root, next to `audits/`) is
+   present. If it is missing, the gate fails here: semantic reconciliation cannot be assumed from
+   the findings alone. Stop and write it.
+2. **The summary line is there.** The map contains one line of the form
+   `Raw eligible findings: <N> · Exact-key groups: <N> · Semantic candidates reviewed: <N> · Distinct eligible defects: <N>`
+   with whole numbers (spacing around the colons and `·` may vary). If it is missing, the gate
+   fails; checks 3–6 can't be run until it exists.
+3. **The raw count is real.** Count the eligible findings across every `findings.md` anywhere under
+   `audits/`. A finding is eligible when its heading line looks like
+   `## <ID> · severity <🔴|🟡|🟢> · status open` or `… · status regressed`, with nothing after the
+   status, and no line in its block (up to the next finding heading) is exactly
+   `**Confidence:** unverified-from-repo` once surrounding spaces are trimmed. The `Raw eligible
+   findings` number must equal that count.
+4. **Both sections exist.** The map contains a `## Semantic reconciliation` heading and a
+   `## Attestation` heading.
+5. **A zero needs a reason.** If `Raw eligible findings` is more than 1 and `Semantic candidates
+   reviewed` is 0, the map must contain the words `search basis` and, somewhere after them, the
+   words `0 candidates after review` (as the Attestation template asks). Letter case doesn't
+   matter.
+6. **Every candidate has a decision.** If `Semantic candidates reviewed` is more than 0, count the
+   table rows between `## Semantic reconciliation` and `## Attestation` — lines starting with `|`,
+   not counting the `| --- |` divider row or the header row. There must be at least as many rows
+   as candidates.
+
+The gate checks only these six things. `Exact-key groups` and `Distinct eligible defects` must be
+present in the summary line, but this gate does not recount them.
+
+**Recording the result.** Note `pass`, or `fail` with each check that failed (for check 3, both
+the number in the map and the number you counted). **On failure**, do not write the tracker: fix
+`dedup-map.md` (recount, add the missing section, attestation or decision rows) and run the gate
+again.
 
 ## d. Rank and write
 

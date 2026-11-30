@@ -41,7 +41,6 @@ small adjustments. Consistent relationships matter more than rejecting every off
 - Component internal padding: 8, 12, 16, 20, 24
 - Section spacing: 24, 32, 40, 48, 64
 - Page margins: 16 (mobile), 24 (tablet), 32 (desktop)
-- Section gaps on landing pages: 80–120 px between major sections
 
 Example token scale (4px base, larger steps for larger groups):
 
@@ -98,19 +97,12 @@ Scale (rem):
 - Use real typographic quotes (“ ”, ‘ ’) in prose where appropriate; preserve literal code
 - Add non-breaking spaces in measurements (`10&nbsp;MB`), keyboard shortcuts, and brand names
 
-**Distinctive font suggestions** (when not bound by a project system):
-
-- Display (sans — the default reach): Space Grotesk, Clash Display, Cabinet Grotesk, Satoshi,
-  Geist, Outfit, Bricolage Grotesque
-- Body: Source Serif Pro, IBM Plex Sans, Libre Franklin, Work Sans, Plus Jakarta Sans
-
-**Choose for the brief.** Preserve a good existing typeface. Serif, sans, or a single family can
-work; personality comes from its relationship to content, scale, weight, and space. Do not ban
-Inter, system fonts, Fraunces, or Instrument Serif by name, or rotate fonts across unrelated projects
-as a requirement. Familiarity is not a defect; an unconsidered, interchangeable composition is.
-
-For optional pairing examples with imports, see `starter-kits.md`. Verify font availability,
-weights, loading, and license before adding a new font to a project.
+**Typeface choice is direction work.** craft-ux does not pick fonts; a new or changed typeface
+comes from the style engine (`SKILL.md` → Visual direction: hand-off) or the existing brand.
+craft-ux checks whatever is chosen: defined roles, the scale and tracking above, loading
+(`next/font` or `font-display`), only the weights actually used, and a license that permits
+the use. A familiar display face is flagged only as one trait in the default-look check
+(`anti-patterns.md` → The default look), never by a font banlist.
 
 ---
 
@@ -121,15 +113,18 @@ text cap-height. Form labels, inputs, and helper text follow consistent vertical
 Adjacent elements have aligned edges — or the offset is intentional and consistent.
 
 When mathematical centering looks off, trust your eyes. Icons next to text, play buttons in
-circles, and text in buttons often need 1–2 px optical adjustments.
+circles, and text in buttons often need 1–2 px optical adjustments. A button with an icon and a
+label usually needs slightly less padding on the icon side: the glyph carries its own whitespace,
+so equal padding makes the content look off-centre.
 
 ---
 
 ## Color
 
 All colors through the project token system. Raw values belong in the foundation, not scattered
-through domain components. For choosing harmonious colors, distributing them across the page,
-and building surface/state pairs, read `color-and-surfaces.md`; contrast alone is not design.
+through domain components. Choosing the palette and where color lives on the page is direction
+work (`SKILL.md` → Visual direction: hand-off). This section covers what any palette must supply
+to ship: measured contrast, a complete set of roles, and readable pairs in every state and theme.
 
 **Contrast (WCAG 2.2 AA):**
 
@@ -161,22 +156,59 @@ clears the bar as large text, that's a constraint to write down, not a free pass
 alongside the hue — required for color-blind users, and it's also what keeps a status system legible
 when the theme changes.
 
-**Roles and states:**
+**Roles.** A palette needs a job for each of these; not every component uses every layer:
 
-- Define hover, focus, pressed, selected, and disabled treatments where applicable. Selection
-  persists and has a non-color cue; it is not just the hover fill left on.
-- Map `accent` to its actual component-library use. In shadcn-style UI it is usually a quiet
-  interaction fill paired with `accent-foreground`, not a second saturated brand color.
-- Keep decorative edges (`border`) separate from control-identifying edges (`input`).
-- Define status text/surface pairs per supported theme. A fixed red, amber, or green is not
+| Role | Purpose | Typical application |
+| --- | --- | --- |
+| Canvas (`background`) | The page ground | The base the surfaces sit on |
+| Surface (`card`, `popover`) | A group above the ground | A lifted tone with its own paired foreground |
+| Inset (`muted`) | Quiet support within a surface | Metadata strip, chart plot, input area |
+| Interaction (`accent`) | Quiet hover/highlight | Menu item, secondary action, selectable surface |
+| Solid action (`primary`) | Strong action emphasis | Main button with its own on-color |
+| Decorative border (`border`) | Gentle separation | Card outline, row divider; not an input affordance by default |
+| Control boundary (`input`) | Identify an otherwise ambiguous control | Input/checkbox edge, measured against adjacent surfaces |
+| Focus (`ring`) | Keyboard location | Visible outside the control, with offset when needed |
+
+**Separate brand color from component-library semantics.** Discover how tokens are
+**consumed**, not just what they are called. In shadcn-style components, `accent` paints
+menu-item and ghost/outline-button hover backgrounds; it is a quiet interaction fill paired with
+`accent-foreground`, not a spare saturated brand color. A second brand hue gets its own role
+(for example `brand-secondary`). Check a shared token's other consumers before changing it to fix
+one component.
+
+**Pairs and states.** Every surface that carries text has a defined foreground/background pair:
+
+- Primary default/hover/pressed fills with readable `primary-foreground`.
+- Secondary hover fill and text; a selected state with a persistent non-color cue, distinct from
+  hover (not the hover fill left on).
+- Card and inset surfaces with primary and secondary text that stay legible on each.
+- Status surface/text/icon pairs per supported theme. A fixed red, amber, or green is not
   automatically readable as text, icon, and button fill in both light and dark mode.
-- Choose color strength and distribution from the brief. No universal saturation cap or color
-  percentage establishes quality. See `color-and-surfaces.md` for the process.
+- Focus and control boundaries measured on the actual adjacent surfaces.
 
-`starter-kits.md` supplies optional full-color examples, including hover and input roles. Match
-those to the target consumer syntax: `var(--primary)` accepts full colors; `hsl(var(--primary))`
-requires HSL channels. Do not mix them. Theme values should be designed and measured as complete
-pairs, not produced by blindly inverting lightness.
+Avoid opacity as a shortcut for a hover fill or secondary text: the resolved color depends on
+what is underneath, so measure the composited result. A faint decorative card edge need not meet
+3:1; a boundary required to identify a control does. Inactive controls are exempt from WCAG's
+contrast minimum, but their labels must stay understandable; do not dim a whole card so that its
+still-important text becomes unreadable.
+
+**Token format must match the consumer.** Keep the target project's syntax. These two
+conventions are valid **separately**:
+
+```css
+/* Full CSS colors: hex, rgb(), oklch(), etc. */
+--primary: #1d4ed8;
+/* consumer: background: var(--primary); */
+
+/* HSL channels, common in older Tailwind/shadcn setups */
+--primary: 221 83% 48%;
+/* consumer: background: hsl(var(--primary)); */
+```
+
+Never put a full hex value inside `hsl(var(--primary))`; convert to channel triples when that is
+the existing convention. Full-color Tailwind bridges can map a theme color to `var(--primary)`;
+discover the framework/version before changing configuration. Theme values are designed and
+measured as complete pairs, not produced by inverting lightness (`layer-2-primitives.md` → Dark Mode).
 
 ---
 
@@ -184,17 +216,18 @@ pairs, not produced by blindly inverting lightness.
 
 Use a coherent radius scale suited to the identity and component size. A compact input and a
 large media card may use different steps. Peers should be consistent; nested surfaces need
-optically compatible inner/outer curves. See `cards.md` for the inset relationship.
+optically compatible inner/outer curves. For an inset image or panel, inner radius ≈ outer radius
+minus the inset, clamped at zero; check it by eye. A large radius on a compact rectangle squeezes
+its content.
 
 ---
 
 ## Shadows
 
-Elevation is one way to group and prioritize content, not a requirement for every card. Choose
-outlined, elevated, tonal, or unboxed treatment according to `cards.md`. Border and shadow can
-work together when both are quiet. Neutral or tinted shadows are valid; inspect their appearance
-on the actual canvas. A small contact layer plus a soft ambient layer often gives convincing depth.
-In dark themes, surface and edge contrast usually do more work than black shadows.
+Elevation is one way to group and prioritize content, not a requirement for every card. Whether
+groups are outlined, elevated, tonal, or unboxed is a direction choice; craft-ux checks that the
+choice is applied consistently among peers and reads on the actual canvas. In dark themes,
+surface and edge contrast usually do more work than black shadows, which disappear.
 
 Keep recipes in theme/component tokens, with stronger elevation for overlays where needed.
 Do not scatter new shadow values across call sites or animate every static panel on hover.

@@ -19,12 +19,15 @@ frequency determine how expressive it should be. A missing animation is not inhe
    running under craft-audit. State the affected interaction and observed consequence. No separate
    approval gate is needed for routine audit choices within the user's requested scope.
 
-Use these references as optional lenses, not impersonated endorsements or universal style rules:
+This file is the motion floor every surface must clear. Designing motion beyond it belongs to
+the motion skills in `SKILL.md` → Visual direction: hand-off, when they are installed:
 
-- `motion/emil-craft.md`: frequency, responsiveness, interruptibility, gestures.
-- `motion/jakub-polish.md`: optical alignment, surface depth, subtle transitions.
-- `motion/jhey-experimental.md`: expressive CSS for a fitting creative/marketing brief.
-- `motion/fluid-gestures.md`: velocity, projection, rubberbanding, interruptible springs.
+- `animate`: build or tune a UI animation (purpose, property, curve, duration, interruption, exit).
+- `review-animations`: review existing motion as a whole. It is user-invoked only; suggest
+  `/review-animations` rather than calling it.
+- `animation-performance`: an animation that drops frames, or a choice of property or API.
+- `gsap-core`, `gsap-scrolltrigger`, `gsap-react`: GSAP and ScrollTrigger code.
+- `mobile-native`: a web app on phones (touch feedback, sheets, carousels, `100vh`, the notch).
 - `layer-1-tokens.md`: shared duration/easing tokens.
 
 ## Make the site feel alive
@@ -49,9 +52,10 @@ spring where continuity under interruption matters. Standard CSS easing is valid
 curve only when it improves the actual motion. Exits often benefit from less travel and a shorter
 duration; they need not always differ. Blur, bounce, stagger, and scale are optional techniques.
 
-For a premium marketing site, one carefully composed entrance and tactile controls can be enough.
-Do not add perpetual card loops, scroll hijacking, parallax, or magnetic pointers by default.
-For an expressive brief, use them selectively with usable touch and reduced-motion alternatives.
+Perpetual card loops, parallax, and magnetic pointers are never defaults; where a page uses them,
+each needs a usable touch alternative and a reduced-motion branch. Scroll hijacking (overriding
+native scroll speed or direction) is a finding wherever it appears. A pinned, scroll-driven scene
+keeps native scrolling and still needs a static reduced-motion version.
 
 ## Implementation and performance
 
@@ -74,6 +78,14 @@ For an expressive brief, use them selectively with usable touch and reduced-moti
   longer useful. Do not assume it guarantees acceleration.
 - Clean up listeners, observers, animation handles, and library contexts. Stop invisible loops.
 - Keep essential content visible if scripting or an entry observer fails. Respect native scrolling.
+- A delayed CSS entrance whose first keyframe differs from the element's resting style (for
+  example `from { opacity: 0 }` on a visible element) needs backward fill, or the element shows
+  during the delay, vanishes when the animation starts, then fades back in. `animation-fill-mode:
+  both` is the safe choice; `backwards` alone reverts to the resting style at the end, which hides
+  an element whose resting style is the hidden state.
+- Gate hover-only effects on devices that can hover (`@media (hover: hover) and (pointer: fine)`).
+  On touch, an ungated hover style sticks after a tap. Keyboard focus and touch feedback need their
+  own states.
 - Test under representative load. Describe device/performance evidence accurately; desktop
   screenshots are not proof of smoothness on a phone.
 

@@ -10,8 +10,9 @@ The supported component set — cards, forms, tables, modals, navigation, notifi
 > - For layout primitives (Stack, Inline, Grid, Box, Center) → `layer-2-primitives.md`
 > - For the Tailwind/`cn()`/CVA mechanics + React composition (compound components) → `layer-2-primitives.md`
 > - For empty/loading/error state patterns → `layer-4-states.md`
-> - For polish (button press feedback, popover origins, tooltips) → `motion/emil-craft.md`
-> - For motion framework → `layer-5-motion.md`
+> - For the motion floor (feedback, reduced motion, focus) → `layer-5-motion.md`
+> - For building or tuning component animation (press feedback, popover origins, tooltips) → the
+>   `animate` skill when installed (`SKILL.md` → Visual direction: hand-off)
 
 ---
 
@@ -42,10 +43,49 @@ forking. Mechanics live in `layer-2-primitives.md` (CVA, `cn()`, React compositi
 
 ## Cards and grouped panels
 
-Read `cards.md` for card anatomy, surface variants, spacing/radius/depth, content alignment,
-media, and interaction semantics. Start there for project, product, feature, metric, action,
-and pricing cards. A card is not just a `rounded border shadow` wrapper, and polish is not a
-requirement to add motion. Use the existing library's card slots/variants when they fit.
+How a card looks (outlined, elevated, tonal, media-led) is a direction choice. craft-ux checks
+that a card family is contained sensibly, built soundly, and behaves correctly. Use the existing
+library's card slots/variants when they fit; do not add a duplicate `Card` abstraction.
+
+**Containment.** Use a card when one bounded item combines related content, media, or actions: a
+product, project, article, plan, or dashboard summary. Repeated records people must compare
+quickly read better as rows or a table; a continuous narrative reads better unboxed. Flag every
+paragraph wrapped in a card and outlined containers nested three deep.
+
+**Anatomy.** Compose only the slots needed: media → heading/metadata → body → supporting detail →
+actions.
+
+- The subject outranks its category label; secondary text stays readable.
+- Peers that are compared align their media, titles, prices, and footers. Use flexible body space
+  and `margin-block-start: auto` for footers, not fixed heights or filler copy.
+- Headings wrap. Flexible children get `min-inline-size: 0`; long identifiers wrap safely.
+  Truncate only expendable metadata, with an accessible route to the full value.
+- Media reserves its aspect ratio, clips to the right corners, and keeps its focal point. Focus
+  outlines sit outside any image-clipping wrapper.
+- Essential actions are discoverable without hover. A filled button on every tile can overwhelm
+  the page; a descriptive link is often enough.
+
+**Semantics and states.**
+
+- **Informational:** an `article`, list item, or grouping element; no pointer cursor, hover lift,
+  or focus stop suggesting that a static surface is clickable.
+- **Single navigation target:** a real link can wrap the card when it has no nested interactive
+  controls. Preserve open-in-new-tab and keyboard behavior. A heading link is often sufficient.
+- **Multiple actions:** a non-interactive container with separate links/buttons. Never nest
+  buttons inside an anchor or turn the whole container into a button around other controls.
+- **Selection:** checkbox/radio semantics or the established selectable component, with a
+  persistent checkmark, label, or border cue. Expose the state its pattern defines: native
+  `checked` for checkbox/radio, `aria-selected` for listbox or grid options. Hover alone is not
+  selection.
+- **Loading/error/empty:** keep useful structure, explain recovery, and match expected content
+  dimensions. A failed thumbnail must not erase the title or action. See `layer-4-states.md`.
+
+Data panels stay still on hover; no card needs a perpetual loop.
+
+**Review the populated group**, not one specimen: long titles, missing images, and the relevant
+interaction states at desktop and mobile. Check edge strength among peers, crops, nested radii,
+footer alignment, focus clipping, and whether the group overwhelms its page. Fix the weakest
+repeated detail before multiplying the component.
 
 ---
 
@@ -170,8 +210,8 @@ announce the legend when entering the group, giving spatial context.
 - Title + description + actions
 - Destructive actions right-aligned, primary visually dominant
 - Never nest modals — use sheets or drill-in
-- Modals keep `transform-origin: center` (unlike popovers, which scale from trigger — see
-  Notifications/Tooltips below and `motion/emil-craft.md`)
+- Modals keep `transform-origin: center`; popovers and menus instead scale from the edge
+  nearest their trigger, so they appear to come from it
 - Use `overscroll-behavior: contain` to prevent body scrolling when modal scrolls
 
 ---
@@ -179,6 +219,8 @@ announce the legend when entering the group, giving spatial context.
 ## Notifications, Toasts, and Tooltips
 
 - Toast duration: `500 ms × word count + 3 s base`, auto-dismiss.
+- Pause the dismiss timer while the tab is hidden (`visibilitychange`) and while the toast is
+  hovered or focused; resume with the remaining time, so nobody misses a toast they never saw.
 - Toast stack: max 3 visible, newest on top.
 - Inline alerts for persistent messages
 - Action toasts (with undo) persist until dismissed

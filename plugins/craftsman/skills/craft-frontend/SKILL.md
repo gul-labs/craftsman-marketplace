@@ -7,7 +7,8 @@ description: >-
   wiring up API calls, deciding where state lives, handling loading/error/empty states, managing
   form validation, splitting bundles, or diagnosing slow pages. Trigger even when the user only says
   "wire up the API", "this page is slow", "manage this state", or "build the form" without naming a
-  framework. Visual polish and design tokens → craft-ux; further handoffs in "Scope boundaries".
+  framework. Design tokens and UI hygiene → craft-ux (visual direction → the style engine it
+  names); further handoffs in "Scope boundaries".
 ---
 
 # Frontend Craft
@@ -92,7 +93,9 @@ visualizer`), and React DevTools profiler are the sources of truth. Gut feeling 
 This skill covers the application-architecture layer — data, state, performance — and owns the
 client side of the contract. Hand off at these lines:
 
-- **Visual polish, design-system tokens, and layout decisions** → `craft-ux`.
+- **Design-system tokens, component contracts, and UI hygiene** → `craft-ux`. How a page looks
+  (palette, typefaces, composition) → the style engine craft-ux names in "Visual direction:
+  hand-off".
 - **Server/API implementation and authentication** → `craft-backend`.
 - **Authorization policy and client-exposed secrets** → `craft-security`.
 - **Schema and query specifics behind the API** → `craft-db`.

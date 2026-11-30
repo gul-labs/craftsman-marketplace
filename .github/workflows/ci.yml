@@ -19,19 +19,21 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "20"
+      # The plugin directory refuses a version outright when a non-Verified organization ships
+      # a script, an SVG, a credential read or a download-and-run command (craftsman 0.7.1 was
+      # refused on Nov 6, 2026). This gate fails the PR before the directory can.
+      - name: Check Claude plugin directory policy
+        run: node scripts/check-directory-policy.mjs
       - name: Run invariant checks
         run: node scripts/check-invariants.mjs
       - name: Check loopback-only Postgres proof guard
         run: node scripts/test-repro-pg-guard.cjs
       - name: Run lint-audit CLI checks
         run: node scripts/check-eslint-rule-audit.mjs
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: "3.12"
-      - name: Validate UX palettes and regression probes
-        run: |
-          python3 scripts/verify-palettes.py
-          python3 scripts/test-verify-palettes.py
+      # The findings validator no longer ships in the plugin (craft-audit applies the same rules
+      # as a written gate). It stays here so the worked example keeps passing those rules.
+      - name: Validate the example audit's findings files
+        run: node scripts/validate-findings.mjs "$GITHUB_WORKSPACE/plugins/craftsman/examples/craftsman-output/.craftsman"
 
   taxcraft-evals:
     runs-on: ubuntu-latest

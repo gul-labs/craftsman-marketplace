@@ -206,12 +206,21 @@ Without sourcemaps, Sentry shows minified stack frames — line 1, column 47283,
 
 The upload must happen in CI/CD as part of the build that produces the deployable, and the `release` string used here must exactly match `Sentry.init`'s `release`:
 
-```bash
-# Sentry CLI — typically run after build, before deploy
-npx @sentry/cli releases new "$SENTRY_RELEASE"
-npx @sentry/cli sourcemaps upload --release "$SENTRY_RELEASE" --url-prefix '~/' ./dist
-npx @sentry/cli releases finalize "$SENTRY_RELEASE"
+Install the Sentry CLI as a dev dependency by following Sentry's own CLI installation docs, so the
+version is pinned in the lockfile, then call the installed binary from a `package.json` script that
+CI runs after build and before deploy:
+
+```json
+{
+  "scripts": {
+    "sentry:release": "sentry-cli releases new \"$SENTRY_RELEASE\" && sentry-cli sourcemaps upload --release \"$SENTRY_RELEASE\" --url-prefix '~/' ./dist && sentry-cli releases finalize \"$SENTRY_RELEASE\""
+  }
+}
 ```
+
+CI runs the script with the project's package manager (`pnpm run sentry:release`). The CLI's auth
+token comes from the CI secret store, never from a file in the repo. Check Sentry's current CLI docs
+for exact subcommands and flags, since they change between CLI versions.
 
 Framework-specific alternatives (discover which applies):
 - **Next.js + `@sentry/nextjs`**: the Sentry webpack/turbopack plugin uploads sourcemaps automatically during `next build` when `SENTRY_AUTH_TOKEN` is set — no CLI calls needed if the plugin is configured.

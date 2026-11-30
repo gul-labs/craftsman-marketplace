@@ -2,15 +2,17 @@
 
 The workflow for improving UI that already exists: map what's there, diagnose against the standards, fix by priority.
 
-Upgrading an existing website or app: audit generic patterns, apply premium fixes, preserve
-working behavior. Not a rewrite — a targeted upgrade.
+Hardening an existing website or app: find what is broken, inconsistent, or unfinished, fix it,
+and preserve working behavior. Not a rewrite — a targeted upgrade. A new look is a separate job
+for a style engine (`SKILL.md` → Visual direction: hand-off); this workflow runs before it, to
+fix what the new look should not inherit, and after it, to check the result ships.
 
 > **craft-ux tie-in:** The Scan step IS the discover-before-build principle applied to existing UI — extend what's there, don't rip-and-replace unless warranted.
 
 > **See also**
 >
 > - For **what to flag** during the audit (the catalog) → `anti-patterns.md`
-> - For the severity buckets and output tables used during Diagnose → `review-protocol.md`
+> - For the severity buckets, output tables, and visual acceptance rubric used during Diagnose → `review-protocol.md`
 > - For pixel-perfect values during Fix → `layer-1-tokens.md`
 > - For implementation specifics (Tailwind, dark mode, hydration) during Fix → `layer-2-primitives.md`
 > - For component patterns during Fix → `layer-3-components.md`
@@ -19,11 +21,15 @@ working behavior. Not a rewrite — a targeted upgrade.
 
 ## When to Use This Workflow
 
-- User asks to redesign, restyle, modernize, polish, or improve an existing UI
-- Audit current frontend code and make targeted visual improvements without changing the
-  product architecture
-- Design feels generic, AI-generated, poorly spaced, visually flat, or missing responsive,
-  interactive, loading, empty, or error states
+- User asks to clean up, harden, or fix an existing UI, or to check one after a redesign
+- Audit current frontend code and make targeted improvements without changing the product
+  architecture
+- The UI is inconsistent, poorly spaced, or missing responsive, interactive, loading, empty, or
+  error states
+
+When the request is a new look ("redesign", "restyle", "make it look better"), hand the direction
+to the style engine first. If it is not installed, say so, name it, and limit this pass to
+hygiene; do not choose a new palette, typeface, or layout here.
 
 ---
 
@@ -32,7 +38,7 @@ working behavior. Not a rewrite — a targeted upgrade.
 - Upgrade existing UI — do not rewrite frameworks, restructure information architecture, or
   expand product scope by default
 - Preserve working behavior, routing, data flows, accessibility semantics, and tests
-- Validate redesigned screens in the actual app across supported browsers and viewport sizes
+- Validate changed screens in the actual app across supported browsers and viewport sizes
   before declaring done
 
 ---
@@ -41,46 +47,47 @@ working behavior. Not a rewrite — a targeted upgrade.
 
 ### 1. Scan
 
-Inspect the actual page or current screenshots before deciding what looks wrong. Read the brief,
+Inspect the actual page or current screenshots before deciding what is wrong. Read the brief,
 brand assets, framework, styling system, component library, tokens, and relevant source. Record
-what must be preserved. A narrow polish request does not authorize replacing a coherent identity.
+what must be preserved. A narrow fix request does not authorize replacing a coherent identity.
 
 ### 2. Diagnose
 
-Use the acceptance dimensions in `visual-design.md`: hierarchy, color, cards, type, composition,
-and details. Separate observed visual problems from code-only suspicions. An inaccessible render
-is a limitation to report, not permission to invent visual findings.
+Use the visual acceptance rubric in `review-protocol.md`: hierarchy, color roles, cards, type,
+composition, detail, and identity. Separate observed visual problems from code-only suspicions.
+An inaccessible render is a limitation to report, not permission to invent visual findings.
 
-Consult `anti-patterns.md` after forming the visual assessment. Its style heuristics are contextual;
-a popular font or three-column grid is not a defect by itself. Check functional/accessibility
-issues through `review-protocol.md` and the relevant layer references.
+Consult `anti-patterns.md` after forming the visual assessment, including the default-look check.
+Its style heuristics are contextual; a popular font or three-column grid is not a defect by itself.
+Check functional/accessibility issues through `review-protocol.md` and the relevant layer references.
 
 Every finding names the affected element, actual consequence, and source location where available.
-Under `craft-audit`, preserve canonical workspace findings; standalone redesigns may use the
-review-protocol punch list. A material miss against the requested visual brief is Important in a
-polish/redesign task even when the buttons still function.
+Under `craft-audit`, preserve canonical workspace findings; standalone audits may use the
+review-protocol punch list.
 
 ### 3. Fix the cause
 
 Prioritize the observed problems, not a fixed sequence of fashionable replacements:
 
 1. Repair broken flows, unreadable content, and accessibility failures.
-2. Establish the main hierarchy and page proportions so content has a clear reading order.
-3. Correct color roles and surface relationships with `color-and-surfaces.md`.
-4. Refine affected cards using `cards.md`: padding, media, typography, corners, depth, actions.
-5. Tune type scale, wrapping, density, and responsive grouping using `layer-1-tokens.md`.
-6. Complete meaningful states and feedback; add motion only when it explains an interaction.
+2. Bring off-scale values back onto the tokens, and fix color roles and pairs with
+   `layer-1-tokens.md` → Color.
+3. Fix component contracts: card containment, semantics, and alignment with
+   `layer-3-components.md`; forms, modals, tables, and navigation likewise.
+4. Tune type scale, wrapping, density, and responsive grouping using `layer-1-tokens.md`.
+5. Complete meaningful states and feedback; add motion only when it explains an interaction.
+6. Report a default-look or direction finding for the style engine rather than restyling here.
 
-Do not automatically swap fonts, remove every border, add noise, or introduce glass/parallax.
+Do not swap fonts, remove every border, add noise, or introduce glass/parallax as a fix.
 A good font with bad spacing needs better spacing. A weak card needs a better card, not a tilt effect.
 Work with the existing stack and component system; keep the change focused on the diagnosed cause.
 
 ### 4. Verify the result
 
-Render desktop/mobile and affected themes/states. Compare against the starting view and brief;
-check `visual-design.md` acceptance, repair observed defects, and inspect the changed result.
-For an authenticated flow audit, use `live-audit.md` separately. Run the relevant existing checks
-for changed behavior. Report exactly which renders and interactions were verified.
+Render desktop/mobile and affected themes/states (`live-audit.md` → Lightweight visual checks).
+Compare against the starting view and the rubric, repair observed defects, and inspect the
+changed result. For an authenticated flow audit, use `live-audit.md` separately. Run the relevant
+existing checks for changed behavior. Report exactly which renders and interactions were verified.
 
 ---
 

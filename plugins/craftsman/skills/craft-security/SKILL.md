@@ -162,7 +162,7 @@ Forbidden: `###` headings; `## ID · 🔴 · open` shorthand; severity/status as
       `references/input-output.md`
 - [ ] Confirm dependencies are pinned and a scanner gates CI with criticals blocking merge; flag
       unpinned ranges and unfixed/untriaged vulnerabilities → `references/supply-chain.md`
-- [ ] Run a one-pass license check (`npx license-checker` / `pnpm licenses list`); flag any GPL/AGPL
+- [ ] Run a one-pass license check (`pnpm licenses list` / `yarn licenses list` on Yarn 1; on npm, a license-report tool installed per its own docs); flag any GPL/AGPL
       dependency with no replace/isolate/advice plan → `references/supply-chain.md`
 - [ ] Verify the user-data deletion path cascades to every related table (not just the primary row)
       and includes deletion calls to third-party processors (Stripe, analytics, email) →

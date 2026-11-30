@@ -8,7 +8,7 @@ Pair this with [review-protocol.md](review-protocol.md) — this is the WHAT-to-
 
 ## Contents
 
-- [Visual AI Tells](#visual-ai-tells) — color, typography, layout, depth
+- [Visual AI Tells](#visual-ai-tells) — the default look, then color, typography, layout, depth
 - [Content Anti-Patterns](#content-anti-patterns) — the "Jane Doe" effect
 - [Copy & Decoration Tells](#copy--decoration-tells-landing--portfolio--marketing) — filler language, competing labels, decorative repetition
 - [UX Anti-Patterns](#ux-anti-patterns) — dark patterns, missing states
@@ -23,24 +23,66 @@ Pair this with [review-protocol.md](review-protocol.md) — this is the WHAT-to-
 
 ## Visual AI Tells
 
-Evaluate these in context, after the positive design method in `visual-design.md`. A grep match
-is a prompt to inspect, not a verdict. The brief and established identity override stylistic
-heuristics; accessibility and truthful content still apply.
+A grep match is a prompt to inspect, not a verdict. The brief and an established identity
+override stylistic heuristics; accessibility and truthful content still apply. craft-ux reports
+these tells; choosing what replaces them belongs to the style engine (`SKILL.md` → Visual
+direction: hand-off).
+
+### The default look
+
+AI-generated UI converges on a few recognisable looks. Each cluster below lists its traits:
+
+1. **Warm editorial:** (a) a light warm ground: cream, ivory, sand, or an off-white with a yellow
+   or pink cast; (b) a large serif display face of the Fraunces, Playfair, Instrument Serif, or
+   Cormorant kind (slab serifs are not this trait); (c) a terracotta, clay, rust, orange, or amber
+   accent on the main actions or display type.
+2. **Dark neon:** (a) a near-black ground (darker than navy or slate); (b) one saturated neon
+   accent (green, cyan, violet, magenta); (c) glows or gradients on that neon accent.
+3. **Broadsheet,** on a product that is not editorial: (a) hairline rules between most sections;
+   (b) tracked all-caps labels; (c) numbered sections or "chapter" labels; (d) newspaper columns.
+4. **SaaS card kit:** (a) identical rounded cards; (b) one soft grey shadow on all of them;
+   (c) icon-topped feature tiles, repeated across sections.
+5. **Template chrome:** (a) an eyebrow label above most headings; (b) middle-dot meta strings;
+   (c) an italic or coloured accent word in headlines; (d) an arrow on most buttons.
+
+**Flag it** when the surface shows at least two counted traits of one cluster. Count each cluster
+on its own; partial matches in two clusters do not add up, and one element counts toward one
+trait in one cluster only (an eyebrow is template chrome, not also a broadsheet caps label). Judge colours and faces on the settled first screen (after entrance animations end)
+at desktop and phone widths: the page ground, or what fills the first screen under a photo or
+illustrated hero. Judge chrome across the whole page.
+
+**A trait does not count** when:
+
+- the brief, the brand's assets, or the project's direction notes ask for it or give it a reason
+  (a newspaper's broadsheet layout; a bakery whose stated direction chose cream and a serif); or
+- it is built from a specific fact in the brief or product. A midnight-sun trip explains a low-sun
+  accent; it does not explain a serif display face or eyebrow labels.
+
+Popularity alone is never the finding. The finding is that the counted traits are defaults: they
+would fit any other site in the product's category unchanged.
+
+**Report it** 🟡 (Important): it does not break the product, but it makes it interchangeable with
+every other generated site. Make one finding per surface. Name the product category, every
+matched cluster, and each counted trait with its evidence (`file:line` or the rendered region),
+and say why it is not explained by the brief. **The fix** is a style-engine run. Never prescribe
+a replacement palette, font, or layout, and never swap one cluster for another.
+
+The same clusters are recognised independently by Anthropic's `frontend-design` skill and by
+`impeccable`; the wording here is craftsman's own.
+
+### Hygiene tells
 
 - **Interchangeable composition.** The same hero, icon tiles, feature grid, and CTA with only a
   brand name swapped. Use actual product content to shape hierarchy, media, and grouping.
 - **Unconsidered color.** Random saturated fills, gray text that loses contrast on tinted cards,
-  or one bright hue sprayed across every badge and icon. Assign color/surface roles first
-  (`color-and-surfaces.md`). Purple, blue, cream, black, and multicolor identities are not banned.
+  or one bright hue sprayed across every badge and icon. Check the roles and pairs in
+  `layer-1-tokens.md` → Color.
 - **Typography without hierarchy.** A fashionable font does not rescue uniform scale or poor
-  wrapping. Adjust weight, measure, leading, and contrast. Inter, system fonts, and familiar
-  serifs are valid when they fit the brief; do not rotate them merely to look less familiar.
+  wrapping. Check weight, measure, leading, and contrast against `layer-1-tokens.md`.
 - **Card-shaped filler.** Every sentence boxed, every tile an oversized icon plus a vague claim,
-  or nested panels without information structure. Choose card anatomy and containment from
-  `cards.md`. Equal columns and subtle border-plus-shadow treatments can be appropriate.
+  or nested panels without information structure. See `layer-3-components.md` → Cards.
 - **Effects standing in for content.** Ambient blobs, glass, noise, tilt, cursor spotlights, and
-  perpetual motion added without a visual or functional reason. A calm, texture-free UI can be
-  excellent. Use an effect only when the brief, subject, or interaction earns it.
+  perpetual motion that hide or compete with the content, or fail on touch and reduced motion.
 - **Uncoordinated surfaces.** Heavy borders, unrelated shadows, inconsistent radii among peers,
   or dark panels whose edges disappear. Tune the family in context instead of banning borders
   or shadows categorically.
@@ -215,11 +257,13 @@ What AI forgets — these show up as gaps, not as bugs.
 ## Composition Anti-Patterns
 
 - **Containment without grouping.** Removing every card is not the fix for a repetitive grid.
-  Choose rows, cards, or open sections according to the content; refine card craft in `cards.md`.
+  Choose rows, cards, or open sections according to the content (`layer-3-components.md` → Cards).
 - **Competing emphasis.** Equally loud CTAs, badges, borders, and headings leave no focal point.
   Prioritize by task and use quieter treatments for support.
-- **Forced novelty.** Arbitrary asymmetry, masonry for comparable data, or a different layout in
-  every section makes a page harder to scan. Repetition is useful for related information.
+- **Forced novelty in task UI.** In dashboards, forms, settings, and other working screens,
+  arbitrary asymmetry, masonry for comparable data, or a different layout in every section makes
+  the screen harder to scan; repetition helps related information. Public pages are judged by the
+  default-look check above instead, where a layout predictable from the category is the problem.
 - **Filler Bento cells.** Layout comes from actual content, never blank tiles or fabricated metrics.
   Vary a tile's span only when its content warrants that space; preserve sensible mobile reading order.
 - **Misleading affordance.** Static cards that lift on hover, essential actions hidden until hover,

@@ -60,11 +60,11 @@ The cleanest general-purpose solution for serverless metrics and tracing is **Op
 // edge runtimes — see the caveat below.
 import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { OTLPMetricExporter, AggregationTemporalityPreference } from '@opentelemetry/exporter-metrics-otlp-http';
-import { env } from '@/env'; // the repo's validated env module — incl. OTLP endpoint + (credential) token
+import { env, otlpExportHeaders } from '@/env'; // the repo's validated env module — the OTLP endpoint plus a helper that builds the collector's auth header
 
 const exporter = new OTLPMetricExporter({
   url: env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT, // e.g. https://otel-collector.example.com/v1/metrics
-  headers: { Authorization: `Bearer ${env.OTEL_AUTH_TOKEN}` }, // validated, never a raw process.env read
+  headers: otlpExportHeaders(), // auth header comes from validated config (see the note below), never inlined here
   temporalityPreference: AggregationTemporalityPreference.DELTA,
 });
 
@@ -86,9 +86,11 @@ Key points:
 - The collector or managed endpoint aggregates across instances — this is what you cannot do in-process.
 
 > **Read config through the validated `env` module, not raw `process.env`.** Same repo-wide rule as
-> `sentry.md` and `craft-infra` → `config.md`: the OTLP endpoint and the credential-shaped
-> `OTEL_AUTH_TOKEN` belong in the validated env schema, read via `env.*`. The only code that touches
-> raw `process.env` is the schema/bootstrap itself.
+> `sentry.md` and `craft-infra` → `config.md`: the OTLP endpoint and the collector's auth credential
+> (named `OTEL_AUTH_TOKEN` in this example) belong in the validated env schema. A small helper in that
+> module (`otlpExportHeaders()` above) reads the credential from the schema and returns the
+> `Authorization` header, so exporter code never interpolates a credential itself. The only code
+> that touches raw `process.env` is the schema/bootstrap itself.
 
 > **Edge runtime caveat (Cloudflare Workers and similar V8-isolate environments).** The Node OTel packages above import Node.js built-ins (`net`, `tls`, `http`) and assume a Node runtime (the validated `env` module reads `process.env` under the hood). These are unavailable in Cloudflare Workers and other edge runtimes that run on V8 isolates without a Node.js layer. For those environments:
 > - Use a Worker-compatible OTel exporter or the vendor-provided SDK — for Cloudflare Workers, `@sentry/cloudflare` handles Sentry, and Cloudflare's own observability pipeline or a Worker-compatible OTLP fetch-based client handles metrics/traces.

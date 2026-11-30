@@ -183,7 +183,7 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> &
 ```
 
 The example assumes `primary-hover` and `destructive-hover` are mapped into the utility theme.
-Use the existing system's equivalent roles; `starter-kits.md` provides measured example pairs.
+Use the existing system's equivalent roles (`layer-1-tokens.md` → Color lists the pairs to define).
 Do not copy a class whose token is missing, or use an opacity hover without measuring the composed
 text/fill pair. `accent` is a quiet interaction surface; it always travels with its foreground.
 
@@ -245,6 +245,16 @@ domain code are a token violation.
 | Native controls match  | `color-scheme: dark` on `<html>`                          |
 | Browser chrome matches | `<meta name="theme-color" content="#0a0a0a">`             |
 | Verify coverage        | Every component, every state, every overlay in both modes |
+
+Pair the dark theme deliberately; do not invert every lightness or reuse status values unchanged.
+Neighbouring dark surfaces need visible separation, and large near-white areas cause glare.
+Check primary, muted, and accent text on **every** surface where it appears, including hover,
+selected, overlays, and photographs. Derive only supported themes; a single-theme site does not
+need dark mode added to satisfy a checklist.
+
+Check the theme switch as well as its endpoints. A card background that animates while its text
+changes instantly can be briefly unreadable. Coordinate the pair, suspend local hover transitions
+during the swap, or switch instantly.
 
 ---
 
@@ -374,6 +384,8 @@ function LocalTime({ date }: { date: Date }) {
 | Scroll bleed from modals | `overscroll-behavior: contain` on drawer/sheet/modal        |
 | Drag state               | Disable text selection; apply `inert` to non-target regions |
 | Tap target size          | >= 44 x 44 px — see [layer-1-tokens.md](layer-1-tokens.md)  |
+| Press, then commit       | Show feedback on pointer-down; act on pointer-up inside the target. Releasing outside cancels; leaving and re-entering before release still activates. Native buttons do this; an action on `pointerdown`/`touchstart` does not |
+| Custom drag              | `setPointerCapture(e.pointerId)` on pointer-down so the drag continues past the element's edge; follow only that pointer id and ignore extra touches until release |
 
 ---
 
@@ -405,15 +417,15 @@ thread via `requestAnimationFrame`, so it can still stutter when the main thread
 matter which property it targets. Per Motion's current docs, the independent transform props
 (`x`, `y`, `scale`) are CSS-variable-driven and exist for gesture/per-axis control — not
 compositor-accelerated; animating the direct `transform` string is the accelerated path when
-that's crucial. Verify against the installed version's docs before asserting either way — see
-`motion/emil-craft.md` → Framer Motion.
+that's crucial. Verify against the installed version's docs before asserting either way — the
+`animation-performance` skill, when installed, covers Motion's accelerated path.
 
 Two mitigations when motion must survive a busy main thread:
 
 - For simple, independent `transform`/`opacity` motion, prefer the browser's compositor — a CSS
   transition/keyframe or the Web Animations API runs off the main thread. (Whether Framer Motion
   offloads a given animation has changed across versions — verify against the installed
-  version's docs rather than assuming; see `motion/emil-craft.md` → Framer Motion.)
+  version's docs rather than assuming.)
 - Keep perpetual animations off the React render path (next bullet).
 
 Additional rules:

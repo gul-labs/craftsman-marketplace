@@ -211,7 +211,7 @@ function checkReferenceCrossLinking() {
 // ---------------------------------------------------------------------------
 
 // Generic recursive .md finder, rooted at plugins/craftsman/skills — covers SKILL.md and
-// every references/*.md (including nested dirs, e.g. craft-ux's motion/ subfolder).
+// every references/*.md (including nested dirs).
 function findAllSkillMdFiles() {
   const skillsRoot = join(ROOT, "plugins", "craftsman", "skills");
   const results = [];

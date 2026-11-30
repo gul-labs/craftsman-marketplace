@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Read-only synthesis validator for a Craftsman workspace.
 // Requires the durable deduplication-map artifact before a master tracker can claim synthesis.
+// Maintainer/CI tool only — never shipped in the plugin. The shipped skill carries these same
+// rules as the written "Synthesis gate" in
+// plugins/craftsman/skills/craft-audit/references/synthesis.md; keep the two in step.
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -52,7 +55,7 @@ function eligibleOpenFindings(file) {
 }
 
 const input = process.argv[2];
-if (!input || process.argv.length !== 3) usage("usage: node validate-synthesis.mjs <path-to-.craftsman-or-project-root>");
+if (!input || process.argv.length !== 3) usage("usage: node scripts/validate-synthesis.mjs <path-to-.craftsman-or-project-root>");
 
 const workspace = workspaceFrom(input);
 const mapPath = join(workspace, "dedup-map.md");

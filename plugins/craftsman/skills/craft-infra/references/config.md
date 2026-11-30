@@ -90,8 +90,9 @@ Common ways this breaks down in practice — avoid them:
 // BAD: optional chaining hides a missing required var
 const db = new Client({ url: process.env.DATABASE_URL ?? "" });
 
-// BAD: default to empty string — connects to nothing, fails on first query
-const secret = process.env.AUTH_SECRET || "";
+// BAD: a required secret defaulted to an empty string (rawConfig = an unvalidated read of the
+// environment) — the process starts, then fails on the first sign-in
+const authSecret = rawConfig.authSecret || "";
 
 // BAD: the variable is required but marked optional in the schema
 DATABASE_URL: z.string().optional()   // now it's string | undefined everywhere
@@ -109,12 +110,14 @@ Once the boundary file exists, the rule for **application and runtime code** is:
 
 ```ts
 // WRONG — reads raw env in a route handler
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+const limit = Number(process.env.RATE_LIMIT_PER_MINUTE!);
 
 // RIGHT — validated and typed at startup
 import { env } from "@/env";
-const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+const limit = env.RATE_LIMIT_PER_MINUTE; // z.coerce.number().int().positive() in the schema
 ```
+
+The same rule holds for secrets: a payment or auth secret is declared in the schema (like `AUTH_SECRET` above) and read as `env.<NAME>` from the validated module, never from a raw environment read in a handler.
 
 Why the exclamation-mark non-null assertion is the tell: it exists to suppress a type error that would have been caught by the schema. Every `process.env.FOO!` in the codebase is a validation that isn't happening.
 

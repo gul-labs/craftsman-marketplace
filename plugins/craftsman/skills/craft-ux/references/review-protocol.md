@@ -58,21 +58,43 @@ This protocol drives the structure. Load lazily based on what the code actually 
 - `layer-1-tokens.md` — only when flagging spacing / typography / color / radius values
 - `layer-3-components.md` — when reviewing cards, forms, modals, tables, navigation, or state UI
 - `layer-2-primitives.md` — only when reviewing Tailwind/CVA, hydration, viewport, or performance
-- `motion/` references — only for motion-heavy code
+- `layer-5-motion.md` — only for motion-heavy code (a deeper motion critique is the user-invoked
+  `/review-animations` skill, when installed)
 - The project's own UX skill, if one exists (discover it) — only when competitive context or project-specific tokens matter
 
 Loading everything for every review is wasteful. A pure-data table review doesn't need motion or
-landing-page references. Be honest about what the code does, then pull just those files.
+page-composition references. Be honest about what the code does, then pull just those files.
 
 ---
 
 ### Visual assessment is separate
 
-For visual reviews, load `visual-design.md` and evaluate the requested design outcome alongside
-code correctness. Color/surface work also requires `color-and-surfaces.md`; card work requires
-`cards.md`. A static pass may identify a risky recipe, but needs screenshots or a live view to
-claim that the composition looks polished. A screenshot-only critique can cite the visible region
-and condition; source locations are added when available, never invented.
+Correctness and visual quality are separate: passing contrast, lint, or token scans cannot
+establish the latter. craft-ux judges whether the rendered result is finished; it does not
+author the direction (`SKILL.md` → Visual direction: hand-off). A static pass may identify a risky
+recipe, but needs screenshots or a live view to claim that the composition is finished. A
+screenshot-only critique can cite the visible region and condition; source locations are added
+when available, never invented.
+
+#### Visual acceptance rubric
+
+| Dimension | Evidence of a finished result | Reason to iterate |
+| --- | --- | --- |
+| Hierarchy | First focal point and next action are obvious; supporting content is quieter | Everything has equal visual weight; oversized labels compete with content |
+| Color | Canvas, surfaces, text, actions, and states belong together; brand is recognizable | Muddy neutrals, accidental brown hover, random tints, washed-out text, competing accents |
+| Cards | Useful grouping, coherent padding/corners, aligned content/actions, clear affordance | Empty slabs, nested boxes, cramped copy, heavy outlines, every card styled identically regardless of role |
+| Type | Readable body, deliberate scale/weight, balanced wrapping, appropriate density | Font swap disguises weak hierarchy; oversized headings or tiny gray labels |
+| Composition | Content shapes layout; imagery earns space; rhythm supports scanning | Repeated generic feature tiles, excessive blank space, filler decoration |
+| Detail and behavior | Focus, hover, selection, crops, borders, optical alignment, and responsive reflow feel considered | Clipped focus, arbitrary radii, shifting cards, awkward crops, off-centre icon buttons, mobile overflow |
+| Identity | The look follows from this product and brief | The default-look check finds unexplained default traits (`anti-patterns.md` → The default look) |
+
+Mark each applicable dimension **ready / needs work / unverified**, with a concrete observation.
+These are qualitative judgments, not a numerical beauty score. Without rendered evidence, check
+the structure instead (a clear main task, distinct type roles, explicit surface/text pairs,
+meaningful content in each card, intrinsic wrapping at narrow widths, visible interaction states,
+no filler or fabricated proof) and record visual acceptance as unverified. A failing Identity row
+is reported and handed to a style engine; craft-ux names the matched traits and never prescribes
+a replacement palette or font.
 
 For a visual finding, record the element/region, viewport/theme/state, observed mismatch with the
 brief, and what would clear it. This makes findings repeatable without treating a font name or
@@ -86,13 +108,13 @@ duplicate them here.
 
 | Category                                                                                   | Where to find the checks                                                |
 | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| Visual quality (hierarchy, color composition, cards, typography, identity) | `visual-design.md`, `color-and-surfaces.md`, `cards.md` |
+| Visual quality (hierarchy, color roles, cards, typography, identity)                       | Visual acceptance rubric above + `anti-patterns.md` → The default look  |
 | Visual fidelity (spacing, typography, color, radius, shadows, icons, motion timing)        | `layer-1-tokens.md`                                                     |
 | State completeness (loading, empty, error, populated)                                      | `layer-4-states.md` → Empty/Loading/Error States                    |
 | Component patterns (forms, tables, modals, navigation, notifications)                      | `layer-3-components.md`                                                 |
 | Responsive and cross-context (375 / 768 / 1280+, dark mode, RTL)                           | `layer-1-tokens.md` → Responsive Precision                              |
 | Interaction quality (keyboard, touch targets, focus states, confirmations)                 | `layer-1-tokens.md` → Touch Targets + `layer-3-components.md` → Buttons |
-| Accessibility (landmarks, accessible names, live regions, contrast, reduced motion)        | `layer-1-tokens.md` → Color contrast + `motion/` → reduced-motion       |
+| Accessibility (landmarks, accessible names, live regions, contrast, reduced motion)        | `layer-1-tokens.md` → Color contrast + `layer-5-motion.md` → reduced-motion |
 | Performance (lazy load, image dims, Server Components, Suspense, virtualization)           | `layer-2-primitives.md` → Performance Building Blocks                   |
 | Content and i18n (no hardcoded strings, locale formatters, RTL verified)                   | `layer-2-primitives.md` → Internationalization                          |
 | Anti-patterns (AI tells, dark patterns, technical anti-patterns)                           | `anti-patterns.md` (full catalog)                                       |
@@ -205,7 +227,7 @@ grep -rn 'bg-\${' --include="*.tsx"
 grep -rn "addEventListener(['\"]scroll\|window\.scrollY" --include="*.tsx"  # inspect per-frame cost — see layer-5-motion.md → Implementation and performance
 
 # Visual style cannot be decided by a grep for fonts, hue families, or punctuation.
-# Review the rendered brief, hierarchy, surfaces, and card craft via visual-design.md.
+# Judge the render with the visual acceptance rubric and the default-look check instead.
 
 # Layout-primitive bypass (project-specific — adapt per CLAUDE.md)
 grep -rn 'className=.*\\bspace-y-\|className=.*\\bflex items-center gap-' --include="*.tsx"
@@ -378,9 +400,9 @@ The user can see focus. The fix is consistency (🟡), not accessibility (🔴).
 - **Live / rendered behaviour** — contrast in context, focus-visible as drawn, felt layout shift,
   real breakpoints, states as experienced. Run the live pass in `live-audit.md` (Playwright /
   `claude-in-chrome`) after this static pass.
-- **Building new UI from scratch** — use the build workflow in `SKILL.md`, starting with
-  `visual-design.md` and the applicable color/card/component methods
-- **Motion-only audits** — use `layer-5-motion.md`, then applicable `motion/` references
+- **Building new UI from scratch** — the direction comes from a style engine (`SKILL.md` →
+  Visual direction: hand-off); then build on the token, component, and state layers
+- **Motion-only audits** — use `layer-5-motion.md`; deeper critique is `/review-animations`
 - **Pure compliance scan** — follow the Web-Interface Compliance section below in isolation
 - **Brand strategy / competitive intelligence** — that's the project's own UX skill's domain
 
@@ -477,7 +499,7 @@ the vendored file is the canonical rule list, this section is the commentary.
 > trusting this snapshot (it can drift, and the skill's rule is one home per rule). Primary homes: **typography / color / spacing / touch** → `layer-1-tokens.md`;
 > **forms / dark-mode controls / content overflow** → `layer-3-components.md`; **hydration /
 > performance / i18n / safe-areas** → `layer-2-primitives.md`; **animation / reduced-motion** →
-> `layer-5-motion.md` + `motion/`; **AI-tells / dark patterns** → `anti-patterns.md`. The
+> `layer-5-motion.md`; **AI-tells / dark patterns** → `anti-patterns.md`. The
 > compliance-specific items (semantic input `type`/`inputmode`/`autocomplete` tokens, `Intl` usage,
 > `env(safe-area-inset-*)`, URL-as-state) are the part genuinely unique to this pass.
 

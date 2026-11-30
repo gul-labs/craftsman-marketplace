@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // Mechanical validator for craftsman `.craftsman/audits/<scope>/<domain>/findings.md` files.
 //
+// Maintainer/CI tool only — never shipped in the plugin (the Claude plugin directory accepts
+// no executables). The shipped skill carries these same rules as a written checklist Claude
+// applies by reading the files; keep the two in step.
 // Authoritative spec: plugins/craftsman/skills/craft-audit/references/workspace.md —
 //   - "Canonical findings.md emission format (mandatory)" (heading grammar, required labels,
-//     optional Confidence/Fix-attempt trailing labels, forbidden shapes)
-//   - "Mechanical validation checklist" (the six checks this script implements)
+//     optional Confidence/Deployment-state/Fix-attempt trailing labels, forbidden shapes)
+//   - "Findings gate (mandatory, cannot be skipped)" (the written checklist this script mirrors)
 // This script is read-only: it never rewrites, normalizes, or repairs a findings.md file.
 //
 // Checks implemented (all six from the spec):
@@ -24,7 +27,7 @@
 //      sourced from workspace.md — not invented here).
 //
 // Invocation:
-//   node validate-findings.mjs <path-to-.craftsman-or-project-root>
+//   node scripts/validate-findings.mjs <path-to-.craftsman-or-project-root>
 // Accepts either the `.craftsman` directory itself or the project root that contains it.
 //
 // Exit codes: 0 = every file passed. 1 = at least one file failed a check. 2 = usage/IO error
@@ -490,7 +493,7 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
 
 const argPath = process.argv[2];
 if (!argPath) {
-  usageError("usage: node validate-findings.mjs <path-to-.craftsman-workspace-or-project-root>");
+  usageError("usage: node scripts/validate-findings.mjs <path-to-.craftsman-workspace-or-project-root>");
 }
 
 const workspaceDir = resolveWorkspaceDir(argPath);
