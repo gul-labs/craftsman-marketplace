@@ -98,7 +98,7 @@ injected payload can do if an encoding bug slips through. Build the strictest po
 Small, high-leverage, set them on every response:
 
 - **`X-Content-Type-Options: nosniff`** — stops MIME-sniffing, so a response served as `text/plain`
-  isn't reinterpreted as executable script. Pair with correct `Content-Type` values.
+  isn't treated as a script by the browser. Pair with correct `Content-Type` values.
 - **`Referrer-Policy`** — `strict-origin-when-cross-origin` (a common modern default) or
   `no-referrer` for sensitive apps, so full URLs (which may carry tokens/ids) don't leak to third
   parties.
@@ -139,7 +139,7 @@ server-side access control. Get the deny-by-default posture right:
   clamped.
 - **CORS is not authorization (`authz.md`).** A passing CORS check means the *browser* will let JS
   read the response; it says nothing about whether the caller is allowed to. Every request still goes
-  through authN/Z server-side. And CORS doesn't protect non-browser clients at all — curl ignores it.
+  through authN/Z server-side. And CORS doesn't protect non-browser clients at all — command-line clients ignore it.
 - **CORS is not CSRF protection.** State-changing requests still need a CSRF defense
   (SameSite cookies, token, or origin check) independent of CORS.
 
@@ -151,7 +151,7 @@ server-side access control. Get the deny-by-default posture right:
   covers *all* responses, including errors, 404s, redirects, and static assets. Per-route header
   setting drifts: the one handler that forgets is the gap. If multiple layers exist (edge + app),
   pick **one** owner and make the others defer, so a permissive value can't override a strict one.
-- **CORS belongs at the same boundary**, before route logic, and must run for the preflight `OPTIONS`
+- **CORS belongs at the same boundary**, before route logic, and must also handle the preflight `OPTIONS`
   too.
 - **Verify on the wire, not in the config** — security you haven't watched ship isn't done:
   - `curl -I <deployed-url>` and confirm each header is present with the expected value, on a
@@ -159,7 +159,7 @@ server-side access control. Get the deny-by-default posture right:
   - For CORS, replay a real cross-origin request with an `Origin` header and confirm allowed origins
     are reflected and disallowed ones get **no** `Access-Control-Allow-Origin` (not a wildcard).
   - Run the response through an external header scanner (e.g. Mozilla Observatory / securityheaders)
-    as a sanity check, then re-curl to confirm the live values match.
+    as a sanity check, then request the headers again to confirm the live values match.
 
 ---
 
