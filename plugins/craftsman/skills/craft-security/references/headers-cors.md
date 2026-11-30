@@ -35,7 +35,7 @@ Headers and CORS may already be set somewhere — find where before adding a sec
 
 - Grep for an existing middleware/`next.config` `headers()`/Helmet/proxy (`nginx`, Caddy, Cloudflare)
   config. Note **every** layer that can set headers — edge, app, framework defaults.
-- Curl a real response (`curl -sI https://…`) and read the headers the server actually sends. The config and the wire
+- Request a real response's headers (`curl -I <deployed-url>`) and read what the server actually sends. The config and the wire
   can disagree; the wire wins.
 - Find existing CORS handling (a `cors` package, manual `Access-Control-*` writes, a framework flag).
   Check whether it wildcards the origin and whether it sets `Allow-Credentials`.
@@ -154,7 +154,7 @@ server-side access control. Get the deny-by-default posture right:
 - **CORS belongs at the same boundary**, before route logic, and must run for the preflight `OPTIONS`
   too.
 - **Verify on the wire, not in the config** — security you haven't watched ship isn't done:
-  - `curl -sI https://your-app/…` and confirm each header is present with the expected value, on a
+  - `curl -I <deployed-url>` and confirm each header is present with the expected value, on a
     real route *and* on an error/redirect response.
   - For CORS, replay a real cross-origin request with an `Origin` header and confirm allowed origins
     are reflected and disallowed ones get **no** `Access-Control-Allow-Origin` (not a wildcard).
@@ -183,4 +183,4 @@ Flag with `file:line` and the fix:
 | Origin matched with `includes`/`startsWith`/loose regex         | Full-string equality against the allow-list                     |
 | CORS treated as an access control                               | Enforce authN/Z server-side; CORS only relaxes browser reads    |
 | Headers set per-route instead of globally                       | Move to middleware/edge covering all responses (incl. errors)   |
-| Header values trusted from config, never curled                 | `curl -sI` the live response; confirm on routes + errors        |
+| Header values trusted from config, never curled                 | `curl -I` the live response; confirm on routes + errors         |

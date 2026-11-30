@@ -43,7 +43,7 @@ Put the schema in a single dedicated file at a predictable path — `src/env.ts`
 2. Parse `process.env` (or the equivalent: `Deno.env.toObject()`, AWS Lambda (Node.js runtime): also `process.env`, etc.) through the schema.
 3. Export the result as an immutable, typed config object — throw or exit if parsing fails.
 
-A concrete example using [Zod](https://zod.dev/) (the most common choice in TypeScript repos; adjust if the repo uses [valibot](https://valibot.dev/), [arktype](https://arktype.io/), or another schema library — discover, don't impose):
+A concrete example using Zod (the most common choice in TypeScript repos; adjust if the repo uses valibot, arktype, or another schema library — discover, don't impose):
 
 ```ts
 // src/env.ts

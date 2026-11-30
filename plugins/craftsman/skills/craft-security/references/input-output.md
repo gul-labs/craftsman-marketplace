@@ -52,7 +52,7 @@ The same string is safe in one context and an exploit in another. Encode at the 
 - **JavaScript / JSON embedded in HTML** → JSON-encode and escape `<`, so a `</script>` in the data
   can't break out.
 - **SQL** → don't encode, *parameterize* (see below).
-- **Shell** → avoid building command strings; pass args as an array to `execFile`/`spawn`, never
+- **Shell** → avoid building command strings; give args as an array to `execFile`/`spawn`, never
   `exec` with interpolation.
 
 Never blanket-escape on input and call it done — you'll double-encode in some contexts and

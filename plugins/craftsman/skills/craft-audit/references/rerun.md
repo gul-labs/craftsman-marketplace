@@ -176,7 +176,7 @@ never on line number, file path, or the display ID label.
    | --- | --- | --- | --- |
    | `open` | yes | `open` (unchanged) | keep |
    | `open` | no — **and the pass actually re-checked it, with a cleared required remediation review** | `fixed` | keep |
-   | `open` | not re-checked (pass skipped/stale) | `open` (stamp `last-checked` unchanged) | keep |
+   | `open` | not re-checked (domain not re-run; stale) | `open` (stamp `last-checked` unchanged) | keep |
    | `fixed` | yes — defect is back | `regressed` | keep |
    | `wontfix` | yes | `wontfix` (still acknowledged; surface in delta) | keep |
    | (none) | yes | `open` — genuinely new | next sequential for (scope, domain) |
@@ -324,7 +324,7 @@ Delta since last run (<prev date · sha> → <date · sha>):
 - ↩ 1 regressed: apps-web-SEC-002 (was fixed 2026-05-01, back this run)
 - ➕ 2 new: apps-web-OBS-005, apps-api-INFRA-002
 - ⏳ 1 remediation review pending: apps-api-DB-003 (finding remains open)
-- ❔ 4 not re-checked (backend pass skipped for apps/admin — stale, not fixed)
+- ❔ 4 not re-checked (backend not re-run for apps/admin — stale, not fixed)
 ```
 
 The `not re-checked` line is non-negotiable when any applicable pass didn't run — omitting it is how the

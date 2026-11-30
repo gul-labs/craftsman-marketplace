@@ -129,8 +129,8 @@ After runtime, worker, script, and migration paths have moved, delete the local 
 | `tx.savepoint(async (sp) => …)` | a nested `tx.transaction(async (sp) => …)` called on the `tx` the helper passes into your callback. That `tx` is a Drizzle transaction, so nesting issues `SAVEPOINT`. Calling `.transaction()` on a plain `drizzle(client)` database instead sends a second `BEGIN` that Postgres ignores, and its `COMMIT` commits the whole outer transaction |
 | `sql.unsafe(text, params)` | `pool.query(text, params)` (scripts), or `db.execute(sql.raw(text))` for trusted DDL only |
 | `sql.reserve()` | the session-lock helper (singleton processes only), or `pool.connect()` inside the transaction helper |
-| `sql.array(values)` | pass a JS array as a parameter; cast in SQL (`$1::int[]`) |
-| `sql.json(value)` | pass the object as a parameter; cast (`$1::jsonb`) |
+| `sql.array(values)` | send a JS array as a parameter; cast in SQL (`$1::int[]`) |
+| `sql.json(value)` | send the object as a parameter; cast (`$1::jsonb`) |
 | `sql(obj)` / `sql(obj, 'a', 'b')` insert helpers | Drizzle `insert(table).values(obj)` |
 | `result.count` | `result.rowCount` |
 
@@ -138,7 +138,7 @@ After runtime, worker, script, and migration paths have moved, delete the local 
 
 ## Step 5 — Verify on real Postgres
 
-The move is done only when runtime, workers, scripts, and migrations all use the new driver and the suites in `seeding-and-testing.md` pass on a loopback Postgres at the production major version:
+The move is done only when runtime, workers, scripts, and migrations all use the new driver and the suites in `seeding-and-testing.md` succeed on a loopback Postgres at the production major version:
 - the step 2 compatibility tests;
 - the transaction-helper suite (T5);
 - the resilience suite (T7):

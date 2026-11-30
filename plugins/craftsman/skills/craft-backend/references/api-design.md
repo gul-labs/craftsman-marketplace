@@ -67,7 +67,7 @@ export async function updateInvoice(req, res) {
   res.status(200).json({ data: invoice });
 }
 
-// Next.js App Router — Next.js 15+ makes params a Promise; pass the full awaited object to parse
+// Next.js App Router — Next.js 15+ makes params a Promise; hand the full awaited object to parse
 // export async function PATCH(
 //   request: Request,
 //   { params }: { params: Promise<{ id: string }> }   // Next 15+: params is a Promise
