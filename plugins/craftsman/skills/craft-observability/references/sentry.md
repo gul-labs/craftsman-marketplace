@@ -116,7 +116,7 @@ Pairing this with `craft-backend` → `error-contract.md`: capture the full inte
 The Sentry JS SDK routes events through several distinct hooks before they leave the process — not a single `beforeSend` for everything. The hook you need depends on the event type:
 
 - **`beforeSend`** — fires for error and message events. This is the primary PII enforcement point for exceptions.
-- **`beforeSendTransaction`** — fires for performance transaction events. Transaction names, span data, and custom attributes attached to transactions pass through this hook, not `beforeSend`.
+- **`beforeSendTransaction`** — fires for performance transaction events. Transaction names, span data, and custom attributes attached to transactions go through this hook, not `beforeSend`.
 - **`beforeSendSpan`** — fires for individual spans (v8+). Span descriptions, attributes, and data payloads can carry PII — scrub them here.
 - **`beforeBreadcrumb`** — fires when a breadcrumb is added. Breadcrumbs frequently include URL paths, UI element text, and console output that may contain PII.
 - **`beforeSendLog`** — fires for log events captured via the Sentry logs integration.

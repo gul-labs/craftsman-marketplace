@@ -3,7 +3,7 @@
 Two questions, two answers, two failures. **Authentication (authN)** proves *who you are*; **authorization
 (authZ)** decides *what you may do*. They fail independently, so they must be enforced independently:
 identity is established once per request; authorization is re-checked at **every resource boundary**.
-A valid session, token, or "logged-in" middleware pass is necessary but never sufficient to touch a
+A valid session, token, or "logged-in" middleware check is necessary but never sufficient to touch a
 specific object.
 
 > **See also:** `input-output.md` (validate & coerce the id *before* you authorize on it — a typed,

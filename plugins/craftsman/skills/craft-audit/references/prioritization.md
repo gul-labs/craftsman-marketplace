@@ -109,14 +109,14 @@ the register up** — auditing a hardened SaaS monorepo as if it had no auth pro
    label; the label is display-only.
 2. Drop duplicates and merge near-identical findings (one "no input validation anywhere" beats
    fifteen per-endpoint copies — cite the worst, note the count).
-   - **When the merged inputs disagree on severity** (the db pass called it 🔴, the backend pass 🟡),
+   - **When the merged inputs disagree on severity** (the db audit called it 🔴, the backend audit 🟡),
      do **not** take `max()` — that inflates the 🔴 count and undoes the ruthless-prioritization
      goal. **Re-judge the merged finding once** against the breach/data-loss/user-impact test below,
      record that one severity, and note the disagreeing domain and its rating in the finding (e.g.
      "craft-db rated this 🔴; re-judged 🟡 — no outside attacker, bounded to one tenant's own data")
      so the call is auditable rather than arbitrary.
 2b. **Reconcile cross-domain duplicates (one defect, seen through two lenses).** The same real defect
-   often surfaces from two domain passes — e.g. "background jobs are `setInterval` loops that never
+   often surfaces from two domain audits — e.g. "background jobs are `setInterval` loops that never
    run on serverless" comes out of *both* backend and infra. Because the fingerprint tuple includes
    `domain` (by design — see `workspace.md`), these are correctly two distinct fingerprints and two
    IDs. **Do not change that, and do not reverse-parse labels.** Reconcile them only here, at
@@ -136,18 +136,18 @@ the register up** — auditing a hardened SaaS monorepo as if it had no auth pro
      defect and re-inflates the 🔴 number the rollup just deduplicated. The per-domain status table
      still shows each domain's own count (DB-001 under db, SEC-002 under security); the *headline*
      collapses the group.
-   - **The exact `(scope, class, resource)` key is a cheap first pass, not the whole rollup.** On a
+   - **The exact `(scope, class, resource)` key is a cheap first sweep, not the whole rollup.** On a
      first run — no prior audit vocabulary to reuse — independent domain subagents routinely invent
      different `class`/`resource` strings for the same defect (a webhook signature bug can arrive as
      `class=webhook-signature-check-dead-code` from security and `class=webhook-signature-not-verified`
      from backend, zero string overlap). **A group count of zero does not mean there are no
      duplicates** — on a first run it usually means the vocabulary diverged, not that the pool is clean.
-   - **Run a second pass by real-world defect.** After exact-key grouping, read the flattened list and
+   - **Run a second sweep by real-world defect.** After exact-key grouping, read the flattened list and
      compare what each finding actually cites — the concrete file:line, route, table, component, or env
      key — not the `class` string. Two findings anchored to the same file:line (or the same table/env
      key) are one defect however differently the domains named it; group and roll them up exactly as
      above. Preserve each original fingerprint verbatim and record which one was chosen as canonical.
-   - Don't stop after the exact-key pass and call it a clean bill of health — the semantic pass is
+   - Don't stop after the exact-key sweep and call it a clean bill of health — the semantic sweep is
      mandatory, not a fallback for when something looks off. Write the review to `dedup-map.md`
      before the tracker is generated: raw eligible finding count, exact-key groups, semantic candidate
      pairs/groups, evidence compared, and `roll up` or `keep separate` for every candidate. If there

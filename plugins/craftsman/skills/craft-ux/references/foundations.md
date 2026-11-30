@@ -139,7 +139,7 @@ Structural rejections. Merge blockers, not opinions.
 
 - Interactive elements without keyboard access
 - Any interactive element below the minimum touch target (44×44 mobile, 36×36 desktop)
-- Accessibility added as a final pass instead of built into architecture
+- Accessibility added as a final sweep instead of built into architecture
 - Transitions without easing or with mismatched durations
 - Gratuitous animation that serves portfolios, not comprehension
 

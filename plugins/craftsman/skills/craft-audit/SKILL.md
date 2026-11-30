@@ -63,8 +63,8 @@ Run these in order. Each step writes its output into `.craftsman/` so the next s
 0. **Re-run pre-flight (if `.craftsman/` already exists).** A second audit is a *diff*, not a rewrite.
    Before touching anything, check for an existing `.craftsman/` at the project root. If one exists, run
    the staleness check (compare each artifact's stamp to current `HEAD`, regenerate only what actually
-   changed) and switch into finding-by-finding diff mode for every re-run pass — including the
-   remediation-diff review and "not seen ≠ fixed" guards, so neither a skipped pass nor a risky fix
+   changed) and switch into finding-by-finding diff mode for every re-run audit — including the
+   remediation-diff review and "not seen ≠ fixed" guards, so neither a skipped audit nor a risky fix
    masquerades as a verified resolution. → `references/rerun.md`. If
    there's no `.craftsman/`, skip this step and run fresh. On a re-run: skip step 1; steps 2–5 run
    only where the staleness check marked artifacts stale; step 6 runs in diff mode; steps 7–8 ALWAYS
@@ -113,7 +113,7 @@ Run these in order. Each step writes its output into `.craftsman/` so the next s
    static marketing site is noise. Mark each of the ten domains **applies / partial / N-A** with a
    capability-backed reason, into `.craftsman/applicability.md`. Every `partial` row names the
    checklist sections that run and the incompatible sections skipped. This makes the tracker honest
-   ("5 of 10 apply") and saves wasted passes. → `references/discovery.md` (applicability section)
+   ("5 of 10 apply") and saves wasted audits. → `references/discovery.md` (applicability section)
 
    **Write the tracker skeleton now.** Immediately after applicability is determined, write
    `.craftsman/master-tracker.md` as a SKELETON: the file header plus the "Audit status" table with
@@ -133,13 +133,13 @@ Run these in order. Each step writes its output into `.craftsman/` so the next s
    coverage checkbox. → `references/delegation.md`
 
 5. **Adversarial plan review (skip for ≤ 3 scope/domain pairs).** After all `plan.md` files are
-   written (step 4), before launching subagent audit passes (step 6): run a review agent (or Codex
+   written (step 4), before launching subagent audits (step 6): run a review agent (or Codex
    async) with `discovery.md` + all `plan.md` files as input. Its job: find wrong stack
    identifications, missing applicable domains, and checklist items that don't apply given discovery.
    Apply corrections to the plans before subagents run. Yield: typically high — a wrong plan
-   multiplied across 10 subagent passes is expensive to fix after the fact.
+   multiplied across 10 subagent audits is expensive to fix after the fact.
 
-   **False-negative guard:** if a review pass claims an implementation is missing, verify with grep
+   **False-negative guard:** if a review run claims an implementation is missing, verify with grep
    before accepting the claim — reviewers looking at partial context produce false negatives. The
    same guard applies to the tree itself: verify that the tree you are grepping is the tree that
    ships (step 2's shipping-target check) — a stale checkout makes already-shipped fixes look
@@ -156,7 +156,7 @@ Run these in order. Each step writes its output into `.craftsman/` so the next s
    where it's written.
 
    **Watch the context budget — delegate when the audit is large.** More than 3 substantial
-   `(scope, domain)` passes: give each pair its own subagent, which loads that one craft skill and
+   `(scope, domain)` audits: give each pair its own subagent, which loads that one craft skill and
    writes *only* its own `findings.md`. The subagent prompt **MUST** carry the verbatim heading
    grammar and required field list from `references/workspace.md` → "Canonical findings.md emission
    format (mandatory)" — copy, do not paraphrase. Write capability is a precondition, not an
@@ -164,10 +164,10 @@ Run these in order. Each step writes its output into `.craftsman/` so the next s
    is never repaired by hand. Small audits (≤ 3 pairs) stay inline — conditional, not a mandate. →
    `references/delegation.md`
 
-   **Update the tracker after each pass, before starting the next.** After EACH domain pass
+   **Update the tracker after each domain audit, before starting the next.** After EACH domain audit
    completes, update that row in `.craftsman/master-tracker.md` — findings count, Last run date,
-   mechanical grade — before launching the next pass. This is what makes a dead or interrupted
-   session resumable: the tracker never lags more than one pass behind reality.
+   mechanical grade — before launching the next audit. This is what makes a dead or interrupted
+   session resumable: the tracker never lags more than one audit behind reality.
 
 7. **Synthesize then prioritize into a climb sequence.** Collapse all findings into the master
    tracker's ordered "do-these-first" list, tiered for the persona. → `references/prioritization.md`
@@ -181,7 +181,7 @@ Run these in order. Each step writes its output into `.craftsman/` so the next s
       the tracker is written. Neither can be skipped. **Path binding** is enforced here: a
       shape-valid finding in the wrong file is a blocker, not something to re-home during
       synthesis. Any file that fails is a blocker — never write a normalizer that accepts broken
-      variants; re-run that domain pass instead. The remediation closure check gates every
+      variants; re-run that domain audit instead. The remediation closure check gates every
       `open → fixed` transition.
    b. **Flatten** into one pooled list (inline for ≤ 3 pairs, delegated above that).
    c. **Deduplicate and reconcile** per steps 2–2c of `references/prioritization.md`, writing
@@ -244,7 +244,7 @@ routes to them, it does not restate them.
   and tracking. The craft skills hold the standards. Loading them is mandatory, not optional.
 - **Narrate the milestones.** Post a one-line chat checkpoint after discovery (e.g. "single Next.js
   app, pre-Tier-1"), after applicability (e.g. "7 of 10 domains apply — plan coming"), and after EACH
-  domain pass (e.g. "security done — 4 findings, 2 critical · 3 domains remaining"). Silence for 30+
+  domain audit (e.g. "security done — 4 findings, 2 critical · 3 domains remaining"). Silence for 30+
   minutes is a failure of the run, not neutrality.
 
 ## Audit checklist (for craft-audit)

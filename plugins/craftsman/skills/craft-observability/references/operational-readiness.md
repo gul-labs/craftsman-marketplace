@@ -287,7 +287,7 @@ Observability you haven't watched work isn't done. Configuration looks identical
 notification path is wired — the only way to know is to break something on purpose while you're
 watching.
 
-Run these before launch and after any change to the alerting path. Each has a pass criterion, not a
+Run these before launch and after any change to the alerting path. Each has a success criterion, not a
 vibe:
 
 | Drill | How | Pass criterion |

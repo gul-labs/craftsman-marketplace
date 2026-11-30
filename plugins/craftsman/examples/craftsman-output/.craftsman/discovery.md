@@ -37,4 +37,4 @@ Register: audit at the fragile-MVP voice — these are missing-fundamental findi
 - No `.env.example` committed — the full set of required env vars (and whether any secret is read
   client-side) couldn't be confirmed from the repo. Itself a finding (see security plan).
 - RLS posture on Supabase tables is not visible in-repo (no migrations dir); must be confirmed in the
-  Supabase dashboard. Treated as "assume off until proven on" for the db pass.
+  Supabase dashboard. Treated as "assume off until proven on" for the db audit.

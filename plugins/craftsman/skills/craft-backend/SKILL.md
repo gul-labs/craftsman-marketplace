@@ -125,7 +125,7 @@ Read the one matching the current task — they hold the concrete patterns, not 
 
 ## Audit checklist (for craft-audit)
 
-When `craft-audit` plans a backend pass for a scope, it turns this checklist into the `plan.md`
+When `craft-audit` plans a backend audit for a scope, it turns this checklist into the `plan.md`
 todo list — the checklist is owned by this skill, not improvised by the orchestrator. Tailor to what
 discovery found: skip a step that genuinely doesn't apply with a one-line reason; never silently drop
 one. Emit findings using craft-audit `workspace.md` → "Canonical findings.md emission format"
@@ -148,7 +148,7 @@ Forbidden: `###` headings; `## ID · 🔴 · open` shorthand; severity/status as
 - [ ] Check the auth boundary rejects before the handler body — unauthenticated or unscopable
       requests denied with no DB round-trip, tenant/principal resolved from a shared helper, not
       per-route copy-paste → `references/auth.md`
-- [ ] Confirm the craft-security authz pass covers this scope's endpoints (the auth.md
+- [ ] Confirm the craft-security authz audit covers this scope's endpoints (the auth.md
       mandatory-load gate was applied) — do not re-audit authz here. → craft-security
       references/authz.md
 - [ ] Confirm every external input (body, query, params, headers) is schema-validated at the edge —

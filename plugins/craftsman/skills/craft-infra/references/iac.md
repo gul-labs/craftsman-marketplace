@@ -332,7 +332,7 @@ Infrastructure applies run only from the `main` (or release) branch, never from 
 This prevents concurrent applies from multiple PR branches corrupting state and ensures every infrastructure change is reviewed before it reaches production.
 
 ```yaml
-# Apply job — only runs on main after all gates pass
+# Apply job — only runs on main after all gates succeed
 jobs:
   tf-apply:
     needs: [tf-plan, other-gates]

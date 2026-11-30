@@ -82,7 +82,7 @@ Variants, all of which run the project's installed ESLint and download nothing:
 - The project's package manager can run its installed binary too (for example `pnpm exec eslint
   --print-config src/example.ts` or `yarn eslint --print-config src/example.ts`) when the lockfile
   shows that manager. Only use this form when ESLint is already a dependency.
-- Do **not** pass `--print-config` through the project's `lint` script unless you have read the
+- Do **not** route `--print-config` through the project's `lint` script unless you have read the
   script: lint scripts usually append directories or `--fix`, which changes the result or edits
   files. Use the `lint` script as evidence of how CI lints, not as the extraction command.
 

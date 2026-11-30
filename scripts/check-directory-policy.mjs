@@ -71,11 +71,13 @@ const TEXT_RULES = [
     re: /(^|[\s`(])(npx|bunx|pnpx|uvx)\s+[^\s`]|\b(pnpm|yarn)\s+dlx\b|\bpipx\s+run\b|\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b|\bnpm\s+(i|install)\s+(-g|--global)\b|\bpip3?\s+install\b|\bbrew\s+install\b|\b(go|cargo)\s+install\b|\bnpm\s+exec\b|\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(python3?|node|perl|ruby|bun|deno)\b|<\(\s*(curl|wget)\b|\beval\s+["']?\$\(\s*(curl|wget)\b|\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n]*\|\s*(iex|Invoke-Expression)\b|\bdeno\s+run\s+https?:/,
   },
   {
-    // Seen 2026-11-29: the scanner read `pass` (the pass password manager) where the word opens a
-    // line, a code span, a parenthesis or an HTML comment, e.g. "(pass skipped" or "`<!-- pass coverage".
+    // Seen 2026-11-29 (blocking on 0.7.1): the scanner reads the word `pass` followed by another
+    // word as the pass password manager reading a secret ("pass skipped", "pass coverage",
+    // "applicable pass executed", a line starting `pass"`), then pairs it with any HTTP mention as
+    // a credential leaving the machine. It reports one hit at a time, so flag every one.
     id: "credential-pass-cmd",
-    why: "Reads as the pass password manager. Reword so 'pass' doesn't open the line, code span, parenthesis or comment.",
-    re: /(^\s*|[`(|]\s*|<!--\s*)pass\b\s*[^\s.,;:)`]/,
+    why: "Reads as the pass password manager. Reword 'pass' (e.g. run, check, succeed, hand, give).",
+    re: /\bpass\b[ \t]*["'`(<\/\w-]/,
   },
   {
     id: "package-source",
@@ -217,10 +219,15 @@ function checkPlugin(pluginDir) {
 
     const text = buf.toString("utf8");
     // Seen 2026-11-29: a file that mentions curl/wget and also the word "source" (as in "source of
-    // truth") was flagged as download-then-`source`.
-    if (/\b(curl|wget)\b/.test(text) && /(^|[^\w-])source\b(?!-)/m.test(text)) {
-      add(file, "downloads-source", "Mentions curl/wget and the word 'source', which the scanner reads as download-then-source. Reword 'source'.");
+    // truth") or "eval" (as in CSP 'unsafe-eval') was flagged as download-and-run.
+    if (/\b(curl|wget)\b/.test(text) && /(^|[^\w])(source|eval)\b(?!-)/m.test(text)) {
+      add(file, "downloads-source", "Mentions curl/wget and the word 'source' or 'eval', which the scanner reads as download-and-run. Drop curl/wget or reword.");
     }
+    text.split("\n").forEach((line, i, all) => {
+      if (/\bpass\s*$/.test(line) && /^\s*["'`(<\/\w-]/.test(all[i + 1] ?? "")) {
+        add(`${file}:${i + 1}`, "credential-pass-cmd", `Line ends with 'pass' and the next line continues it. Reword 'pass'.\n      ${line.trim().slice(0, 160)}`);
+      }
+    });
     const lines = text.split("\n");
     lines.forEach((line, i) => {
       for (const rule of TEXT_RULES) {

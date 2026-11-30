@@ -13,7 +13,7 @@ env schema, no health/readiness endpoints. Steps sourced from craft-infra's `## 
 - [x] CI gates (lint, typecheck, tests, build) block merge → `references/ci-cd.md`
 - [x] Deploys automated with documented one-step rollback → `references/ci-cd.md`
 - [x] Health vs readiness probes distinct → `references/runtime-health.md`
-- [ ] Connection pools sized for serverless → craft-db owns pooling detail (cross-ref only this pass)
-- [ ] Load-test pass on critical path → `references/scale-resilience.md` (Tier-2 — deferred)
+- [ ] Connection pools sized for serverless → craft-db owns pooling detail (cross-ref only this audit)
+- [ ] Load-test run on critical path → `references/scale-resilience.md` (Tier-2 — deferred)
 - [ ] Staging matches production config → `references/build-release.md` (deferred — no staging env found)
 - [ ] Automated post-deploy gate → `references/ci-cd.md` (deferred — no CI yet)

@@ -128,7 +128,7 @@ Why the exclamation-mark non-null assertion is the tell: it exists to suppress a
 - Instrumentation bootstrap files that run before the module graph: `instrumentation.ts` (Next.js), Sentry's `sentry.server.config.ts`, OpenTelemetry setup.
 - Test setup files (`jest.setup.ts`, `vitest.setup.ts`) that configure the test environment.
 
-These files should be explicitly named in the lint allowlist — not granted a blanket pass for the whole directory.
+These files should be explicitly named in the lint allowlist — not granted a blanket exemption for the whole directory.
 
 Enforce mechanically if the repo supports it:
 

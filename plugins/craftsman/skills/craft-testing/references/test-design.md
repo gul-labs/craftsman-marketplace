@@ -1,6 +1,6 @@
 # Test Design
 
-A test earns trust by failing only when behavior is wrong and passing only when behavior is right. Most tests inherited from an AI-built MVP fail that bar twice over: they break on a harmless rename (because they assert *how* the code works) and they pass even when the code is broken (because they assert that a mock was called, not that anything happened). The discipline: **assert the observable result, make the test deterministic so the same input always produces the same verdict, and let each test own the minimal data it needs.** A test that does these three things survives refactors, never flakes, and tells you something true.
+A test earns trust by failing only when behavior is wrong and passing only when behavior is right. Most tests inherited from an AI-built MVP fail that bar twice over: they break on a harmless rename (because they assert *how* the code works) and they succeed even when the code is broken (because they assert that a mock was called, not that anything happened). The discipline: **assert the observable result, make the test deterministic so the same input always produces the same verdict, and let each test own the minimal data it needs.** A test that does these three things survives refactors, never flakes, and tells you something true.
 
 > **Scope split.** This file owns the anatomy of a single trustworthy test: behavior-vs-implementation assertions, determinism (clock/randomness/IO control), assertion quality, test-data construction, structure/naming, and isolation between tests. It does **not** decide *what* to test or how much — coverage strategy, the test pyramid, and what deserves a test at all live in `strategy.md`. Diagnosing and quarantining a test that flakes despite your best efforts (the flake taxonomy) lives in `flake.md` — this file sets up determinism *so that* flakes don't happen; `flake.md` handles the ones that slip through. Testing Library queries and rendering helpers live in `frontend-testing.md`. The DB-specific reset mechanics — testcontainers, transactional rollback, truncation order — live in `backend-data-testing.md`; this file only states the isolation *requirement* and points there.
 
@@ -95,11 +95,11 @@ vi.spyOn(crypto, "randomUUID").mockReturnValue("00000000-0000-4000-8000-00000000
 
 **No real network, filesystem, or `Date.now()` in the path under test.** A unit/integration test that makes a live HTTP call depends on a server you don't control and a network that drops packets — it fails for reasons that have nothing to do with your code. Stub the boundary (MSW for HTTP in TS, `responses`/`respx` in Python). Reads and writes to the real filesystem leak state between runs and break in CI; use a temp dir the test creates and tears down, or an in-memory fs.
 
-**Time-zone and locale traps** are the determinism bugs that pass on your laptop and fail in CI:
+**Time-zone and locale traps** are the determinism bugs that succeed on your laptop and fail in CI:
 
 - `new Date("2026-01-15")` parses as **UTC midnight**, but `new Date(2026, 0, 15)` is **local midnight** — the two differ by your offset. Construct test dates with explicit UTC (`new Date("2026-01-15T00:00:00Z")`) and pin the runner's zone (`TZ=UTC` in the test env, or Vitest's `env: { TZ: "UTC" }`).
 - `toLocaleString()`, `Intl.NumberFormat`, `.toLocaleDateString()`, and default number/currency formatting depend on the machine locale. Assert against an explicitly-passed locale, or assert on the structured value before formatting.
-- Sorting strings with `localeCompare()` is locale-sensitive; a test asserting sort order can pass in `en-US` and fail in `de-DE`.
+- Sorting strings with `localeCompare()` is locale-sensitive; a test asserting sort order can succeed in `en-US` and fail in `de-DE`.
 
 The rule behind all of these: a test must have **no hidden inputs**. Every value that affects the verdict is either a literal in the test or something the test explicitly controls.
 
@@ -239,7 +239,7 @@ Table-driven tests (`it.each` / `@pytest.mark.parametrize`) are the right way to
 
 ## Isolation between tests
 
-Tests must pass in any order and in parallel. Order-dependence — test B only passing because test A ran first and left state behind — is a latent failure that surfaces the day someone runs a single test, shuffles the suite, or the runner parallelizes. The two sources are **shared mutable state in the test process** (a module-level array, a singleton, a cached config that one test mutates) and **shared external state** (rows one test writes that another reads).
+Tests must succeed in any order and in parallel. Order-dependence — test B only passing because test A ran first and left state behind — is a latent failure that surfaces the day someone runs a single test, shuffles the suite, or the runner parallelizes. The two sources are **shared mutable state in the test process** (a module-level array, a singleton, a cached config that one test mutates) and **shared external state** (rows one test writes that another reads).
 
 The requirements:
 
@@ -260,7 +260,7 @@ The **DB-specific reset mechanics** — transactional rollback per test, truncat
 | `Date.now()` / `new Date()` in the path under test, unfrozen | Freeze with fake timers (`vi.useFakeTimers({ now })`) or inject a clock parameter |
 | Assertion on `Math.random()`, unseeded faker, or a real `randomUUID()` | Seed the generator (`faker.seed(42)`) or stub it; never assert a value derived from real entropy |
 | Real HTTP / filesystem call inside a unit or integration test | Stub the boundary (MSW, `responses`/`respx`); use a temp dir the test owns |
-| `new Date("2026-01-15")` vs `new Date(2026, 0, 15)`, or locale-dependent formatting asserted | Construct dates in explicit UTC, pin `TZ=UTC`, pass an explicit locale to formatters |
+| `new Date("2026-01-15")` vs `new Date(2026, 0, 15)`, or locale-dependent formatting asserted | Construct dates in explicit UTC, pin `TZ=UTC`, give formatters an explicit locale |
 | `expect(x).toBeTruthy()` / `toBeDefined()` as the only assertion | Assert the specific expected value (`toEqual`, `toHaveLength`, exact field) |
 | Test runs code but never asserts (or only inside a branch that may not execute) | Add a concrete assertion; for async rejections use `await expect(p).rejects` or `expect.assertions(n)` |
 | One test asserting three unrelated behaviors | Split so each test has one reason to fail |

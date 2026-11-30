@@ -114,7 +114,7 @@ export class AppError extends Error {
   constructor(
     public readonly code: ErrorCode,
     public readonly message: string,
-    public readonly status: number, // no default — always pass explicitly; the 400 default tempts
+    public readonly status: number, // no default — always supply it explicitly; the 400 default tempts
                                     // callers to omit it for non-validation codes (e.g. NOT_FOUND)
                                     // and silently produce the wrong HTTP status
     public readonly details?: ValidationIssue[],
@@ -218,7 +218,7 @@ interface ValidationIssue {
 
 Most validation libraries (Zod, Valibot, Yup, Joi, Arktype) produce their own error structures. Write one adapter per library that converts its native issue format into `ValidationIssue[]` — then throw an `AppError` carrying that array as `details`. The adapter lives in one place; the envelope shape stays identical regardless of which library produced the failure.
 
-**Path serialization note:** Zod and Valibot represent field paths as arrays (e.g., `["items", 0, "quantity"]`), not dot-notation strings. Your adapter must serialize these to the dot-path convention: `path.reduce((acc, seg) => typeof seg === "number" ? \`${acc}[${seg}]\` : \`${acc}${acc ? "." : ""}${seg}\`, "")`. A developer following this doc will be surprised if they pass `issue.path` directly — it won't match the advertised format.
+**Path serialization note:** Zod and Valibot represent field paths as arrays (e.g., `["items", 0, "quantity"]`), not dot-notation strings. Your adapter must serialize these to the dot-path convention: `path.reduce((acc, seg) => typeof seg === "number" ? \`${acc}[${seg}]\` : \`${acc}${acc ? "." : ""}${seg}\`, "")`. A developer following this doc will be surprised if they hand `issue.path` over directly — it won't match the advertised format.
 
 This is the only case where `details` is populated. `details` on a `NOT_FOUND` or `INTERNAL_ERROR` is a red flag.
 

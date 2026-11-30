@@ -261,7 +261,7 @@ every tree that renders **outside** that layout's `<main>`:
   a child that adds its own creates a **duplicate-landmark / duplicate-id** bug. One `main`, one id,
   per rendered page.
 - **Verify, don't assume.** The link existing in source proves nothing about whether focus moves —
-  activate it on a normal route *and* on the error / 404 / empty states (this is a live-pass check —
+  activate it on a normal route *and* on the error / 404 / empty states (this is a live-audit check —
   see `live-audit.md`).
 
 **Pattern by hierarchy:**

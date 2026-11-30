@@ -72,7 +72,7 @@ The write-time setup for clock injection and the seam to inject it lives in `tes
 
 ### 2. Async races and missing await
 
-**Recognize it:** The test passes locally on a fast machine and fails in CI (slower, contended). `act(...)` warnings in React test output. The assertion checks for something that an async effect hasn't produced *yet*. A `setTimeout`-style sleep was added "to make it pass" — that's a tell, not a fix. Error messages like "element not found" or "expected 1 call, got 0" that vanish on re-run.
+**Recognize it:** The test passes locally on a fast machine and fails in CI (slower, contended). `act(...)` warnings in React test output. The assertion checks for something that an async effect hasn't produced *yet*. A `setTimeout`-style sleep was added "to make it green" — that's a tell, not a fix. Error messages like "element not found" or "expected 1 call, got 0" that vanish on re-run.
 
 **Why:** The assertion runs before the awaited effect completes. The test fired an action that schedules a microtask/macrotask/network call and then asserted synchronously, or with a fixed `sleep(100)` that's long enough *usually* but not under load. Fixed sleeps are doubly broken: too short → flake, too long → slow suite.
 
@@ -266,7 +266,7 @@ So global retry is a sleep-pill for the symptom that suppresses two distinct cla
 
 **Quarantine (usually right).** When you can't fix the flake immediately, *remove it from the gate* — but keep it visible and on a clock:
 
-- **Isolate from the merge gate** so it can't block or falsely-pass PRs (tag it, route it to a non-blocking job, or `test.fixme`/`skip` with a tracking reference).
+- **Isolate from the merge gate** so it can't block or falsely wave PRs through (tag it, route it to a non-blocking job, or `test.fixme`/`skip` with a tracking reference).
 - **Track it** — open a ticket, link the failing run, record the suspected category. A quarantined test with no ticket is just a deleted test pretending to exist.
 - **Deadline it** — quarantine is a fix-by date, not a parking lot. A test that sits quarantined for a quarter should be fixed or deleted; a stale quarantine is the same lie as a flaky gate, just quieter.
 - Quarantine still *runs* (off the gate), so you keep the repro signal to debug against. That's the difference from skipping.

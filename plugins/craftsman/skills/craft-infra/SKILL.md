@@ -111,7 +111,7 @@ Read the one matching the current task — they hold the concrete setup, not thi
 
 ## Audit checklist (for craft-audit)
 
-When `craft-audit` plans an infra pass for a scope, it turns this checklist into the `plan.md`
+When `craft-audit` plans an infra audit for a scope, it turns this checklist into the `plan.md`
 todo list — the checklist is owned by this skill, not improvised by the orchestrator. Tailor to what
 discovery found: skip a step that genuinely doesn't apply with a one-line reason; never silently drop
 one. Emit findings using craft-audit `workspace.md` → "Canonical findings.md emission format"
@@ -159,7 +159,7 @@ Forbidden: `###` headings; `## ID · 🔴 · open` shorthand; severity/status as
       pool is assumed under serverless and exhausts under load → `references/runtime-health.md`
 - [ ] Verify outbound calls have timeouts, retries with backoff+jitter, and circuit breakers matching
       the runtime; bad if ephemeral runtimes rely on in-process breaker/metrics state → `references/scale-resilience.md`
-- [ ] Confirm one load-test pass ran against the critical path before first real traffic; bad if the
+- [ ] Confirm one load test ran against the critical path before first real traffic; bad if the
       first real traffic spike is also the first time the app has seen concurrent load →
       `references/scale-resilience.md`
 - [ ] Confirm staging environment matches production config (same infra provider, same env var

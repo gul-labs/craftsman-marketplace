@@ -602,7 +602,7 @@ test('invoices.create persists the invoice for the authenticated user', async ()
 })
 ```
 
-The same transactional rollback or truncate isolation applies here — the `db` you pass in the
+The same transactional rollback or truncate isolation applies here — the `db` you hand in to the
 context is your test-scoped handle, so cleanup works identically to any other integration test.
 
 ---

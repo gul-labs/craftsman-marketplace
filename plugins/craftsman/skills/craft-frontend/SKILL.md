@@ -71,7 +71,7 @@ overrides:
   adjacent to the field so screen readers find them.
 - **No fetch waterfalls.** If two data dependencies are independent, fetch them in parallel.
   Co-locate the fetch with the component that renders it; don't hoist data to a parent
-  just to pass it down.
+  just to hand it down.
 - **Every async UI has explicit loading, error, and empty states.** A spinner that hides the rest
   of the page is a loading state. A blank div when the list is empty is not an empty state — it is
   a confusing silence.
@@ -115,7 +115,7 @@ Read the one matching the current task — they hold the concrete patterns, not 
 
 ## Audit checklist (for craft-audit)
 
-When `craft-audit` plans a frontend pass for a scope, it turns this checklist into the `plan.md`
+When `craft-audit` plans a frontend audit for a scope, it turns this checklist into the `plan.md`
 todo list — the checklist is owned by this skill, not improvised by the orchestrator. Tailor to what
 discovery found: skip a step that genuinely doesn't apply with a one-line reason; never silently drop
 one. Emit findings using craft-audit `workspace.md` → "Canonical findings.md emission format"

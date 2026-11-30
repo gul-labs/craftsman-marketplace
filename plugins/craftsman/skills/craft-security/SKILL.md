@@ -120,7 +120,7 @@ Read the one matching the current task — they hold the concrete setup, not thi
 
 ## Audit checklist (for craft-audit)
 
-When `craft-audit` plans a security pass for a scope, it turns this checklist into the `plan.md`
+When `craft-audit` plans a security audit for a scope, it turns this checklist into the `plan.md`
 todo list — the checklist is owned by this skill, not improvised by the orchestrator. Tailor to what
 discovery found: skip a step that genuinely doesn't apply with a one-line reason; never silently drop
 one. Emit findings using craft-audit `workspace.md` → "Canonical findings.md emission format"
@@ -162,7 +162,7 @@ Forbidden: `###` headings; `## ID · 🔴 · open` shorthand; severity/status as
       `references/input-output.md`
 - [ ] Confirm dependencies are pinned and a scanner gates CI with criticals blocking merge; flag
       unpinned ranges and unfixed/untriaged vulnerabilities → `references/supply-chain.md`
-- [ ] Run a one-pass license check (`pnpm licenses list` / `yarn licenses list` on Yarn 1; on npm, a license-report tool installed per its own docs); flag any GPL/AGPL
+- [ ] Run a one-shot license check (`pnpm licenses list` / `yarn licenses list` on Yarn 1; on npm, a license-report tool installed per its own docs); flag any GPL/AGPL
       dependency with no replace/isolate/advice plan → `references/supply-chain.md`
 - [ ] Verify the user-data deletion path cascades to every related table (not just the primary row)
       and includes deletion calls to third-party processors (Stripe, analytics, email) →

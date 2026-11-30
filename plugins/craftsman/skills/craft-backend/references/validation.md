@@ -79,7 +79,7 @@ Validate **every external input surface at the boundary**, not just the body:
 
 ## File uploads
 
-File upload handling requires a separate validation pass that cannot be satisfied by a JSON schema library alone.
+File upload handling requires a separate validation step that cannot be satisfied by a JSON schema library alone.
 
 **Step-by-step:**
 
@@ -213,7 +213,7 @@ export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;
 
 A hand-written TypeScript type alongside a schema is a drift bug in waiting — when the schema tightens a constraint, the type still claims the broader shape. Let the compiler own the relationship; never write the type manually when the library can infer it.
 
-The inferred type is what the service layer accepts. The route handler parses the request body through the schema, gets a `CreateOrderInput`, and passes it down — the service layer never sees `unknown` or `any`.
+The inferred type is what the service layer accepts. The route handler parses the request body through the schema, gets a `CreateOrderInput`, and hands it down — the service layer never sees `unknown` or `any`.
 
 ---
 

@@ -65,7 +65,7 @@ type RequestContext = {
 ```
 
 What the context object is **not**:
-- It is not the raw token or session cookie — don't pass those downstream.
+- It is not the raw token or session cookie — don't forward those downstream.
 - It is not the full user record from the DB — load that in the handler if needed, scoped by `userId`.
 - It is not a JWT payload object — extract and map only the fields you trust and name explicitly.
 
@@ -83,7 +83,7 @@ Write one function — `getRequestContext`, `requireAuth`, `getAuth`, whatever n
 
 ```ts
 // Example — Next.js App Router style; adapt to the framework in the repo
-// (Express/Fastify would pass req/res; Hono uses c.get; NestJS uses guards)
+// (Express/Fastify would hand over req/res; Hono uses c.get; NestJS uses guards)
 async function getRequestContext(req: Request): Promise<RequestContext> {
   // RFC 7235: auth-scheme is case-insensitive ("Bearer", "bearer", "BEARER" are all valid).
   // Use a case-insensitive regex rather than startsWith("Bearer "), which rejects valid variants.
@@ -160,7 +160,7 @@ Patterns to enforce this:
 
 - **Wire into the framework's guard/middleware layer where the framework supports it.** NestJS guards, Fastify `preHandler` hooks, Express middleware, Hono middleware — all let you run `getRequestContext` before the handler function is reached, so the handler body receives a pre-verified context. Know the mechanism your framework provides; use it consistently.
 
-- **For route groups that share an auth requirement** (e.g. all `/api/` routes), a single route-group middleware is better than per-handler calls — fewer call sites to audit, fewer places to forget. Still pass the resolved context to handlers explicitly (typed) rather than stashing it in a mutable request object with an `any` cast.
+- **For route groups that share an auth requirement** (e.g. all `/api/` routes), a single route-group middleware is better than per-handler calls — fewer call sites to audit, fewer places to forget. Still hand the resolved context over to handlers explicitly (typed) rather than stashing it in a mutable request object with an `any` cast.
 
 - **Public routes are the exception, not the default.** A route that genuinely needs no auth (health checks, OAuth callbacks, webhooks from known providers) is explicitly marked public. The code review question for any handler without an auth call at the top: is this intentionally public, or is the check missing? Webhook endpoints from known providers are not authenticated with the user-session pattern, but they are NOT unauthenticated — they must verify the provider's HMAC signature (e.g. `Stripe-Signature` header, GitHub webhook secret) before processing any payload. That verification is the auth substitute and belongs in the handler or a dedicated webhook-verification helper.
 
@@ -222,7 +222,7 @@ Flag with `file:line` and the fix:
 | JWT decoded (`.split(".")`) without signature verification | Use a maintained library with full verification: pinned alg, `exp`, `iss`, `aud` — see **`craft-security`** → `authz.md` |
 | Signing key / session secret hardcoded or read from a committed `.env` | Move to the secret store; see **`craft-security`** → `secrets.md` |
 | Tenant resolved from a request field without membership check | Resolve from session/token, or verify membership against the DB before trusting the supplied id |
-| `auth()` / `getServerSession()` called inside a service or query function, not the handler | Auth is a handler concern; pass `RequestContext` down as a typed argument, don't re-resolve mid-stack |
+| `auth()` / `getServerSession()` called inside a service or query function, not the handler | Auth is a handler concern; hand `RequestContext` down as a typed argument, don't re-resolve mid-stack |
 | Multiple divergent auth-extraction patterns across handlers in the same repo | Consolidate into one shared helper; grep for `Authorization` header reads in handler files |
 | Edge middleware doing full JWT verification with a Node-only crypto library | Use `jose` or the provider's edge SDK for Edge-runtime verification |
 | Webhook route without an explicit "public route" marker or without HMAC signature verification | Webhook routes skip user-session auth but MUST verify the provider's HMAC signature (Stripe-Signature, GitHub webhook secret, etc.) — that verification is the auth substitute; add it in the handler or a dedicated webhook-verification helper |

@@ -1,6 +1,6 @@
 # The `.craftsman/` Workspace — durable audit state
 
-The audit needs memory. A production-readiness pass is too big for one session and gets re-run as the
+The audit needs memory. A production-readiness audit is too big for one session and gets re-run as the
 project evolves, so its state lives on disk in a `.craftsman/` folder at the **root of the project
 being audited** (never in this plugin). This file is the spec: the layout, the file templates, the
 stamping rules, and how re-runs behave.
@@ -173,8 +173,8 @@ sources, not just by incrementing the last-seen number.
 
 Each finding also carries a **`last-checked: <date · commit>`** line — the run that last actually
 re-verified its resource (not merely the run that wrote the file). On re-runs this is what lets the
-diff tell `fixed` (the pass ran and the defect is gone) apart from "not re-checked" (the pass never
-ran), so a skipped pass can't masquerade as a fix. See `rerun.md` → "not seen ≠ fixed". First run:
+diff tell `fixed` (the audit ran and the defect is gone) apart from "not re-checked" (the audit never
+ran), so a skipped audit can't masquerade as a fix. See `rerun.md` → "not seen ≠ fixed". First run:
 `last-checked` equals the `Generated` stamp.
 
 **Confidence (optional field).** A finding may carry a **`Confidence: verified | inferred |
@@ -225,7 +225,7 @@ test land. `<identity>` is the short SHA of the commit that contains the fix whe
 literal token `working-tree` when the fix is uncommitted (never a pre-change HEAD SHA). Prefer
 committing first when the user allows, so the line can carry a real SHA. A finding may accumulate
 multiple Fix-attempt lines over time — never delete them, they're the repair history. A Fix-attempt is a **claim, not a verification**: status stays `open`, `last-checked` is
-**not** touched by a fixer (it means "last re-verified by an audit pass," not "last edited"), and
+**not** touched by a fixer (it means "last re-verified by an audit run," not "last edited"), and
 readiness grades / tracker counts treat a finding with Fix-attempts exactly like any other `open`
 finding. The re-run's fingerprint diff plus its remediation-diff review are the only verifiers —
 that's what keeps the tracker honest. The review is recorded separately in the same domain's
@@ -260,10 +260,10 @@ about — a route, table, component, or env var — **not** a line number).
 (`src/app/api/webhooks/square/route.ts`) as `resource` over a hand-written slug. Independent parallel
 subagents coin different vocabulary for the same defect — the same bug can arrive as
 `class=webhook-signature-check-dead-code resource=square-webhook-signature-verification` from one
-domain pass and `class=webhook-signature-not-verified resource=POST /api/webhooks/square` from
+domain audit and `class=webhook-signature-not-verified resource=POST /api/webhooks/square` from
 another, with zero string overlap, which silently defeats the `prioritization.md` §2b cross-domain
 rollup (it groups on an exact `(scope, class, resource)` match). A shared file path is the value
-independent passes actually agree on. This is a preference, not a mandate — `resource` stays "the
+independent audits actually agree on. This is a preference, not a mandate — `resource` stays "the
 canonical thing it's about," so a DB table, an env var, or a component name remains correct where no
 single file is the subject; do not force a file path onto a finding about a table or env var. It
 composes with, and does not relax, the cross-run stability rule below: once a `resource` string is
@@ -298,9 +298,9 @@ On a second audit of the same project, match by **fingerprint**, not by ID or li
    - **fingerprint matches a `fixed` prior, but the problem is back** → keep its ID, set `regressed`.
    - **no fingerprint match** → genuinely new; assign the next sequential ID for that scope/domain.
 3. For each prior `open` finding whose fingerprint is **not** re-observed → set status `fixed`
-   **only if the domain pass for its scope actually ran this re-run and specifically re-checked that
+   **only if the domain audit for its scope actually ran this re-run and specifically re-checked that
    resource, and any applicable remediation-diff review is cleared** (don't delete either way — the
-   history is the value). If the domain pass **did not run** this re-run — skipped for budget, deemed
+   history is the value). If the domain audit **did not run** this re-run — skipped for budget, deemed
    unchanged, or failed — or the required review is incomplete, the finding stays `open` with its prior
    `last-checked` stamp untouched. It is *stale-unknown* or *remediation-review pending*, not fixed,
    and it is never silently dropped from `findings.md`. `rerun.md` is authoritative on the full
@@ -473,11 +473,11 @@ counts use the distinct eligible total; the domain files retain every original f
    `applicability.md` exists, write the tracker header and the "Audit status" table with one row per
    applicable (scope, domain), every row ❔ Unaudited, every grade `—`. This is the todo list the rest
    of the run fills in.
-2. **Incremental updates (as each domain pass completes).** After every domain pass, update that
+2. **Incremental updates (as each domain audit completes).** After every domain audit, update that
    row only: findings count, Last run date, and the mechanical grade for that (scope, domain) — derived
    straight from its `findings.md`. Rows for domains not yet run are left untouched at ❔ Unaudited.
-3. **Synthesis (step 8, once all passes are done).** Fill in the Climb sequence, the Cross-cutting
-   rollups, and the overall project readiness grade — these require every applicable pass to have run
+3. **Synthesis (step 8, once all audits are done).** Fill in the Climb sequence, the Cross-cutting
+   rollups, and the overall project readiness grade — these require every applicable audit to have run
    and can't be computed from a partial tracker.
 
 ```markdown
@@ -485,13 +485,13 @@ counts use the distinct eligible total; the domain files retain every original f
 
 > Generated: <date> · commit <sha> · craft-audit
 > Applicable domains: <N> of 10 · Last full run: <date> (date of the last run in which every
-> applicable pass executed; write "—" and note the partial scope otherwise)
+> applicable audit executed; write "—" and note the partial scope otherwise)
 
 ## Climb sequence (do these first)
 Ordered, persona-tiered — see prioritization.md for how this is built. The **Scope** column is what
 makes every row unambiguous in a multi-app repo (the ID label is reference-only and may repeat across
 scopes); always pair the label with its Scope. Filled in at synthesis (step 8) — left empty while
-domain passes are still running.
+domain audits are still running.
 
 | # | ID | Scope | Finding (plain language) | Severity | Blast radius | Status |
 | - | -- | ----- | ------------------------ | -------- | ------------ | ------ |
@@ -523,9 +523,9 @@ The `craft-fix` companion sets a climb-sequence row's **Status** cell to `open �
 <YYYY-MM-DD>` after recording a Fix-attempt on that finding. Like "rolled up under", this is tracker
 **display metadata**, not a lifecycle status — counts and grades still treat the finding as plain
 `open`. The next re-run resolves it per the "not seen ≠ fixed" rule: to `fixed` only if the
-domain pass ran, the fingerprint isn't re-observed, and the remediation review is `cleared`; back to plain
+domain audit ran, the fingerprint isn't re-observed, and the remediation review is `cleared`; back to plain
 `open` (fix-attempt annotated "did not hold") if it's re-observed, or left `open` with the stamp
-untouched if the domain pass didn't run or the review is pending.
+untouched if the domain audit didn't run or the review is pending.
 
 ## Readiness (derived — never hand-set)
 One honest grade per applicable (scope, domain), **computed mechanically from open findings** so it
@@ -596,7 +596,7 @@ See `rerun.md` → "The delta report" for the format. Example:
 Scope for THIS surface (from discovery): <one line>.
 Surface this list as a live todo so the audit runs in steps and nothing is skipped.
 
-## Discovery contracts for this pass
+## Discovery contracts for this audit
 
 - [ ] Capability profile: <capabilities evidenced for this surface>; skip <incompatible checklist sections> as N-A with reasons.
 - [ ] Invariant adoption: <each applicable discovery invariant>; inventory every matching call site and record coverage, exclusions, or a finding.
@@ -699,7 +699,7 @@ Example: `## apps-web-SEC-001 · severity 🔴 · status open`
 5. `**Last-checked:**` `YYYY-MM-DD · <short-sha>` or `YYYY-MM-DD · none (no git)`
 6. optional `**Confidence:**` `verified | inferred | unverified-from-repo` — absent means `verified`
 7. optional `**Deployment-state:**` `active | not-applicable | unverified-from-repo | pending (reason)`
-8. optional `**Fix-attempt:**` lines — only appended by craft-fix, never invented by the audit pass
+8. optional `**Fix-attempt:**` lines — only appended by craft-fix, never invented by the audit run
 
 The canonical optional-label order after the required fields is: `**Last-checked:**`, then optional
 `**Confidence:**`, then optional `**Deployment-state:**`, then optional `**Fix-attempt:**`.
@@ -726,7 +726,7 @@ it is the `<domain>`, and every folder between `audits/` and the domain folder, 
 the `<scope>` (so `audits/apps/web/security/findings.md` is scope `apps/web`, domain `security`). A
 `findings.md` sitting less than two folders below `audits/` is not a domain file; leave it out. The
 gate fails outright if there is no `audits/` folder, if a folder under it can't be read (a partial
-scan never counts as a pass), or if there are zero domain `findings.md` files. A single
+scan never counts as a passing result), or if there are zero domain `findings.md` files. A single
 `findings.md` that can't be opened or read fails as that file.
 
 **What counts as a label line.** A line that, after any leading spaces, *starts* with a bold
@@ -799,11 +799,11 @@ fingerprints `scope=apps/web · domain=security · …`. A finding in the wrong 
 a blocker; do not re-home it during synthesis. Solo domain runs (no orchestrator path) still emit
 the correct scope and domain for the surface they audited.
 
-**Recording the result.** For each file, note `pass` with its finding count (by severity and by
-status), or `fail` with each failing line number and the check it broke. The gate passes only when
+**Recording the result.** For each file, note it as passing with its finding count (by severity and by
+status), or as `fail` with each failing line number and the check it broke. The gate passes only when
 every file has zero failures.
 
 **On failure.** A file that fails any check is a blocker. Do not synthesize from it, and do not
-invent a normalizer that accepts broken variants. Re-prompt that domain pass with the failed file,
+invent a normalizer that accepts broken variants. Re-prompt that domain audit with the failed file,
 the failing lines, and the canonical template above (re-emission is preferred), or fix the file,
 then run the gate again on it before continuing.

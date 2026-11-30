@@ -31,14 +31,14 @@ real defect appears once.
 | 19 | root-OBS-002 | root | No usable trail when something breaks — scattered console logs only | 🟡 | open |
 | 20 | root-DB-003 | root | The invoice list slows down as data grows; deep pages crawl | 🟡 | open |
 | 21 | root-TEST-003 | root | CI doesn't run tests (and there's no test script yet) | 🟡 | open |
-| 22 | root-LINT-001 | root | ESLint is default/weak — foot-guns pass "clean" | 🟡 | open |
+| 22 | root-LINT-001 | root | ESLint is default/weak — foot-guns slip through "clean" | 🟡 | open |
 | 23 | root-LINT-002 | root | No typed lint — type-aware classes of bugs never fail CI | 🟡 | open |
 | 24 | root-FE-003 | root | Marking an invoice paid feels laggy (waits for the server) | 🟢 | open |
 | 25 | root-UX-002 | root | Raw AI-slop spacing/colors — token scale bypassed | 🟢 | open |
 | 26 | root-LINT-003 | root | Lint warnings never fail the build (`max-warnings` not 0) | 🟢 | open |
 
 **Surfaced in chat:** the five 🔴s (rows 1–5) lead; remaining 🟡 and 🟢 wait in the tracker. All nine
-applicable domains (9 of 10; craft-ai N-A — no LLM surface) have been audited in this Tier-1 complete pass.
+applicable domains (9 of 10; craft-ai N-A — no LLM surface) have been audited in this Tier-1 complete run.
 
 ## Cross-cutting (one defect, multiple domains)
 | Rollup (scope · class · resource) | Canonical ID | Also surfaced as (rolled up under canonical) |
@@ -79,7 +79,7 @@ blocked surfaces toward 🟡 At risk; the project headline follows the weakest a
 | root | ai | N-A | — | — | — | — | — N-A |
 
 ## Delta since last run
-First full Tier-1 pass — no prior state to diff against; all 27 findings are new (12 from the earlier
+First full Tier-1 run — no prior state to diff against; all 27 findings are new (12 from the earlier
 partial teaching snapshot domains + 15 from backend/infra/testing/lint/ux). A re-run would diff
 against this snapshot per `rerun.md` (✅ fixed · ↩ regressed · ➕ new · ❔ not re-checked).
 `root-SEC-003` carries a `Fix-attempt` annotation (2026-06-24) from craft-fix; status stays `open`

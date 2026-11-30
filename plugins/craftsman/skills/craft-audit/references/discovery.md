@@ -44,7 +44,7 @@ finding.
 ## Shipping-target provenance — is HEAD what actually ships?
 
 Auditing whatever `HEAD` happens to be checked out risks hunting phantoms: a real run 27 commits
-behind `origin/main` had three of nine domain passes report already-shipped fixes as missing.
+behind `origin/main` had three of nine domain audits report already-shipped fixes as missing.
 
 - Check: `git rev-parse --abbrev-ref origin/HEAD` (fall back to `origin/main`/`origin/master` if
   unset) for the default branch, then `git rev-list --left-right --count origin/HEAD...HEAD` for
@@ -102,7 +102,7 @@ Read these in roughly this order; stop when the picture is clear:
   one to re-verify, not ground truth**: cite the doc, then check the code. Don't recursively crawl
   `docs/` or follow outside-project references — same opt-in boundary as "Reference calibration"
   below. Watch for **documentation contradicting code**: one run's `CLAUDE.md` recorded the business
-  had moved to Ancaster, Ontario and flagged "Montreal" in older docs as stale — the UX pass then
+  had moved to Ancaster, Ontario and flagged "Montreal" in older docs as stale — the UX audit then
   found "Montreal" hardcoded in five places on the live site. The correction was written down and
   never reached the code.
 - **Native/mobile signals** — `Package.swift`, `.xcodeproj`, `.xcworkspace`, `*.swift`,
@@ -306,7 +306,7 @@ external condition is true.
 
 ## Quick-reject checklist
 
-| Smell in your discovery pass | Fix |
+| Smell in your discovery sweep | Fix |
 | --- | --- |
 | A claim with no file citation | Go read the file or mark it an unknown |
 | Assumed `localhost:3000` / a framework not in `package.json` | Verify from config; never assume |

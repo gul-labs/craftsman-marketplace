@@ -1,14 +1,14 @@
-# Live Audit (Pass 2) — Driving the Real App
+# Live Audit (Stage 2) — Driving the Real App
 
-The static pass (`review-protocol.md`) reads source and catches everything that's grep-verifiable.
-This pass catches what only the running app can show: **contrast in context, focus rings as actually
+The static review (`review-protocol.md`) reads source and catches everything that's grep-verifiable.
+This audit catches what only the running app can show: **contrast in context, focus rings as actually
 drawn, layout shift as felt, the empty/error/loading states as experienced, and real breakpoints.**
-Code review proves a `focus-visible:ring-2` class exists; only the live pass proves the ring is
+Code review proves a `focus-visible:ring-2` class exists; only the live audit proves the ring is
 visible against *that* background, in *that* state, at *that* width. Run this when the product must
 look polished, or when the user says "actually test it", "click through it", or "check it in the
 browser".
 
-> **Pairs with:** `review-protocol.md` — Pass 1 (static) produces findings; this is Pass 2 (live)
+> **Pairs with:** `review-protocol.md` — Stage 1 (static) produces findings; this is Stage 2 (live)
 > that deepens them. **Same severity model** (Critical→🔴, Important→🟡, Opportunities→🟢 by the
 > identical "can a real user complete their task?" test). **Emission path follows the dual-emission
 > rule in `review-protocol.md` → Output Format:** under `craft-audit` / writing
@@ -16,7 +16,7 @@ browser".
 > the durable record. Standalone reviews may keep the punch-list tables. This file adds *evidence from
 > a running app*; it does not redefine severity.
 
-> **Scope.** This pass observes and reports — it does not write fixes, and it is **not** a functional
+> **Scope.** This audit observes and reports — it does not write fixes, and it is **not** a functional
 > test suite. It walks real flows to surface *UX/visual* defects a human would feel. Functional
 > correctness, business-logic assertions, and regression coverage belong to the project's e2e tests,
 > not here.
@@ -30,7 +30,7 @@ browser".
 - [Tooling](#tooling)
 - [Preflight — gate before you touch the app](#preflight--gate-before-you-touch-the-app)
 - [Setup — boot and orient](#setup--boot-and-orient)
-- [What only the live pass can catch](#what-only-the-live-pass-can-catch)
+- [What only the live audit can catch](#what-only-the-live-audit-can-catch)
 - [The walk — flows × breakpoints × states](#the-walk--flows--breakpoints--states)
 - [Capturing evidence](#capturing-evidence)
 - [Safety rails](#safety-rails)
@@ -47,7 +47,7 @@ available. Use the smallest relevant surface: a component preview for a componen
 page. Capture desktop and mobile together (for example 1280–1440 and 375–390 CSS px), plus
 affected supported themes and meaningful states, and look at both the whole composition and detail
 crops. Judge them with the visual acceptance rubric in `review-protocol.md`. Fix the
-highest-impact problems in one batch, capture again, and stop; a further pass needs a specific
+highest-impact problems in one batch, capture again, and stop; a further audit needs a specific
 unresolved defect or user feedback. If the app cannot run, current screenshots are limited
 evidence: say what remains unverified.
 
@@ -65,12 +65,12 @@ Authenticating, forcing states, or driving stateful flows invokes the deeper pre
 
 ## When to run it
 
-- The static pass is done and the surface is high-stakes (the portal, onboarding, checkout — the
+- The static review is done and the surface is high-stakes (the portal, onboarding, checkout — the
   paths where polish is the product).
 - The user asks to *experience* it: "test the flow", "click through onboarding", "see it on mobile",
   "does the dark mode actually look right".
 - A static finding is *suspected but unconfirmable from code* — e.g. "skeleton dimensions don't match
-  content" or "contrast may be low on the hover state". The live pass resolves the doubt instead of
+  content" or "contrast may be low on the hover state". The live audit resolves the doubt instead of
   guessing the severity.
 
 Don't run it speculatively. It costs a running app and real interaction time; reach for it when
@@ -98,10 +98,10 @@ fresh tab. Never reuse a tab id from a previous session.
 
 ## Preflight — gate before you touch the app
 
-Stop and clear every item below *before* the first navigation or login. This pass logs in as a real
+Stop and clear every item below *before* the first navigation or login. This audit logs in as a real
 user and forces empty/loading/error states with real-looking data; against an environment wired to
 live email, billing, webhooks, or shared customer-like data that can send mail, charge cards, fire
-webhooks, or corrupt audit state — even though the pass is only meant to *observe*. Do not start
+webhooks, or corrupt audit state — even though the audit is only meant to *observe*. Do not start
 until:
 
 - [ ] **Environment classified, and it is not production.** Confirm the base URL is local or a
@@ -139,14 +139,14 @@ finding in itself, not a reason to push ahead.
 
 ---
 
-## What only the live pass can catch
+## What only the live audit can catch
 
-These are invisible to source-reading and are the whole reason this pass exists:
+These are invisible to source-reading and are the whole reason this audit exists:
 
 - **Aesthetic coherence.** Apply the visual acceptance rubric in `review-protocol.md` to the
   rendered composition: hierarchy, color roles, card anatomy, type, crop, responsive rhythm, and
   the default-look check. Passing interaction checks does not establish that the result is finished.
-- **Contrast in context.** A token may pass a contrast formula in the abstract, but the real defect
+- **Contrast in context.** A token may satisfy a contrast formula in the abstract, but the real defect
   is text over a *gradient*, over an *image*, on a *hover/active* background, or in a *disabled*
   state. Read the rendered colors, not the class names.
 - **Focus-visible as drawn.** Tab through every interactive element and watch where the ring lands —
@@ -156,7 +156,7 @@ These are invisible to source-reading and are the whole reason this pass exists:
   skeletons a different size than the content they become, content jumping when async data lands.
   CLS is a number; here you *see* the jump.
 - **States as experienced.** Force the empty list (new account), the loading state (throttle the
-  network), and the error state (kill the network / hit a failing call). The static pass proves an
+  network), and the error state (kill the network / hit a failing call). The static review proves an
   `error.tsx` exists; this proves it's not a blank white box.
 - **Real breakpoints.** Resize to 375 / 768 / 1280+. Horizontal scroll, overlapping elements,
   off-screen CTAs, and untappable targets only appear at a real width with real content.
@@ -178,7 +178,7 @@ product exhaustively — prioritise the high-traffic flow × the most-likely-bro
 | **Breakpoint** | 375 (mobile), 768 (tablet), 1280+ (desktop) — at minimum the smallest and the default |
 | **Theme** | Light and dark, if the app supports both |
 | **State** | Populated, **empty**, **loading**, **error** — force the three that don't show by default |
-| **Input** | Keyboard-only pass (Tab/Shift-Tab/Enter/Esc); **activate the skip link and confirm focus actually moves to content** — on a normal route *and* on the error / 404 / empty states; `prefers-reduced-motion: reduce` |
+| **Input** | Keyboard-only walkthrough (Tab/Shift-Tab/Enter/Esc); **activate the skip link and confirm focus actually moves to content** — on a normal route *and* on the error / 404 / empty states; `prefers-reduced-motion: reduce` |
 
 For each cell: drive the interaction, observe, and file any defect with the *condition* attached
 ("🟡 — connections list overflows horizontally at 375px with a long workspace name").
@@ -194,13 +194,13 @@ For each cell: drive the interaction, observe, and file any defect with the *con
 - **Pull console + network** (`read_console_messages`, `read_network_requests`) when the UI looks
   wrong — a silent failed request often explains a stuck spinner or empty state.
 - **Still cite `file:line`.** Where a live defect maps to a source line, name it so the fix is
-  actionable — the live pass *complements* the static citations, it doesn't abandon them.
+  actionable — the live audit *complements* the static citations, it doesn't abandon them.
 
 ---
 
 ## Safety rails
 
-The live pass acts on a real app — treat it like production access even when it isn't. These rails
+The live audit acts on a real app — treat it like production access even when it isn't. These rails
 assume the **Preflight gate above** already passed (env classified, throwaway identity, outbound
 side effects neutralized, flows triaged); they're the in-flight discipline on top of it:
 
@@ -217,7 +217,7 @@ side effects neutralized, flows triaged); they're the in-flight discipline on to
 
 ## Merging into the report
 
-Live findings join the **same severity model** the static pass uses (see `review-protocol.md` →
+Live findings join the **same severity model** the static review uses (see `review-protocol.md` →
 Output Format and dual-emission callout). Two evidence sources, one ranking:
 
 - File each finding under 🔴 Critical / 🟡 Important / 🟢 Opportunity by the identical user-blocking
@@ -226,9 +226,9 @@ Output Format and dual-emission callout). Two evidence sources, one ranking:
 - **Under craft-audit:** write each live finding into `.craftsman/**/findings.md` with the canonical
   workspace heading + required fields (condition tag goes in **Technical:** or the plain-language
   line). Do not treat the punch-list tables as the durable record.
-- **Standalone:** merge into the same punch list as the static pass. Tag live-only findings with
+- **Standalone:** merge into the same punch list as the static review. Tag live-only findings with
   their reproduction condition by prefixing the Issue in brackets — `[375px · dark · empty-state]`.
-- If both passes ran, say so in the Overall Assessment / session summary ("static + live"); if only
+- If both stages ran, say so in the Overall Assessment / session summary ("static + live"); if only
   static ran, the report must not imply rendered behaviour was verified.
 
 ---
@@ -255,7 +255,7 @@ Flag with the rendered condition (and `file:line` where it maps to source):
 
 ## Limitations
 
-- **Observes, doesn't prove correctness.** This pass surfaces what a careful human would *feel*; it
+- **Observes, doesn't prove correctness.** This audit surfaces what a careful human would *feel*; it
   is not a functional/e2e suite and doesn't replace one.
 - **Not a substitute for human expert review** on a flagship surface — it raises the floor, it
   doesn't certify taste.

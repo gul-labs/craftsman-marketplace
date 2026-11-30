@@ -32,7 +32,7 @@ single full-stack app, so there's exactly one scope: `root`.
 5. `.craftsman/master-tracker.md`: the climb sequence, the derived readiness grades, the cross-domain
    rollup, and the delta. **Start a real reading here.** It's the front page.
 
-This snapshot shows a completed teaching pass: all applicable domains audited (9 of 10; craft-ai
+This snapshot shows a completed teaching run: all applicable domains audited (9 of 10; craft-ai
 N-A, no LLM surface) for scope `root`, covering security, database, backend, frontend, infra,
 observability, testing, lint, and UX. The plans mix completed checklist steps with deliberate
 deferrals, the same pattern you'd see in a real run. Each finding uses a stable ID tied to the file

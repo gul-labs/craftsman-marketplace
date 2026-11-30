@@ -126,7 +126,7 @@ Map provider vault names to these app-facing names one-to-one; do not make appli
 - The direct factory refuses the transaction-pooler endpoint. For Supabase, reject `:6543` even when the effective port comes from `PGPORT` rather than the URL.
 - Both guards are unit-tested (suite T2 in `seeding-and-testing.md`).
 
-**SSL.** Strip every `ssl*` / `sslmode` query parameter from the URL and pass an explicit `ssl` object with `rejectUnauthorized: true`. Use the system trust store when it verifies the provider, or the provider's CA (pinned in the repo or supplied via env) when required. URL parameters override or downgrade the object depending on the driver version. `rejectUnauthorized: false` in production code is a finding. Loopback uses `ssl: false`.
+**SSL.** Strip every `ssl*` / `sslmode` query parameter from the URL and supply an explicit `ssl` object with `rejectUnauthorized: true`. Use the system trust store when it verifies the provider, or the provider's CA (pinned in the repo or supplied via env) when required. URL parameters override or downgrade the object depending on the driver version. `rejectUnauthorized: false` in production code is a finding. Loopback uses `ssl: false`.
 
 ---
 

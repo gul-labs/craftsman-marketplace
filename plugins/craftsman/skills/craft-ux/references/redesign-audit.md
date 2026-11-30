@@ -28,7 +28,7 @@ fix what the new look should not inherit, and after it, to check the result ship
   error states
 
 When the request is a new look ("redesign", "restyle", "make it look better"), hand the direction
-to the style engine first. If it is not installed, say so, name it, and limit this pass to
+to the style engine first. If it is not installed, say so, name it, and limit this run to
 hygiene; do not choose a new palette, typeface, or layout here.
 
 ---
@@ -114,7 +114,7 @@ When reporting findings during the Diagnose phase, use the severity-tagged table
 |-|-------|------|--------|
 | 🔴 | [issue] | `file:line` | [fix] |
 
-## Important (should fix in redesign pass)
+## Important (should fix in the redesign)
 | | Issue | File | Action |
 |-|-------|------|--------|
 | 🟡 | [issue] | `file:line` | [fix] |

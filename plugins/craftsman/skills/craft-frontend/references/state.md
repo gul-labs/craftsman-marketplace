@@ -67,7 +67,7 @@ state local, testable, and cheap to re-render.
    rules (a wizard, a multi-field toggle) — one reducer beats five `setState` calls that must stay
    consistent.
 2. **Lift to the nearest common parent.** When *two siblings* genuinely share a value, move it to
-   their closest shared ancestor and pass it down. Lift to the **nearest** common parent — not the
+   their closest shared ancestor and hand it down. Lift to the **nearest** common parent — not the
    page root. State parked higher than its consumers re-renders subtrees that don't care (see
    `performance.md`).
 3. **Context — for *truly* tree-wide, *low-frequency* values.** Theme, locale, stable auth/session
@@ -86,7 +86,7 @@ state local, testable, and cheap to re-render.
 > one) to solve a two-component sharing problem.
 
 **Often you don't need any rung — restructure instead.** Prop-drilling through many layers is
-frequently a composition problem: pass the rendered subtree as `children` so the data-owning parent
+frequently a composition problem: hand the rendered subtree as `children` so the data-owning parent
 renders it directly, and the intermediate layers never see the prop (composition patterns —
 children/slots, compound components — live in `architecture.md`).
 
@@ -195,6 +195,6 @@ Flag these in review with `file:line` and the fix:
 | Filters/tab/page/sort kept in `useState`, lost on refresh | Move to URL via the router's typed search-param helper |
 | URL copied into local state and synced both ways | URL is the source of truth — read/write it directly |
 | Frequently-changing value sharing a Context with a static one | Split contexts by change frequency; split value/dispatch |
-| Context `value={{ ... }}` object literal recreated each render | `useMemo` the value (or pass `children` through) |
+| Context `value={{ ... }}` object literal recreated each render | `useMemo` the value (or forward `children` through) |
 | Sensitive/secret data placed in URL params | Keep it in memory/local state, never the URL |
 | `useReducer`/store reached for a single boolean toggle | `useState` local — climb the ladder only when forced |

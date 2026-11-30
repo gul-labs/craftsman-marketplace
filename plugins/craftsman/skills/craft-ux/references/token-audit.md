@@ -27,7 +27,7 @@ How to find and fix token violations — and how to build the scanner that catch
 
 ## Discover First
 
-Before scanning for violations, understand the system you're auditing. A five-minute discovery pass prevents you from "fixing" things that are intentionally raw, and tells you where to route each violation.
+Before scanning for violations, understand the system you're auditing. A five-minute discovery sweep prevents you from "fixing" things that are intentionally raw, and tells you where to route each violation.
 
 **Find the scanner.** Look for a `tokens:check`, `design:lint`, or `css-audit` script in
 `package.json` / `Makefile`. If one exists, run it and read its source — the checks it runs and the
@@ -305,7 +305,7 @@ tokens, not consumers of them. Every other file consumes the system.
 exempt from importing the token module (that would create a circular dependency). It does NOT mean
 they can embed arbitrary hardcoded visual values. Base components still participate in the design
 system — they do so through CSS custom properties (`var(--foreground)`, `var(--border)`) rather
-than through the TypeScript token module. The css-audit pass should still check UI primitives for
+than through the TypeScript token module. The css-audit run should still check UI primitives for
 hardcoded shadows, durations, and opacity overrides that bypass those variables.
 
 **Don't add new files to the exempt list without documenting why.** Each exemption is a door left

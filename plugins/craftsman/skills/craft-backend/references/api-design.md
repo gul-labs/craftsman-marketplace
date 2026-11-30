@@ -40,7 +40,7 @@ A handler's job is exactly four things, in order:
    tenant scope. If it throws, the error propagates; the handler does nothing else. (`auth.md`)
 2. **Validate input** — parse and coerce every external value (body, query, params, headers) at the
    boundary. (`validation.md`)
-3. **Call the service layer** — pass validated, typed inputs; receive typed outputs. No branching
+3. **Call the service layer** — hand over validated, typed inputs; receive typed outputs. No branching
    logic, no DB calls, no formatting.
 4. **Serialize the response** — map the service output to the correct HTTP status and the established
    response envelope (`error-contract.md`).

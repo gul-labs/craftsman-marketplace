@@ -80,7 +80,7 @@ focus management badly.
 
 Validate at the moment that informs without nagging:
 
-- **On blur** for the first pass (`mode: "onBlur"`) — don't fire an error while the user is still
+- **On blur** for the first validation (`mode: "onBlur"`) — don't fire an error while the user is still
   mid-typing an email. After a field has errored once, **re-validate on change** (`reValidateMode:
   "onChange"`) so the error clears the instant they fix it.
 - **On submit**, validate everything and **move focus to the first invalid field** (RHF

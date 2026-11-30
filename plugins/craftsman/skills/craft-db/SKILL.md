@@ -120,7 +120,7 @@ Read the one matching the current task — they hold the concrete patterns, not 
 
 ## Audit checklist (for craft-audit)
 
-When `craft-audit` plans a db pass for a scope, it turns this checklist into the `plan.md`
+When `craft-audit` plans a db audit for a scope, it turns this checklist into the `plan.md`
 todo list — the checklist is owned by this skill, not improvised by the orchestrator. Tailor to what
 discovery found: skip a step that genuinely doesn't apply with a one-line reason; never silently drop
 one. Emit findings using craft-audit `workspace.md` → "Canonical findings.md emission format"

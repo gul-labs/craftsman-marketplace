@@ -89,7 +89,7 @@ Prefer a well-maintained library over hand-rolling (e.g. `async-retry`, `p-retry
 A circuit breaker stops calling a dependency that is already failing, giving it time to recover and preventing the caller from accumulating request backlog. Without one, a fully-down downstream still gets hammered by every incoming request, extending its recovery and cascading load back to the caller.
 
 The three-state model:
-- **Closed (normal):** requests pass through; failures are counted against a threshold.
+- **Closed (normal):** requests go through; failures are counted against a threshold.
 - **Open (tripped):** requests fail fast without hitting the downstream; the breaker waits a cooldown period.
 - **Half-open (probing):** a test request is allowed through; if it succeeds the breaker closes, if it fails it re-opens.
 
@@ -156,7 +156,7 @@ See **`craft-observability`** → `serverless-vs-server.md` for the metrics/obse
 
 ## Pre-launch load sanity check
 
-Run **one** load pass before first real traffic hits the app — k6 or autocannon, roughly 50–100 concurrent users, against the critical path (signup, checkout, or whatever the app's core flow is), in a staging environment. This is a smoke test, not performance engineering: one pass at a sanity-check level, not a full performance-engineering program. Don't over-scope it into load-test tooling, dashboards, or a recurring benchmark suite — that's a separate, later effort if the app's traffic profile ever justifies it.
+Run **one** load test before first real traffic hits the app — k6 or autocannon, roughly 50–100 concurrent users, against the critical path (signup, checkout, or whatever the app's core flow is), in a staging environment. This is a smoke test, not performance engineering: one run at a sanity-check level, not a full performance-engineering program. Don't over-scope it into load-test tooling, dashboards, or a recurring benchmark suite — that's a separate, later effort if the app's traffic profile ever justifies it.
 
 The consequence of skipping this: the first real traffic spike becomes the first load test, and that's how you discover connection-pool exhaustion and p95 latency collapse in front of actual users instead of in staging where it's cheap to fix. A single k6/autocannon run against the critical path surfaces the same failure modes covered above — unbounded concurrency, undersized connection pools (see "Capacity and concurrency limits") — before they're a production incident.
 
@@ -180,4 +180,4 @@ Flag with `file:line` and the fix:
 | `429` from an upstream API retried with a fixed delay ignoring `Retry-After` | Read the `Retry-After` header and use it as the delay floor |
 | Timeout values hardcoded as magic numbers at each call site | Centralize in env schema / named constant; see `config.md` |
 | No `/ready` degradation signal under high load | Wire a readiness check that reflects concurrency/load state (`runtime-health.md`) |
-| App has never been load-tested before launch | Run one k6/autocannon pass at 50-100 concurrent users against the critical path in staging |
+| App has never been load-tested before launch | Run one k6/autocannon load test at 50-100 concurrent users against the critical path in staging |

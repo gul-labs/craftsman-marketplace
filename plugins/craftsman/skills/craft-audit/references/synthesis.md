@@ -9,10 +9,10 @@ lives in `prioritization.md`; this file is the mechanical procedure that feeds i
 Read every `audits/<scope>/<domain>/findings.md` from disk and work through the **Findings gate** in
 `workspace.md` (section "Findings gate (mandatory, cannot be skipped)") for every file. You apply it
 by reading the files; nothing ships with the plugin to run it for you, and it cannot be skipped.
-Record each file's pass or its failing lines and checks.
+Record each file's result: passing, or its failing lines and checks.
 
 A file that fails any check is a **blocker** — do **not** synthesize from it and do **not** invent a
-normalizer that accepts broken variants. Re-run that domain pass (prefer re-prompting the domain
+normalizer that accepts broken variants. Re-run that domain audit (prefer re-prompting the domain
 subagent with the failed file plus the canonical template) or fix the file before continuing.
 Path binding is part of that gate: shape-valid findings in the wrong file are blockers too — do not
 re-home them during synthesis.
@@ -73,7 +73,7 @@ the exact keys happened not to match.
 The gate checks only these six things. `Exact-key groups` and `Distinct eligible defects` must be
 present in the summary line, but this gate does not recount them.
 
-**Recording the result.** Note `pass`, or `fail` with each check that failed (for check 3, both
+**Recording the result.** Note it as passing, or as `fail` with each check that failed (for check 3, both
 the number in the map and the number you counted). **On failure**, do not write the tracker: fix
 `dedup-map.md` (recount, add the missing section, attestation or decision rows) and run the gate
 again.

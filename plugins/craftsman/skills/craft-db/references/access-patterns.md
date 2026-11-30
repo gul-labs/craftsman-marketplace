@@ -139,7 +139,7 @@ const rows = await db
 
 This is not micro-optimisation. On a table with a `blob`, `text`, or `jsonb` content column,
 `SELECT *` across thousands of rows can balloon query time and memory. More importantly, selecting
-only needed columns makes it impossible to accidentally pass a full row — with its internal or
+only needed columns makes it impossible to accidentally hand on a full row — with its internal or
 sensitive fields — to a downstream serializer or response.
 
 **In raw SQL:** spell out the column list; never use `*` in application queries that return to

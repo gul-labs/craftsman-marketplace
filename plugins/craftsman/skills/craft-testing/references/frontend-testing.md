@@ -135,7 +135,7 @@ test.beforeEach(async ({ page }) => {
 })
 ```
 
-For the `prefers-reduced-motion` media feature — which many animation libraries respect — pass it
+For the `prefers-reduced-motion` media feature — which many animation libraries respect — set it
 via the browser context:
 
 ```ts
@@ -191,7 +191,7 @@ await userEvent.click(screen.getByRole('button', { name: /log in/i }));
 `fireEvent.click(el)` dispatches **one** synthetic event. A real click is a *sequence* —
 pointerdown, mousedown, focus, pointerup, mouseup, click — and real typing fires keydown, the
 `beforeinput`/`input` events, and keyup per character. `userEvent` replays those sequences;
-`fireEvent` skips them, so it can pass against code a real user would never reach.
+`fireEvent` skips them, so it can succeed against code a real user would never reach.
 
 ```tsx
 // fireEvent: sets the value in one shot. Misses focus, per-key handlers,

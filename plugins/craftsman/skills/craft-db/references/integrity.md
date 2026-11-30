@@ -87,7 +87,7 @@ CONSTRAINT fk_invoices_workspace FOREIGN KEY (workspace_id) REFERENCES workspace
 CONSTRAINT chk_orders_quantity_positive CHECK (quantity > 0)
 ```
 
-In ORM-generated migrations (e.g. Drizzle, Prisma, Knex), verify the emitted SQL names the constraint — some ORMs auto-generate opaque names. If yours does, pass the name explicitly via the ORM's constraint API or override in the raw migration. Read the generated migration before applying it.
+In ORM-generated migrations (e.g. Drizzle, Prisma, Knex), verify the emitted SQL names the constraint — some ORMs auto-generate opaque names. If yours does, give the name explicitly via the ORM's constraint API or override in the raw migration. Read the generated migration before applying it.
 
 ---
 
@@ -113,7 +113,7 @@ await withTransaction(async (tx) => {
 
 **Isolation levels.** Defaults differ by engine — Postgres uses `READ COMMITTED`; MySQL/InnoDB uses `REPEATABLE READ`; SQLite is effectively serializable for writes. Don't assume a default — verify against your dialect.
 
-Postgres `REPEATABLE READ` gives snapshot isolation: it prevents phantom reads (stronger than the SQL standard requires) but still allows write skew — two transactions can each read a consistent snapshot, both pass a check, and both write, producing a result neither would have allowed serially. For operations where that's not acceptable — a read-then-write like "decrement stock if quantity holds" — use `SERIALIZABLE`, which Postgres implements via SSI (serializable snapshot isolation) and gives true serializable correctness, not just phantom prevention. Under contention, retry the whole transaction for `40001` (serialization) or `40P01` (deadlock) at most three times with jittered backoff. Never auto-retry `57014`, a connection error on a non-idempotent call, or an unknown COMMIT outcome; see `connection-pooling.md` → "Health, errors, and retries".
+Postgres `REPEATABLE READ` gives snapshot isolation: it prevents phantom reads (stronger than the SQL standard requires) but still allows write skew — two transactions can each read a consistent snapshot, both clear a check, and both write, producing a result neither would have allowed serially. For operations where that's not acceptable — a read-then-write like "decrement stock if quantity holds" — use `SERIALIZABLE`, which Postgres implements via SSI (serializable snapshot isolation) and gives true serializable correctness, not just phantom prevention. Under contention, retry the whole transaction for `40001` (serialization) or `40P01` (deadlock) at most three times with jittered backoff. Never auto-retry `57014`, a connection error on a non-idempotent call, or an unknown COMMIT outcome; see `connection-pooling.md` → "Health, errors, and retries".
 
 **MySQL/InnoDB note:** `REPEATABLE READ` there uses MVCC for consistent non-locking reads (a snapshot as of transaction start), and additionally applies gap locks on index ranges for locking reads/DML to block concurrent inserts that would otherwise create phantoms in those ranges — a different mechanism from Postgres's snapshot isolation, so don't carry Postgres assumptions across dialects.
 

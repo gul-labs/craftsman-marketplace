@@ -202,7 +202,7 @@ This pattern works cleanly with RSC streaming because the server kicks off the f
 reads the result without a client-side re-fetch.
 
 ```tsx
-// Server Component — start the fetch, pass the promise down
+// Server Component — start the fetch, hand the promise down
 export default function Page() {
   const userPromise = fetchUser(id); // not awaited
   return <UserCard userPromise={userPromise} />;

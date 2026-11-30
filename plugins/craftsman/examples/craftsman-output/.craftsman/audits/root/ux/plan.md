@@ -14,4 +14,4 @@ craft-ux's `## Audit checklist`.
 - [x] AI-tells / anti-patterns sweep → `references/anti-patterns.md`
 - [ ] Footer/legal furniture → `references/layer-3-components.md` (deferred — marketing pages thin)
 - [ ] Motion audit → `references/layer-5-motion.md` (deferred — almost no motion present)
-- [ ] Live multi-viewport pass → `references/live-audit.md` (deferred — static pass only this run)
+- [ ] Live multi-viewport audit → `references/live-audit.md` (deferred — static review only this run)

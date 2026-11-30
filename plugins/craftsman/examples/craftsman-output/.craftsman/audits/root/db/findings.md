@@ -6,7 +6,7 @@
 **What breaks (plain language):** The database doesn't enforce who can see what — separation between
 companies lives only in app code. A single missed filter exposes every tenant's data.
 **Technical:** No row-level security on `invoices` / `customers`; isolation is application-enforced
-only. `lib/db.ts:3`. (Same real defect surfaces in the security pass as `root-SEC-002`; this is the
+only. `lib/db.ts:3`. (Same real defect surfaces in the security audit as `root-SEC-002`; this is the
 canonical owner — db owns enabling RLS.)
 **Fix:** Enable RLS and add an org-scoped policy per tenant table; keep app-level scoping too
 (defense-in-depth). See craft-db → `integrity.md`.

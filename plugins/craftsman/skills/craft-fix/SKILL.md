@@ -17,7 +17,7 @@ description: >-
 `craft-audit` finds and ranks; this skill **fixes**. It reads the `.craftsman/` workspace
 another run already built, re-verifies the picks are still real, gets sign-off, and executes a
 tightly scoped batch — then hands back to a re-run of `craft-audit` to confirm. It never
-re-audits, never re-ranks, and never marks a finding `fixed` itself — only a fresh audit pass can do
+re-audits, never re-ranks, and never marks a finding `fixed` itself — only a fresh audit run can do
 that, because "not seen ≠ fixed" is the whole point of the tracker.
 
 **Handoffs (state both explicitly when this skill doesn't fire):**
@@ -75,7 +75,7 @@ Depth for every step lives in `references/fix-protocol.md` — this is the compa
    ```
    Do **not** start editing until the user approves — this is a hard gate, not a formality. The user
    may approve a subset: unapproved picks are recorded in the step 7 stop summary as
-   "declined this pass" — they are not "drops" (a drop is only a fingerprint mismatch, step 2) and are not
+   "declined this round" — they are not "drops" (a drop is only a fingerprint mismatch, step 2) and are not
    re-presented unless the user asks again.
 
 4. **Plan-first gate.** 🔴 findings touching auth, migrations, or data handling get a short written
@@ -92,7 +92,7 @@ Depth for every step lives in `references/fix-protocol.md` — this is the compa
    enforcement code — see `references/fix-protocol.md` "Gated surfaces" for the worked example.
 
 5. **Execute the approved batch.** Batch by surface — findings touching the same files/routes fix
-   together in one pass; a rolled-up finding (see the tracker's Cross-cutting section) gets **one**
+   together in one run; a rolled-up finding (see the tracker's Cross-cutting section) gets **one**
    fix at its canonical owner, not one per surfaced domain. If the harness supports subagents, each
    one receives **only** the finding record plus the domain reference(s) its `Fix:` line points to —
    never the whole workspace. Fixer rules: minimal diff, match surrounding style, no drive-by
@@ -117,7 +117,7 @@ Depth for every step lives in `references/fix-protocol.md` — this is the compa
      follow-up can update the line, or the next Fix-attempt can reference the real SHA.
    Status stays `open` — **never** set it to `fixed` here; only a `craft-audit` re-run's fingerprint
    diff does that ("not seen ≠ fixed"). Do not touch `last-checked` — that field means "last
-   re-verified by an audit pass," not "a fixer touched code." Also update the display metadata in
+   re-verified by an audit run," not "a fixer touched code." Also update the display metadata in
    `master-tracker.md`'s climb sequence: its Status cell becomes `open · fix-attempted <YYYY-MM-DD> ·
    verification due <date>` (🔴 7 days, 🟡 14, 🟢 next release or 30 days).
    That row lives at the **canonical owner** — a rolled-up child has no climb-sequence row of its own
@@ -133,10 +133,10 @@ Depth for every step lives in `references/fix-protocol.md` — this is the compa
    what was skipped and why. One approved pick-set per invocation — execute it surface-batch by
    surface-batch to completion; do not start a new pick-set uninvited. (Commits already preferred in
    step 5 when approved — if a batch still has uncommitted work, ask once more here; never force.)
-   Then hand off with the real cost framing, not a bare "re-run the audit": a verification pass is
+   Then hand off with the real cost framing, not a bare "re-run the audit": a verification run is
    scoped, not a full re-audit — the staleness rules in `craft-audit` → `references/rerun.md` only re-run
    the domains whose files actually changed, typically minutes; and its "User-scoped re-runs and fix
-   verification" section supports a targeted pass that re-checks just the findings carrying this
+   verification" section supports a targeted run that re-checks just the findings carrying this
    session's Fix-attempt lines, reviews their remediation diffs, and can flip only cleared findings
    to `fixed`. Give the user both options —
    minutes, not another full audit. → `references/fix-protocol.md` "Stopping rule"

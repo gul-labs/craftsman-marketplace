@@ -143,7 +143,7 @@ This layer changes occasionally — when a new reusable pattern emerges from the
 Everything the developer writes day-to-day. Two sub-tiers:
 
 **Layout primitives** (`<Stack>`, `<Inline>`, `<Grid>`, `<Box>`, `<Center>`, or whatever the
-project calls them) enforce the spacing scale through their prop types. A developer cannot pass
+project calls them) enforce the spacing scale through their prop types. A developer cannot supply
 `gap="17px"` if the primitive only accepts named steps. This is the structural enforcement layer —
 it closes the gap that token files catch too late, especially on large codebases with many
 contributors.

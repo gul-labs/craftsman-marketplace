@@ -344,7 +344,7 @@ For the CSS `@media (prefers-reduced-motion)` global reset and full motion craft
 | Controlled input                      | Pair `value` with `onChange`; or use `defaultValue` for uncontrolled        |
 | Date/time rendering                   | Render placeholder on server, real value after mount                        |
 | `suppressHydrationWarning`            | Only on the specific node that legitimately diverges — not as a blanket fix |
-| `Date.now()` / `Math.random()` in JSX | Always causes mismatch — move to effect or pass as prop                     |
+| `Date.now()` / `Math.random()` in JSX | Always causes mismatch — move to effect or hand in as a prop                     |
 
 Client-only mount pattern:
 
@@ -458,4 +458,4 @@ Quick reject list.
 
 ### Browser and Standards Compliance
 
-See `review-protocol.md` § Web-Interface Compliance for the full audit pass.
+See `review-protocol.md` § Web-Interface Compliance for the full compliance check.

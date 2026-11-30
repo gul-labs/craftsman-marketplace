@@ -3,7 +3,7 @@ name: craft-ux
 description: >-
   The Craftsman production standard for UI code: design-token systems and their adoption,
   layout primitives, component contracts (forms, tables, modals, navigation, cards),
-  loading/empty/error/disabled states, the accessibility and motion floor, and a two-pass review
+  loading/empty/error/disabled states, the accessibility and motion floor, and a two-stage review
   (static review + live browser audit) that also flags the AI default look. Use when auditing,
   reviewing, or hardening UI or a design system: "audit my design tokens", "review this
   component", "are my loading and error states complete", "check accessibility", "run a live UI
@@ -90,9 +90,9 @@ that the brief does not explain; the fix is another engine run, not a palette fr
 | Motion floor + accessibility fundamentals                                                                 | `references/layer-5-motion.md`           |
 | Page and dashboard hygiene — dashboard layout, data viz, URL state, CTA hierarchy, pricing, form length, above-the-fold performance | `references/composition.md` |
 | Canonical AI-tells catalog + the default-look check — **what to flag in reviews**                        | `references/anti-patterns.md`            |
-| Hygiene pass on existing UI — Scan → Diagnose → Fix                                                       | `references/redesign-audit.md`           |
-| Code-review **structure**, the visual acceptance rubric, and the web-interface compliance checklist (static pass) | `references/review-protocol.md` |
-| Web Interface Guidelines rule list — vendored, SHA-pinned, applied by the compliance pass                 | `references/web-interface-guidelines.md`  |
+| Hygiene sweep on existing UI — Scan → Diagnose → Fix                                                      | `references/redesign-audit.md`           |
+| Code-review **structure**, the visual acceptance rubric, and the web-interface compliance checklist (static review) | `references/review-protocol.md` |
+| Web Interface Guidelines rule list — vendored, SHA-pinned, applied by the compliance check                 | `references/web-interface-guidelines.md`  |
 | **Live audit** — drive the running app (Playwright / `claude-in-chrome`) for rendered/visual defects      | `references/live-audit.md`               |
 
 ## Standard workflows
@@ -105,7 +105,7 @@ that the brief does not explain; the fix is another engine run, not a palette fr
 | **Review a page / dashboard** | `foundations` + `review-protocol` + `composition` | Applicable `layer-3` patterns, `layer-1`/`layer-2` for implementation, `live-audit` for the render |
 | **Polish interactions** | `foundations` + `layer-5` | `animate` (when installed) to build or tune the motion itself |
 | **Review code** | `review-protocol` + `anti-patterns` | Relevant layer files |
-| **Live audit (Pass 2)** | `live-audit` after static review | `layer-4` for states |
+| **Live audit (Stage 2)** | `live-audit` after static review | `layer-4` for states |
 | **Audit motion** | `layer-5` | Suggest `/review-animations` for a deeper critique |
 | **Redesign existing UI** | `foundations` + `redesign-audit` | The new direction from the style engine; relevant implementation layers |
 
@@ -123,7 +123,7 @@ provides the standards; the style engine provides the direction.
 
 ## Audit checklist (for craft-audit)
 
-When `craft-audit` plans a ux pass for a scope, it turns this checklist into the `plan.md`
+When `craft-audit` plans a ux audit for a scope, it turns this checklist into the `plan.md`
 todo list — the checklist is owned by this skill, not improvised by the orchestrator. Tailor to what
 discovery found: skip a step that genuinely doesn't apply with a one-line reason; never silently drop
 one. Emit findings using craft-audit `workspace.md` → "Canonical findings.md emission format"
@@ -170,14 +170,14 @@ Forbidden: `###` headings; `## ID · 🔴 · open` shorthand; severity/status as
 - [ ] Run motion audit protocol — verify `prefers-reduced-motion` is handled, duration/easing tokens
       are used consistently (not magic numbers), appropriate feedback and announcements, and no
       costly or distracting motion under representative load → `references/layer-5-motion.md`
-- [ ] Run the static review with its grep sweep + Web-Interface Compliance pass against the vendored
+- [ ] Run the static review with its grep sweep + Web-Interface Compliance check against the vendored
       `references/web-interface-guidelines.md` (no review-time network fetch) — severity model
       (Critical / Important / Opportunities → 🔴 / 🟡 / 🟢) from `references/review-protocol.md`;
       **emission path depends on context:** under `craft-audit` / writing `.craftsman/**/findings.md`,
       emit each finding in the canonical workspace heading format above (not the punch-list tables);
       standalone UX review may use the review-protocol banner + tables → `references/review-protocol.md`
-- [ ] Run the live pass after the static one — clear the preflight gate (non-prod, throwaway identity,
+- [ ] Run the live audit after the static one — clear the preflight gate (non-prod, throwaway identity,
       side effects neutralized), then walk flows × 375/768/1280 × empty/loading/error, tagging each
-      finding with its rendered condition; same dual-emission rule as the static pass →
+      finding with its rendered condition; same dual-emission rule as the static review →
       `references/live-audit.md`
 

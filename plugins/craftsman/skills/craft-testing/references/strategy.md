@@ -41,7 +41,7 @@ Do not prescribe Tier 2 to a Tier 1 codebase. Pushing comprehensive coverage, co
 **Tier 1 — MVP hardening (the default for this persona).** The goal is to stop the catastrophic regression, not to reach a coverage number. Concretely:
 
 - A handful (think 5–15, not 200) of **integration tests on the Tier A critical path**: signup/login actually authenticates; a logged-in user cannot read another tenant's data; a payment charges the right amount once; the core create/delete mutation persists and is scoped to the owner.
-- **Smoke-test the happy path** of each money/auth flow end-to-end (one Playwright spec that logs in, does the one thing that makes money, asserts the result). One real browser pass per critical flow catches the "entire checkout is broken" class.
+- **Smoke-test the happy path** of each money/auth flow end-to-end (one Playwright spec that logs in, does the one thing that makes money, asserts the result). One real browser run per critical flow catches the "entire checkout is broken" class.
 - A test **harness that runs fast and green locally and in CI**, so the next test is cheap to add. If adding a test is painful, none get added.
 - When an audit credits a Tier A invariant as covered, obtain one bounded local fault-injection probe for that invariant: temporarily relax its existing guard, observe the directly relevant behavioral test fail, restore it, and rerun green. This verifies that the test discriminates; it is not an exhaustive mutation-testing programme.
 
@@ -116,7 +116,7 @@ This is about *which suites block a merge and what green must mean* — the poli
 - The **unit + integration suite** in full. A red integration test on the critical path is a blocking failure, not a "we'll fix it later."
 - The **critical-flow e2e smoke tests** at minimum on merge to the deploy branch (they're too slow/flaky to run on every push — see ordering below).
 
-**What "green" must mean:** every required test ran and passed *for a real reason*. A suite that's green because tests were `.skip`'d, because assertions were commented out, or because a flaky test was given infinite retries is not green — it's a lie that the gate now certifies. A skipped test on the critical path should fail the gate (or at least surface loudly), not pass silently.
+**What "green" must mean:** every required test ran and passed *for a real reason*. A suite that's green because tests were `.skip`'d, because assertions were commented out, or because a flaky test was given infinite retries is not green — it's a lie that the gate now certifies. A skipped test on the critical path should fail the gate (or at least surface loudly), not succeed silently.
 
 **Flake quarantine policy:** a test that fails intermittently destroys trust in the whole suite — once people see red and merge anyway, the gate is dead. Policy: when a test flakes, **quarantine it** (move it out of the blocking set into a tracked, non-gating lane) with an owner and a ticket — *not* paper over it with a blanket retry that hides the nondeterminism. Quarantine is a debt with a deadline, not a graveyard. The mechanics of diagnosing and fixing the flake are in `flake.md`; the *policy* is: never let a known-flaky test stay in the blocking gate, and never disable a test silently.
 

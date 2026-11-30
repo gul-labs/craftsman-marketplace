@@ -130,7 +130,7 @@ A log aggregator is not a secrets store. Every field you log is potentially visi
 
 **Headers and query strings are high-risk.** If you log the full `Authorization` header or a `token=` query param, you've logged a credential. Either strip the header block before logging, or apply a per-key redactor to the headers object.
 
-See **`craft-security`** → `secrets.md` for the broader secrets discipline (storage, rotation, env loading). See **`craft-security`** → `input-output.md` for log-injection risks. Note on scope: when using a proper structured JSON logger (Pino, Winston with JSON transport, etc.) the serializer escapes newlines and special characters inside string field values, so a newline in a single field does not split the JSON line into multiple log records. Log injection via newline splitting is primarily a risk with raw string interpolation, hand-built JSON, or unsafe/custom serializers. **Never construct log lines by string concatenation** — always pass untrusted values as typed field values to the structured logger, not interpolated into the message string or key names.
+See **`craft-security`** → `secrets.md` for the broader secrets discipline (storage, rotation, env loading). See **`craft-security`** → `input-output.md` for log-injection risks. Note on scope: when using a proper structured JSON logger (Pino, Winston with JSON transport, etc.) the serializer escapes newlines and special characters inside string field values, so a newline in a single field does not split the JSON line into multiple log records. Log injection via newline splitting is primarily a risk with raw string interpolation, hand-built JSON, or unsafe/custom serializers. **Never construct log lines by string concatenation** — always supply untrusted values as typed field values to the structured logger, not interpolated into the message string or key names.
 
 ---
 
@@ -172,7 +172,7 @@ the operation's own completion event. See
 **The pattern:**
 
 ```ts
-// Wrap the error in a typed object — never pass the error directly as the message.
+// Wrap the error in a typed object — never supply the error directly as the message.
 // Pick the level from the outcome, not from the fact that something was thrown:
 // a decline is the system working, a retry that hasn't exhausted isn't final yet.
 try {

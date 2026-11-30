@@ -35,7 +35,7 @@ Decide the composition shape *before* writing the component — retrofitting a b
 - **Server vs client.** Default to server-rendered; add `"use client"` only at the leaf that
   genuinely needs interactivity (state, effects, event handlers, browser APIs). `"use client"` marks
   the client *module boundary* — that module and everything it imports ship in the client bundle and
-  evaluate on the client (you can still pass Server Components *through* it as `children`). Push the
+  evaluate on the client (you can still hand Server Components *through* it as `children`). Push the
   boundary down to the smallest island so you don't drag the subtree's code into the client bundle.
 - **Container vs presentation.** Keep the component that *fetches/owns data* separate from the one
   that *renders it*. The presentation component takes props and is pure — that's the one you can
@@ -130,7 +130,7 @@ whole variant:
 
 ## React correctness
 
-The runtime bugs that pass a demo and bite in production:
+The runtime bugs that get through a demo and bite in production:
 
 - **Stable, identity-based list `key`s** — a stable id from the data, never the array index for
   lists that reorder, filter, or delete. Index keys make React reuse the wrong DOM node, corrupting
@@ -149,7 +149,7 @@ The runtime bugs that pass a demo and bite in production:
   - **Next.js App Router** — wrap the relevant segment's content in a component that receives a
     `key` derived from `usePathname()`. When the route changes, React remounts the subtree, clearing
     the errored boundary automatically: `<ErrorBoundaryWrapper key={pathname}>…</ErrorBoundaryWrapper>`.
-  - **react-error-boundary** — pass `resetKeys={[pathname]}` (from `useLocation` or
+  - **react-error-boundary** — set `resetKeys={[pathname]}` (from `useLocation` or
     `usePathname`) so the library resets the boundary whenever the path changes, without a full
     remount of the surrounding tree.
 - **Memoize to fix a *measured* cost.** `useMemo`/`useCallback`/`React.memo` earn their place when

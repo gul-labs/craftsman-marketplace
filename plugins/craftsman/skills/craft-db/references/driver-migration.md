@@ -69,7 +69,7 @@ Record counts with `file:line` examples. They go in the finding and the PR descr
 | `json` / `jsonb` | parsed | parsed | parsed |
 | `int4`, `float8`, `bool`, `text`, `uuid`, `bytea` | native (`bytea` → `Buffer`) | native | native |
 
-Verify these against the installed versions before relying on them: the driver's type parsers and Drizzle's pass-through list (`drizzle-orm/postgres-js/driver.js`, `drizzle-orm/node-postgres/session.js`) are the source of truth. Schema-typed selects are unaffected; Drizzle maps them by column type on both drivers.
+Verify these against the installed versions before relying on them: the driver's type parsers and Drizzle's passthrough list (`drizzle-orm/postgres-js/driver.js`, `drizzle-orm/node-postgres/session.js`) are the source of truth. Schema-typed selects are unaffected; Drizzle maps them by column type on both drivers.
 
 Before swapping, for **every** raw read found in step 1:
 
@@ -83,7 +83,7 @@ Before swapping, for **every** raw read found in step 1:
    }
    ```
 2. Make the value types explicit rather than driver-dependent. Either cast in SQL (`created_at::text`, `extract(epoch from created_at)::float8`, `to_jsonb(...)`), or map in code (`new Date(row.created_at)`).
-3. Add a compatibility test per distinct shape. Cover `timestamptz`, `timestamp`, `date`, `interval`, `numeric`, `bigint`, `json`/`jsonb`, and arrays of each type you read. Assert the exact JS types the caller relies on. Run these tests on the **old** driver first. They must pass before and after the swap. The highest-risk sites are standalone postgres.js clients (scripts, one-off tools) whose callers expect `Date`s or parsed arrays.
+3. Add a compatibility test per distinct shape. Cover `timestamptz`, `timestamp`, `date`, `interval`, `numeric`, `bigint`, `json`/`jsonb`, and arrays of each type you read. Assert the exact JS types the caller relies on. Run these tests on the **old** driver first. They must come back green before and after the swap. The highest-risk sites are standalone postgres.js clients (scripts, one-off tools) whose callers expect `Date`s or parsed arrays.
 
 ---
 

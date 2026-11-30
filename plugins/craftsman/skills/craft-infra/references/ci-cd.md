@@ -37,14 +37,14 @@ undetected, and making recovery deterministic when something gets through anyway
 
 ## Required gates before merge
 
-A PR that cannot pass all four of these does not merge. They run in CI, not locally, and the branch
+A PR that cannot clear all four of these does not merge. They run in CI, not locally, and the branch
 protection rule marks them **required** so a failed or skipped run blocks the merge button — not a
 convention that breaks when someone forgets.
 
 1. **Lint.** Catches formatting, import-order, and cheap style bugs before a human reads the diff.
    One run of the repo's existing linter (ESLint, Biome, Ruff, golangci-lint — discover from config
    files). Fail on any error, not just warnings.
-2. **Typecheck.** A separate, full-project type-check pass (`tsc --noEmit`, `pyright`, `mypy`, the
+2. **Typecheck.** A separate, full-project type-check run (`tsc --noEmit`, `pyright`, `mypy`, the
    Go compiler). Do not rely on the build step to surface type errors — build tools often skip or
    cache them.
 3. **Tests.** The full unit + integration suite. If the suite is slow, split fast and slow into

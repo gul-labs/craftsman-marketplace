@@ -40,7 +40,7 @@ is a hypothesis, not a reason to add `useMemo`.
   next. Co-locate each fetch with the component that renders it (see `data-fetching.md`).
 - **Cut re-renders at the source before memoizing.** Most "needs `memo`" problems are really
   context-too-wide or state-too-high: split a hot context, push state down to the leaf that owns it,
-  or pass `children` through so a re-rendering parent doesn't re-render a stable subtree. Then, if
+  or forward `children` through so a re-rendering parent doesn't re-render a stable subtree. Then, if
   the profiler still shows cost, apply `React.memo`/`useMemo`/`useCallback` to the *measured* hot
   path.
 - **Stable references where identity matters.** A new object/array/function literal passed to a

@@ -116,15 +116,15 @@ able, and diffable.
 - **Tag or version prompts that ship to production** if the system supports multiple concurrent
   prompt versions (e.g., an A/B test or gradual rollout) — so a regression can be attributed to
   the specific version that shipped it.
-- **Gate on regressions, not on an absolute pass rate.** No golden case that passed before may
+- **Gate on regressions, not on an absolute success rate.** No golden case that passed before may
   fail now — a new failure blocks the merge, or the merge carries an explicit, written waiver
   explaining why it's acceptable this time. That's the bar, and it's the whole bar.
-- **Reject requiring 100% pass on the full golden set.** One genuinely ambiguous case — a
+- **Reject requiring a 100% success rate on the full golden set.** One genuinely ambiguous case — a
   legitimate judgment call with no single right answer — will permanently block unrelated,
   unrelated-risk work forever, and the lesson a builder takes from that isn't "write a better
   case," it's "delete the eval." A gate that teaches people to route around it is worse than no
   gate.
-- **Reject a bare pass-rate threshold ("95% is fine") too.** A threshold invites quiet erosion —
+- **Reject a bare success-rate threshold ("95% is fine") too.** A threshold invites quiet erosion —
   each new failure nudges the bar down by a fraction of a percent, nobody notices any single
   regression, and the eval set slowly stops meaning anything. Regression-only gating catches every
   individual slip instead of averaging it away.
@@ -149,4 +149,4 @@ Flag with `file:line` and the fix:
 | Prompt changed and shipped with no check against existing cases | Run the eval set before merge |
 | LLM JSON output parsed and used without schema validation | Validate against schema; repair-or-reject on failure |
 | Prompt lives in a live-edited DB/admin field with no history | Move to version control; review changes like code |
-| Merge gate requires 100% pass or a bare pass-rate threshold, not regression-only | Gate on regressions: no previously-passing case may fail without a written waiver |
+| Merge gate requires a 100% success rate or a bare success-rate threshold, not regression-only | Gate on regressions: no previously-passing case may fail without a written waiver |

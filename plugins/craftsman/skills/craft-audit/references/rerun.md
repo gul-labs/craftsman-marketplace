@@ -3,7 +3,7 @@
 A production-readiness audit is not a one-shot. The project keeps moving, and the value of the
 `.craftsman/` workspace is that a *second* run tells the user **what changed** — what they fixed, what
 regressed, what's new — instead of re-dumping the same pile. This file is the exercisable protocol for
-that: how to tell when prior state is stale, and how to diff a fresh pass against it without losing the
+that: how to tell when prior state is stale, and how to diff a fresh run against it without losing the
 fixed/regressed signal.
 
 > **Pairs with:** `workspace.md` defines the artifact layout, the stamping rule, and the finding
@@ -74,7 +74,7 @@ Don't eyeball it — compute it.
      scope is stale where it overlaps. Regenerate that scope's **section of `discovery.md`** (and
      `applicability.md` if a dependency changed) when the changes touch stack/config (`package.json`,
      lockfile, framework config, env schema, CI), and **re-run the affected domains** there (a change
-     under `app/api/**` invalidates the backend + security passes for that scope, not the ux pass for a
+     under `app/api/**` invalidates the backend + security audits for that scope, not the ux audit for a
      sibling app).
    - **Root-level config changed** (`package.json`, lockfile, `Dockerfile`, CI, `.env.example`) →
      `discovery.md` and `applicability.md` are suspect globally; regenerate them before trusting any
@@ -159,7 +159,7 @@ does not turn every staleness diff into a full regression review.
 
 ## Part 2 — Robust diffing (finding-by-finding)
 
-When a domain pass re-runs against a scope that already has a `findings.md`, you are **diffing**, not
+When a domain audit re-runs against a scope that already has a `findings.md`, you are **diffing**, not
 rewriting. Match on the **fingerprint tuple** `(scope, domain, class, resource)` from `workspace.md` —
 never on line number, file path, or the display ID label.
 
@@ -175,7 +175,7 @@ never on line number, file path, or the display ID label.
    | Prior status | Re-observed this run? | New status | ID |
    | --- | --- | --- | --- |
    | `open` | yes | `open` (unchanged) | keep |
-   | `open` | no — **and the pass actually re-checked it, with a cleared required remediation review** | `fixed` | keep |
+   | `open` | no — **and the audit actually re-checked it, with a cleared required remediation review** | `fixed` | keep |
    | `open` | not re-checked (domain not re-run; stale) | `open` (stamp `last-checked` unchanged) | keep |
    | `fixed` | yes — defect is back | `regressed` | keep |
    | `wontfix` | yes | `wontfix` (still acknowledged; surface in delta) | keep |
@@ -192,22 +192,22 @@ never on line number, file path, or the display ID label.
    `pending` or `follow-up-found` → keep `open`, preserve the Fix-attempt history, and report the
    review state in the delta. Never delete a Fix-attempt line or use it as a status field.
 5. **Reconcile cross-domain rollups at the tracker, not here.** Diffing is per-(scope, domain). The
-   cross-domain rollup (`prioritization.md` step 2b) is re-derived after all passes finish — don't try
+   cross-domain rollup (`prioritization.md` step 2b) is re-derived after all audits finish — don't try
    to maintain it inside a single domain's diff.
 6. **Re-stamp the file** and feed the counts into the delta report.
 
 ### Delegated re-runs
 
-`SKILL.md` step 6 delegates domain passes to subagents for any audit larger than a handful of
-scope/domain pairs — with no memory of this file's procedure by default. When a re-run pass is
+`SKILL.md` step 6 delegates domain audits to subagents for any audit larger than a handful of
+scope/domain pairs — with no memory of this file's procedure by default. When a re-run audit is
 delegated, the subagent prompt **must** include: (a) the path to the prior `findings.md` for that
 scope/domain, (b) an explicit instruction to execute Part 1.5 for every candidate closure that
 requires it and append the required `remediation-reviews.md` record, (c) an explicit instruction to execute this
 Part 2 — index prior fingerprints first, reuse the prior run's exact `class`/`resource` vocabulary,
 never renumber existing IDs, and preserve prior `status` and `last-checked` stamps for findings it
 didn't re-observe, and (d) the re-run subagent still loads its domain skill first and merges the
-**current** checklist into the plan — same as a first-run pass, per `SKILL.md` step 4. Checklist items
-with no corresponding prior coverage run as first-pass items for that item, and their findings enter
+**current** checklist into the plan — same as in a first-run audit, per `SKILL.md` step 4. Checklist items
+with no corresponding prior coverage run as first-round items for that item, and their findings enter
 the delta as new. A re-run diffs **findings**, never freezes the **checklist**. The orchestrator
 must reject (and re-dispatch) a returned `findings.md` that renumbered or resequenced existing
 findings — that's the signal the subagent rewrote instead of diffed. It must also reject a closure
@@ -222,25 +222,25 @@ Not every re-run needs to touch every surface. The user may restrict a re-run to
 domain) pairs — e.g. "just re-check security" — in which case run Part 1 + Part 2 for that subset
 only. Every other row is reported as "not re-checked" in the delta, and "Last full run" (the tracker
 field in `master-tracker.md`) is left unchanged by a user-scoped re-run — it only advances when every
-applicable pass actually executed.
+applicable audit actually executed.
 
-There's a second, narrower mode: a **targeted verification** pass. It may re-check only the findings
+There's a second, narrower mode: a **targeted verification** run. It may re-check only the findings
 that carry Fix-attempt lines, re-observing each named finding's fingerprint/resource directly rather
-than running the full domain pass. It must also execute Part 1.5 for any finding it wants to close. A
+than running the full domain audit. It must also execute Part 1.5 for any finding it wants to close. A
 finding whose resource was directly re-checked, whose defect is no longer observable, and whose
 remediation review is `cleared` may flip to `fixed` with a fresh `last-checked` stamp — direct
 re-observation plus the review satisfies the closure rule for that one finding, even though the full
-domain pass didn't run. Everything else not re-checked keeps its existing status and stamp unchanged.
+domain audit didn't run. Everything else not re-checked keeps its existing status and stamp unchanged.
 List these in the delta report using the exact phrase **"verified fixed (targeted)"**, distinct from
-a full pass's plain "fixed", so a reader can tell how much was actually re-run. This is minutes of
+a full run's plain "fixed", so a reader can tell how much was actually re-run. This is minutes of
 work, not a full audit — reach for it when the user (or `craft-fix`) wants a quick confirmation
 that a specific fix held, without paying for a whole domain re-run.
 
-**Guard: the resource must still exist in recognizable form.** A targeted pass may flip a finding to
+**Guard: the resource must still exist in recognizable form.** A targeted run may flip a finding to
 `fixed` **only** when the named resource still exists in recognizable form and the defect class is
 absent *at that resource*, and any required remediation review is `cleared`. If the resource itself
 was removed, renamed, or replaced (e.g. `POST
-/api/invoices` replaced by a server action carrying the same validation gap), the targeted pass must
+/api/invoices` replaced by a server action carrying the same validation gap), the targeted run must
 **not** close the finding — it has no way to follow the defect to its new home. Report instead:
 "resource changed since the audit — a scoped domain re-run is needed to follow the defect to its new
 home," and leave the finding's status and `last-checked` stamp untouched. Tracking the defect to
@@ -261,21 +261,21 @@ verification queue. A deadline is a forcing function for verification, never evi
 ## The "not seen ≠ fixed" rule (the one that matters most)
 
 The single most dangerous bug in a diffing audit is marking a finding **`fixed` because this run didn't
-re-observe it** — when the real reason it wasn't observed is that **the pass that would have caught it
+re-observe it** — when the real reason it wasn't observed is that **the audit that would have caught it
 never ran** (the domain was skipped for budget, the scope was deemed unchanged, the subagent failed).
 That silently tells the user "you fixed the IDOR" when nobody looked.
 
-**Rule:** a finding moves `open → fixed` **only** when the domain pass for its scope actually ran *this
+**Rule:** a finding moves `open → fixed` **only** when the domain audit for its scope actually ran *this
 re-run* and re-checked the resource and found it resolved. Concretely:
 
-- If a domain pass **ran** this re-run, every prior `open` finding it owns is either re-observed
+- If a domain audit **ran** this re-run, every prior `open` finding it owns is either re-observed
   (`open`) or confirmed resolved (`fixed`) — and gets a fresh `last-checked`.
-- If a domain pass **did not run** this re-run (skipped, stale-but-kept, or failed), its prior `open`
+- If a domain audit **did not run** this re-run (skipped, stale-but-kept, or failed), its prior `open`
   findings stay `open` with their **old** `last-checked` untouched. They are *stale-unknown*, not
   fixed. The delta report lists them as "not re-checked this run".
 
 This is why `last-checked` exists. "Absent from this run's observations" is only evidence of a fix when
-paired with "the pass that looks for it actually executed."
+paired with "the audit that looks for it actually executed."
 
 ---
 
@@ -294,19 +294,19 @@ paired with "the pass that looks for it actually executed."
   has no prior `findings.md`; treat it as a first run for that (scope, domain) and note in the delta
   that a new surface came into scope.
 - **Partial first run** — a (scope, domain) marked applicable that has a `plan.md` but **no**
-  `findings.md` is an unfinished first run, not a diff. Execute it as a fresh pass, not a rerun, and
+  `findings.md` is an unfinished first run, not a diff. Execute it as a fresh run, not a rerun, and
   record it in the delta report as ➕ **first-audited** — a category distinct from "new finding".
 - **Scope added/removed** — a new app appears in the monorepo → new audit tree, first-run rules. An app
   was deleted → leave its `audits/<scope>/` in place (history), mark it `archived` in the tracker; don't
   silently delete the record.
-- **Partial pass** — a subagent that begins auditing but runs out of context mid-way produces a
+- **Partial run** — a subagent that begins auditing but runs out of context mid-way produces a
   *partial* `findings.md`. Treat it as: findings it positively confirmed or resolved get their status
   updated (they were re-checked); findings it never reached retain their prior status and
   `last-checked` unchanged (not re-checked, not fixed). Record the coverage watermark in the
   `findings.md` header: `<!-- coverage: checked routes A–E; routes F–H not reached this run -->`
-  and list the partial pass in the delta report under "not re-checked" with a reason ("partial — agent
+  and list the partial run in the delta report under "not re-checked" with a reason ("partial — agent
   context exhausted at route F"). Do not mark routes F–H fixed; do not re-run the whole domain to
-  replace partial work — add only the uncovered portion to the next pass queue.
+  replace partial work — add only the uncovered portion to the next audit queue.
 - **Severity changed on re-judgement** — if the merged/re-judged severity differs from the prior run,
   keep the ID, update the severity, and note the change in the delta ("`apps-web-BE-004` 🔴 → 🟡, see
   re-judge note"). Severity is allowed to move; identity is not.
@@ -327,8 +327,8 @@ Delta since last run (<prev date · sha> → <date · sha>):
 - ❔ 4 not re-checked (backend not re-run for apps/admin — stale, not fixed)
 ```
 
-The `not re-checked` line is non-negotiable when any applicable pass didn't run — omitting it is how the
-"not seen ≠ fixed" bug reaches the user. If every applicable pass ran, that line reads "0 not
+The `not re-checked` line is non-negotiable when any applicable audit didn't run — omitting it is how the
+"not seen ≠ fixed" bug reaches the user. If every applicable audit ran, that line reads "0 not
 re-checked" and you can drop it.
 
 ---
@@ -338,7 +338,7 @@ re-checked" and you can drop it.
 | Smell | Fix |
 | --- | --- |
 | Prior `findings.md` overwritten instead of diffed | Index prior fingerprints first; classify, don't replace |
-| Finding marked `fixed` but its pass never ran this re-run | Keep `open`, old `last-checked`; report "not re-checked" |
+| Finding marked `fixed` but its audit never ran this re-run | Keep `open`, old `last-checked`; report "not re-checked" |
 | Finding with a Fix-attempt marked `fixed` from fingerprint absence alone | Review its remediation diff, record a `cleared` result, and check the relevant negative path before closure |
 | Payment/auth/migration/data-integrity remediation reviewed only at its cited line | Trace changed callers and alternate paths; route focused judgment to the relevant domain skills |
 | 20-minute audit redone because the commit moved by one | Scope-aware staleness — diff changed files, keep unchanged scopes |

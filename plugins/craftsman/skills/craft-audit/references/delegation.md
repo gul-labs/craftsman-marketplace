@@ -34,7 +34,7 @@ not a mandate.
 
 ## Audit side (step 6): one subagent per pair
 
-For any audit with more than 3 substantial `(scope, domain)` passes, delegate each pair to its own
+For any audit with more than 3 substantial `(scope, domain)` pairs, delegate each pair to its own
 subagent. The subagent loads that one craft skill, audits that one scope/domain, and writes *only*
 its own `audits/<scope>/<domain>/findings.md`.
 

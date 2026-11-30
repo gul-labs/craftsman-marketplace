@@ -65,7 +65,7 @@ Three shapes, in priority order:
 2. **A domain name** ("fix the security findings", "fix the db issues") → the top 10 `open` findings
    in that domain, across all applicable scopes, in tracker order. If more than 10 remain, say so
    instead of presenting the rest: "10 shown, N more remain — say 'keep going' for the next ten."
-   Presenting every open finding in a 15-finding domain in one pass overwhelms the approval step;
+   Presenting every open finding in a 15-finding domain in one go overwhelms the approval step;
    the cap keeps each presentation reviewable.
 3. **Nothing named** ("fix the findings", "work through the audit", "start the climb") → the top 5
    `open` items from the master tracker's **climb sequence**, read top to bottom exactly as ranked.
@@ -135,7 +135,7 @@ This rule does not manufacture source-of-truth work for a direct, hand-authored 
 **Batch by surface, not by severity or by finding order.** A "surface" is the set of files/routes a
 fix will touch. Group the approved picks into surfaces before executing:
 
-- Two findings that both touch `app/api/invoices/[id]/route.ts` → one batch, one pass, one diff —
+- Two findings that both touch `app/api/invoices/[id]/route.ts` → one batch, one run, one diff —
   even if they came from different domains (e.g. a security IDOR finding and a backend validation
   finding on the same route).
 - Two findings on genuinely disjoint files (e.g. `SEC-003` on the invoices route and `OBS-001` on
@@ -146,7 +146,7 @@ fix will touch. Group the approved picks into surfaces before executing:
 compute the file set each batch will touch and confirm the sets are pairwise disjoint. If two
 batches would touch the same file, merge them into one batch and run it sequentially — never let
 two subagents write to the same file concurrently. This is the single most common way a "fast"
-parallel fix pass produces a bad merge or silently drops one agent's edit.
+parallel fix run produces a bad merge or silently drops one agent's edit.
 
 ---
 
@@ -265,7 +265,7 @@ defect stop being true, with a regression test, and report back.
 **Fixer rules** (restate in the prompt, don't assume default behavior):
 - Minimal diff — the smallest change that closes the described gap.
 - Match surrounding style — no reformatting untouched lines.
-- No drive-by refactors — a fix pass is not a cleanup pass.
+- No drive-by refactors — a fix run is not a cleanup run.
 - One regression test per fix, meeting `craft-testing`'s standard for this repo's stack.
 - Report deltas only (files changed, test added, anything it couldn't resolve) — not a narrated
   walkthrough.
@@ -339,13 +339,13 @@ approved set is required, not chaining into more. After the approved set lands:
 
 Do not start a **new** pick-set automatically, even if the user's original ask covered more
 candidates than got approved. A fresh invocation (or explicit "keep going") starts the next
-pick-set — this keeps each pass reviewable and keeps the plan-first gate meaningful.
+pick-set — this keeps each run reviewable and keeps the plan-first gate meaningful.
 
 ---
 
 ## Quick-reject checklist
 
-Fast checks for reviewing a `craft-fix` session (self-review or a second pass):
+Fast checks for reviewing a `craft-fix` session (self-review or a second sweep):
 
 | Smell | Reject / fix |
 | ----- | ------------ |

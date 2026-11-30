@@ -98,7 +98,7 @@ The browser is the last place untrusted data becomes executable. The component r
 - **NoSQL is injectable too.** Reject query operators in user input (e.g. a `{ "$gt": "" }` arriving
   where a string is expected) — validate the *shape*, not just the presence. Specific pitfalls:
   - **Mongoose schema type coercion:** if a field is typed as `String`, Mongoose will coerce an object
-    like `{ $gt: "" }` to `[object Object]` or pass it through depending on the version — it does
+    like `{ $gt: "" }` to `[object Object]` or let it through unchanged depending on the version — it does
     *not* reject it. A schema parse with Zod/valibot before the query call is the real guard: confirm
     the value is a primitive `string`, not an object.
   - **Raw MongoDB driver:** strip or reject keys starting with `$` from any user-supplied object before

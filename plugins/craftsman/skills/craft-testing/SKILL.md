@@ -4,7 +4,7 @@ description: >-
   Craftsman standard for automated testing: strategy, unit/integration/e2e selection, refactor-proof
   design, flaky tests, mocking boundaries, deterministic data, and merge-gate policy. Use WHENEVER
   work touches tests: writing/reviewing tests, strategy, "add tests", "why is this flaky", "what
-  should I test", "tests pass but prod breaks", Testing Library / Playwright / Vitest / Jest / Pytest,
+  should I test", "tests are green but prod breaks", Testing Library / Playwright / Vitest / Jest / Pytest,
   mocks, fixtures, or adequacy. Trigger on "add tests", "write a test", "is this tested enough", or
   "make the tests reliable". Owns which suites gate merge and what "green" means — see "Scope
   boundaries" in the body for handoffs to craft-infra, craft-security, and craft-ux.
@@ -59,7 +59,7 @@ smallest set of additions that closes the gap on the paths that matter.
    See `references/frontend-testing.md`.
 5. **Backend & data testing** — exercise the real boundary: integration tests against a real database
    (testcontainers / transactional rollback), contract tests at service edges, seeded deterministic
-   data. Mocking the database makes tests pass while production breaks. See
+   data. Mocking the database makes tests succeed while production breaks. See
    `references/backend-data-testing.md`.
 
 ## Standing opinions (the non-negotiables)
@@ -154,7 +154,7 @@ Read the one matching the current task — they hold the concrete patterns, not 
 > rollback fixture (yield fixture with `session.rollback()`) for the Drizzle transaction rollback
 > pattern. All other checklist items apply unchanged.
 
-When `craft-audit` plans a testing pass for a scope, it turns this checklist into the `plan.md`
+When `craft-audit` plans a testing audit for a scope, it turns this checklist into the `plan.md`
 todo list — the checklist is owned by this skill, not improvised by the orchestrator. Tailor to what
 discovery found: skip a step that genuinely doesn't apply with a one-line reason; never silently drop
 one. Emit findings using craft-audit `workspace.md` → "Canonical findings.md emission format"
@@ -203,7 +203,7 @@ Forbidden: `###` headings; `## ID · 🔴 · open` shorthand; severity/status as
       reads and writes. Legitimate deviations belong in an allowlist with a one-line written
       justification each. Do not report a missing structural test as a defect where the promise is
       immaterial or not mechanically checkable → craft-audit `references/claim-verification.md`
-- [ ] **TEST ↔ INFRA handoff:** this pass owns which suites must gate merge and what "green" means
+- [ ] **TEST ↔ INFRA handoff:** this audit owns which suites must gate merge and what "green" means
       (including whether critical-flow e2e exists). Missing e2e *suite* is a TEST finding; if the
       suite exists but is not *wired into CI*, note it and route to craft-infra (pipeline mechanism)
       → `references/strategy.md` · craft-infra `ci-cd.md`
