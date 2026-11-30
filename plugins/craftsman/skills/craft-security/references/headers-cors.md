@@ -35,7 +35,7 @@ Headers and CORS may already be set somewhere — find where before adding a sec
 
 - Grep for an existing middleware/`next.config` `headers()`/Helmet/proxy (`nginx`, Caddy, Cloudflare)
   config. Note **every** layer that can set headers — edge, app, framework defaults.
-- Curl a real response (`curl -sI https://…`) and read what actually ships. The config and the wire
+- Curl a real response (`curl -sI https://…`) and read the headers the server actually sends. The config and the wire
   can disagree; the wire wins.
 - Find existing CORS handling (a `cors` package, manual `Access-Control-*` writes, a framework flag).
   Check whether it wildcards the origin and whether it sets `Allow-Credentials`.

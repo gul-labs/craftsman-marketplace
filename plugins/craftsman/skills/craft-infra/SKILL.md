@@ -62,8 +62,8 @@ overrides:
 - **Config is validated and fails closed.** Every required env var is declared in a schema; if it's
   missing the process refuses to start rather than limping along and erroring at the call site. This
   is the single highest-leverage infra habit.
-- **CI gates are required before merge.** Lint, typecheck, tests, and a production build must all
-  pass. A CI pipeline that only runs on deploy (not on PR) is too late to catch regressions cheaply.
+- **CI gates are required before merge.** Lint, typecheck, tests, and a production build must
+  all pass. A CI pipeline that only runs on deploy (not on PR) is too late to catch regressions cheaply.
 - **Deploys are automated and reversible.** No manual production edits — they're untracked and
   unreviewable. Every deploy path has a documented rollback step (previous image tag, Vercel
   instant rollback, Terraform state revert, etc.).

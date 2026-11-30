@@ -522,8 +522,8 @@ duplicates exist.)
 The `craft-fix` companion sets a climb-sequence row's **Status** cell to `open · fix-attempted
 <YYYY-MM-DD>` after recording a Fix-attempt on that finding. Like "rolled up under", this is tracker
 **display metadata**, not a lifecycle status — counts and grades still treat the finding as plain
-`open`. The next re-run resolves it per the "not seen ≠ fixed" rule: to `fixed` only if the domain
-pass ran, the fingerprint isn't re-observed, and the remediation review is `cleared`; back to plain
+`open`. The next re-run resolves it per the "not seen ≠ fixed" rule: to `fixed` only if the
+domain pass ran, the fingerprint isn't re-observed, and the remediation review is `cleared`; back to plain
 `open` (fix-attempt annotated "did not hold") if it's re-observed, or left `open` with the stamp
 untouched if the domain pass didn't run or the review is pending.
 

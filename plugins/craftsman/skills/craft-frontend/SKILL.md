@@ -70,8 +70,8 @@ overrides:
   derive both the TypeScript type and the runtime validation from it, and render error messages
   adjacent to the field so screen readers find them.
 - **No fetch waterfalls.** If two data dependencies are independent, fetch them in parallel.
-  Co-locate the fetch with the component that renders it; don't hoist data to a parent just to
-  pass it down.
+  Co-locate the fetch with the component that renders it; don't hoist data to a parent
+  just to pass it down.
 - **Every async UI has explicit loading, error, and empty states.** A spinner that hides the rest
   of the page is a loading state. A blank div when the list is empty is not an empty state — it is
   a confusing silence.

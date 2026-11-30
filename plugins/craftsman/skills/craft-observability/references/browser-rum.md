@@ -32,11 +32,14 @@ renders:
 ```ts
 // app/sentry.client.ts (or wherever your client entry runs first)
 import * as Sentry from '@sentry/react';
+// clientEnv = the app's schema-validated public (browser-safe) config module; see craft-infra's
+// config reference. Never read raw environment variables inline here.
+import { clientEnv } from './env.client';
 
 Sentry.init({
-  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,   // public ingest URL — safe to expose in browser
-  environment: process.env.NEXT_PUBLIC_ENV,  // "production" | "staging" | "development"
-  release: process.env.NEXT_PUBLIC_SENTRY_RELEASE, // git SHA injected at build time
+  dsn: clientEnv.sentryDsn,                  // public ingest URL — safe to expose in browser
+  environment: clientEnv.appEnv,             // "production" | "staging" | "development"
+  release: clientEnv.sentryRelease,          // git SHA injected at build time
 
   // Performance tracing — start at 0.1; tune down if quota is hit
   tracesSampleRate: 0.1,
@@ -46,7 +49,7 @@ Sentry.init({
       // Propagate traceparent to your own API routes so browser traces correlate with server spans
       tracePropagationTargets: [
         'localhost',
-        /^https:\/\/api\.yourapp\.com/,  // replace with the repo's actual API domain
+        clientEnv.apiOrigin,  // the repo's own API origin; a string matches any URL containing it
       ],
     }),
   ],

@@ -87,8 +87,8 @@ Key decisions baked into this shape:
 Common ways this breaks down in practice — avoid them:
 
 ```ts
-// BAD: optional chaining hides a missing required var
-const db = new Client({ url: process.env.DATABASE_URL ?? "" });
+// BAD: a fallback hides a missing required var (rawConfig = an unvalidated read of the environment)
+const db = new Client({ url: rawConfig.databaseUrl ?? "" });
 
 // BAD: a required secret defaulted to an empty string (rawConfig = an unvalidated read of the
 // environment) — the process starts, then fails on the first sign-in

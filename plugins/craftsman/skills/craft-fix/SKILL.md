@@ -74,8 +74,8 @@ Depth for every step lives in `references/fix-protocol.md` — this is the compa
    Approve all, or name a subset (e.g. "just 1 and 2")?
    ```
    Do **not** start editing until the user approves — this is a hard gate, not a formality. The user
-   may approve a subset: unapproved picks are recorded in the step 7 stop summary as "declined this
-   pass" — they are not "drops" (a drop is only a fingerprint mismatch, step 2) and are not
+   may approve a subset: unapproved picks are recorded in the step 7 stop summary as
+   "declined this pass" — they are not "drops" (a drop is only a fingerprint mismatch, step 2) and are not
    re-presented unless the user asks again.
 
 4. **Plan-first gate.** 🔴 findings touching auth, migrations, or data handling get a short written
