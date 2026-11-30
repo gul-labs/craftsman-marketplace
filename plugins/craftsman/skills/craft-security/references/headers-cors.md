@@ -30,7 +30,7 @@ read restriction for origins you trust.**
 
 ## Discover the current posture first
 
-Headers and CORS may already be set somewhere — find where before adding a second source of truth
+Headers and CORS may already be set somewhere — find where before adding a second place that sets them
 (two layers setting the same header is how you get a permissive one silently winning):
 
 - Grep for an existing middleware/`next.config` `headers()`/Helmet/proxy (`nginx`, Caddy, Cloudflare)
@@ -109,7 +109,7 @@ Small, high-leverage, set them on every response:
   `Permissions-Policy` as defense-in-depth, not a primary control.
 - **`X-Frame-Options: DENY`** is **superseded by CSP `frame-ancestors`** for clickjacking —
   `frame-ancestors` is more expressive (multiple origins) and is what modern browsers honor. Keep
-  `X-Frame-Options` only as a fallback for legacy browsers; `frame-ancestors` is the source of truth.
+  `X-Frame-Options` only as a fallback for legacy browsers; `frame-ancestors` is the one that counts.
 - Skip the deprecated `X-XSS-Protection` — modern browsers ignore it and its legacy mode could
   introduce bugs. CSP replaces it.
 

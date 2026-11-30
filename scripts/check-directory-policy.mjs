@@ -71,6 +71,13 @@ const TEXT_RULES = [
     re: /(^|[\s`(])(npx|bunx|pnpx|uvx)\s+[^\s`]|\b(pnpm|yarn)\s+dlx\b|\bpipx\s+run\b|\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b|\bnpm\s+(i|install)\s+(-g|--global)\b|\bpip3?\s+install\b|\bbrew\s+install\b|\b(go|cargo)\s+install\b|\bnpm\s+exec\b|\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(python3?|node|perl|ruby|bun|deno)\b|<\(\s*(curl|wget)\b|\beval\s+["']?\$\(\s*(curl|wget)\b|\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n]*\|\s*(iex|Invoke-Expression)\b|\bdeno\s+run\s+https?:/,
   },
   {
+    // Seen 2026-11-29: the scanner read `pass` (the pass password manager) where the word opens a
+    // line, a code span, a parenthesis or an HTML comment, e.g. "(pass skipped" or "`<!-- pass coverage".
+    id: "credential-pass-cmd",
+    why: "Reads as the pass password manager. Reword so 'pass' doesn't open the line, code span, parenthesis or comment.",
+    re: /(^\s*|[`(|]\s*|<!--\s*)pass\b\s*[^\s.,;:)`]/,
+  },
+  {
     id: "package-source",
     why: "Changes where packages come from (registry override).",
     re: /^\s*(registry\s*=|@[^:\s]+:registry\s*=|--index-url\b|--extra-index-url\b)/,
@@ -208,7 +215,13 @@ function checkPlugin(pluginDir) {
     if (!isValidUtf8(buf)) add(file, "encoding", "Not valid UTF-8");
     if (buf.includes(0)) add(file, "encoding", "Contains NUL bytes");
 
-    const lines = buf.toString("utf8").split("\n");
+    const text = buf.toString("utf8");
+    // Seen 2026-11-29: a file that mentions curl/wget and also the word "source" (as in "source of
+    // truth") was flagged as download-then-`source`.
+    if (/\b(curl|wget)\b/.test(text) && /(^|[^\w-])source\b(?!-)/m.test(text)) {
+      add(file, "downloads-source", "Mentions curl/wget and the word 'source', which the scanner reads as download-then-source. Reword 'source'.");
+    }
+    const lines = text.split("\n");
     lines.forEach((line, i) => {
       for (const rule of TEXT_RULES) {
         if (rule.re.test(line)) add(`${file}:${i + 1}`, rule.id, `${rule.why}\n      ${line.trim().slice(0, 160)}`);

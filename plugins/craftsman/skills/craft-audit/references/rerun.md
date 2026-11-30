@@ -303,7 +303,7 @@ paired with "the pass that looks for it actually executed."
   *partial* `findings.md`. Treat it as: findings it positively confirmed or resolved get their status
   updated (they were re-checked); findings it never reached retain their prior status and
   `last-checked` unchanged (not re-checked, not fixed). Record the coverage watermark in the
-  `findings.md` header: `<!-- pass coverage: checked routes A–E; routes F–H not reached this run -->`
+  `findings.md` header: `<!-- coverage: checked routes A–E; routes F–H not reached this run -->`
   and list the partial pass in the delta report under "not re-checked" with a reason ("partial — agent
   context exhausted at route F"). Do not mark routes F–H fixed; do not re-run the whole domain to
   replace partial work — add only the uncovered portion to the next pass queue.
