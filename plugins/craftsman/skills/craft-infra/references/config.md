@@ -40,7 +40,7 @@ The consequence of parsing at the boundary:
 Put the schema in a single dedicated file at a predictable path — `src/env.ts`, `config/env.ts`, or `lib/env.ts` are all fine; pick the one that matches the repo's conventions. The file should do exactly three things:
 
 1. Define the schema (required fields, optional fields with defaults, types, and any refined constraints).
-2. Parse `process.env` (or the equivalent: `Deno.env.toObject()`, AWS Lambda (Node.js runtime): also `process.env`, etc.) through the schema.
+2. Parse the runtime's environment object through the schema: Node's process environment (which AWS Lambda's Node.js runtime also uses), or Deno's environment converted to a plain object. Taking the source as a parameter keeps the loader testable.
 3. Export the result as an immutable, typed config object — throw or exit if parsing fails.
 
 A concrete example using Zod (the most common choice in TypeScript repos; adjust if the repo uses valibot, arktype, or another schema library — discover, don't impose):
@@ -60,15 +60,18 @@ const schema = z.object({
   NODE_ENV:        z.enum(["development", "production", "test"]).default("development"),
 });
 
-const parsed = schema.safeParse(process.env);
-
-if (!parsed.success) {
-  console.error("Invalid environment configuration:");
-  console.error(parsed.error.flatten().fieldErrors);
-  process.exit(1);             // fail closed — don't limp on
+// `source` is the runtime's environment object, handed in once by the entry point.
+export function loadEnv(source: Record<string, string | undefined>) {
+  const parsed = schema.safeParse(source);
+  if (!parsed.success) {
+    console.error("Invalid environment configuration:");
+    console.error(parsed.error.flatten().fieldErrors);
+    process.exit(1);           // fail closed — don't limp on
+  }
+  return Object.freeze(parsed.data);
 }
-
-export const env = Object.freeze(parsed.data);
+// The entry point calls loadEnv once with the process environment and exports the result as `env`;
+// tests call loadEnv with a known-good object instead of mutating the real environment.
 ```
 
 Key decisions baked into this shape:

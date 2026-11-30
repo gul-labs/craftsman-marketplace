@@ -84,7 +84,7 @@ const TEXT_RULES = [
     // installer's environment). Don't name a variable env/printenv right after "(".
     id: "credential-env-dump",
     why: "Reads as running env/printenv in a subshell. Rename the identifier (e.g. config, workerEnv), and pass named variables instead of spreading process.env.",
-    re: /\(\s*(env|printenv)\b|\.\.\.\s*process\.env\b(?!\.)/,
+    re: /\(\s*(env|printenv)\b|\.\.\.\s*process\.env\b(?!\.)|\(\s*process\.env\s*\)|Deno\.env\.toObject\(|\(\s*os\.environ\s*\)/,
   },
   {
     id: "package-source",
