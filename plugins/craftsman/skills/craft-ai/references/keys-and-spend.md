@@ -9,7 +9,7 @@ decides to generate* — none of which are fully under your control unless you b
 > loop bounds, and model-tier cost levers. Provider billing alerts/hard caps *as infrastructure
 > configuration* (the dashboard toggle, the webhook) are `craft-infra` → `config.md` — this file
 > owns the *application-level* design that keeps a bug from needing that alert in the first place.
-> Secret *storage* mechanics (env schema, vault, rotation) are `craft-security` → `secrets.md`.
+> Secret *storage* mechanics (environment schema, vault, rotation) are `craft-security` → `secrets.md`.
 
 ## Contents
 

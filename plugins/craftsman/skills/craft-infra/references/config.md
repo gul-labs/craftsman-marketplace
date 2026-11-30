@@ -202,7 +202,7 @@ Flag with `file:line` and the fix:
 
 | Pattern | Fix |
 | --- | --- |
-| `process.env.FOO` in application/runtime code outside approved boundary files | Import from the validated config module (`@/env`, `lib/env`, etc.); add lint allowlist entries for the approved boundary files (env schema, build config, instrumentation bootstrap, test setup) |
+| `process.env.FOO` in application/runtime code outside approved boundary files | Import from the validated config module (`@/env`, `lib/env`, etc.); add lint allowlist entries for the approved boundary files (environment schema, build config, instrumentation bootstrap, test setup) |
 | `process.env.FOO!` non-null assertion anywhere | Non-null assertions suppress the type error that the schema would catch — move the read to the config boundary |
 | `process.env.FOO \|\| ""` or `?? ""` on a required var | Mark it required in the schema; fail closed instead of defaulting to empty |
 | Required var marked `z.string().optional()` in the schema | Make it required if absence should stop the process; document the degradation path if genuinely optional |

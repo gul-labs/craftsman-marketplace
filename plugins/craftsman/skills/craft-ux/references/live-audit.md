@@ -201,7 +201,7 @@ For each cell: drive the interaction, observe, and file any defect with the *con
 ## Safety rails
 
 The live audit acts on a real app — treat it like production access even when it isn't. These rails
-assume the **Preflight gate above** already passed (env classified, throwaway identity, outbound
+assume the **Preflight gate above** already passed (environment classified, throwaway identity, outbound
 side effects neutralized, flows triaged); they're the in-flight discipline on top of it:
 
 - **Never run against production.** Use local/staging with seeded or throwaway data.

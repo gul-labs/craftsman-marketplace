@@ -260,7 +260,7 @@ For **Cloudflare Workers**, use `@sentry/cloudflare` (not `@sentry/node` — Wor
 import { withSentry } from "@sentry/cloudflare";
 
 export default withSentry(
-  (env) => ({ dsn: env.SENTRY_DSN, tracesSampleRate: 0.1 }),
+  (workerEnv) => ({ dsn: workerEnv.SENTRY_DSN, tracesSampleRate: 0.1 }),
   {
     async fetch(request, env, ctx) {
       // your handler logic
@@ -370,7 +370,7 @@ Flag with `file:line` and the fix:
 | --- | --- |
 | Raw `process.env.*` read in Sentry/observability setup | Import the repo's validated env module (`env.*`); raw `process.env` belongs only in the env-schema/bootstrap boundary (`craft-infra` → `config.md`) |
 | `Sentry.init` called more than once in the same process | Remove duplicates; init exactly once at process entry |
-| DSN hardcoded in source | The DSN is a public ingest identifier, not an auth secret, but it is environment-specific config — load it from the validated env schema (env var), never commit it. Keep `SENTRY_AUTH_TOKEN` and org/project tokens in the secret store (`craft-security` → `secrets.md`). |
+| DSN hardcoded in source | The DSN is a public ingest identifier, not an auth secret, but it is environment-specific config — load it from the validated environment schema as an environment variable, never commit it. Keep `SENTRY_AUTH_TOKEN` and org/project tokens in the secret store (`craft-security` → `secrets.md`). |
 | No `environment` set, or defaults silently to `"production"` | Read from env var; fail loudly if absent |
 | No `release` set | Build pipeline must set `SENTRY_RELEASE` to git SHA or semver; must match sourcemap upload |
 | `tracesSampleRate: 1.0` in production config | Lower to ≤ 0.1 (or use `tracesSampler` per route); 1.0 saturates quota |

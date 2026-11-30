@@ -15,7 +15,7 @@ recompiling on deploy, version drift between what was tested and what runs in pr
 > **`craft-security`** → `supply-chain.md`.
 
 > **See also:** `ci-cd.md` (pipeline gates, deploy automation, rollback) · `config.md`
-> (env-var schema, fail-closed validation) · **`craft-observability`** → `sentry.md` (release
+> (environment-variable schema, fail-closed validation) · **`craft-observability`** → `sentry.md` (release
 > tagging, sourcemap upload) · **`craft-security`** → `supply-chain.md` (lockfile pinning,
 > provenance, SBOM).
 

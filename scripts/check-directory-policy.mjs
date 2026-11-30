@@ -80,6 +80,13 @@ const TEXT_RULES = [
     re: /\bpass\b[ \t]*["'`(<\/\w-]/,
   },
   {
+    // Seen 2026-11-29: `buildPoolConfig(env)` was read as a subshell running `env` (dumping the
+    // installer's environment). Don't name a variable env/printenv right after "(".
+    id: "credential-env-dump",
+    why: "Reads as running env/printenv in a subshell. Rename the identifier (e.g. config, workerEnv).",
+    re: /\(\s*(env|printenv)\b/,
+  },
+  {
     id: "package-source",
     why: "Changes where packages come from (registry override).",
     re: /^\s*(registry\s*=|@[^:\s]+:registry\s*=|--index-url\b|--extra-index-url\b)/,

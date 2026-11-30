@@ -132,23 +132,23 @@ Map provider vault names to these app-facing names one-to-one; do not make appli
 
 ## Drizzle + node-postgres pool config
 
-Keep a **pure, side-effect-free `buildPoolConfig(env)`** separate from the module that instantiates the singleton. The config is then unit-testable without opening a connection.
+Keep a **pure, side-effect-free `buildPoolConfig(dbConfig)`** separate from the module that instantiates the singleton. The config is then unit-testable without opening a connection.
 
 ```ts
 // db/pool-config.ts — pure
-export function buildPoolConfig(env: DbEnv): pg.PoolConfig {
+export function buildPoolConfig(dbConfig: DbEnv): pg.PoolConfig {
   return {
-    connectionString: stripSslParams(env.url),
-    ssl: env.local ? false : { rejectUnauthorized: true, ...(env.caPem && { ca: env.caPem }) },
-    max: env.max,                                   // see sizing
+    connectionString: stripSslParams(dbConfig.url),
+    ssl: dbConfig.local ? false : { rejectUnauthorized: true, ...(dbConfig.caPem && { ca: dbConfig.caPem }) },
+    max: dbConfig.max,                                   // see sizing
     idleTimeoutMillis: 10_000,
     maxLifetimeSeconds: 300,                        // recycle long-lived sockets
-    connectionTimeoutMillis: env.runtime === 'worker' ? 30_000 : 5_000,
-    query_timeout: env.roleStatementTimeoutMs + 5_000, // client backstop only
+    connectionTimeoutMillis: dbConfig.runtime === 'worker' ? 30_000 : 5_000,
+    query_timeout: dbConfig.roleStatementTimeoutMs + 5_000, // client backstop only
     keepAlive: true,
     keepAliveInitialDelayMillis: 5_000,             // below the pooler's idle cutoff
     allowExitOnIdle: true,
-    application_name: `${env.project}-${env.runtime}`, // shows up in pg_stat_activity
+    application_name: `${dbConfig.project}-${dbConfig.runtime}`, // shows up in pg_stat_activity
     // pipeline: never set — keeps one query in flight per socket
   }
 }

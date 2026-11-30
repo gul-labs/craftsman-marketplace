@@ -39,7 +39,7 @@ craft-security → `input-output.md` and craft-backend → `validation.md`.
 browser. If it is, anyone could read or wipe the whole database — not just their own data.
 **Technical:** No `.env.example` and no validated env module; `SUPABASE_SERVICE_ROLE_KEY` usage not
 traced to a server-only boundary. Unconfirmed = treat as exposed until proven otherwise.
-`lib/db.ts` (env read raw from `process.env`).
+`lib/db.ts` (variables read raw from `process.env`).
 **Fix:** Load secrets through a validated, server-only env schema; confirm the service-role key never
 ships to the client bundle. See craft-security → `secrets.md`.
 **Fingerprint:** `scope=root · domain=security · class=secret-exposure-risk · resource=SUPABASE_SERVICE_ROLE_KEY`
