@@ -70,7 +70,7 @@ export function loadEnv(source: Record<string, string | undefined>) {
   }
   return Object.freeze(parsed.data);
 }
-// The entry point calls loadEnv once with the process environment and exports the result as `env`;
+// The entry point calls loadEnv once with the process environment and exports the result as `env.ts`'s typed config;
 // tests call loadEnv with a known-good object instead of mutating the real environment.
 ```
 
@@ -79,7 +79,7 @@ Key decisions baked into this shape:
 - `z.coerce.number()` — everything from `process.env.X` is a string; coerce numerics at the boundary.
 - `safeParse` + explicit `process.exit(1)` — the error message is human-readable and goes to stderr; the process stops before any request handler registers.
 - `Object.freeze` — prevents accidental mutation of top-level properties downstream (shallow freeze; nested objects are still mutable — structural, not security — but a useful lint for flat config shapes).
-- **No re-export of `process.env.X` or the raw object** — only the parsed, typed `env` leaves this module.
+- **No re-export of `process.env.X` or the raw object** — only the parsed, typed config object leaves this module.
 
 ---
 

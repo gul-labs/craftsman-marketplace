@@ -255,8 +255,8 @@ open-ended by nature — you cannot regex every possible reinvented component �
 mechanized: checks 4, 5, and 9 catch the three highest-frequency cases (muted text, error text,
 inline spinners), and genuinely novel hand-rolled patterns are caught in review.
 
-This is a **heuristic gate, not a completeness proof.** The prefix and palette lists are the common
-set; a repo with extra utilities or a custom palette extends `CPREFIX` and the color alternation to
+This is a **heuristic gate, not a completeness proof.** The prefix and palette lists cover the
+common cases; a repo with extra utilities or a custom palette extends `CPREFIX` and the color alternation to
 match. The standing contract is narrow and verifiable: _every violation the prose names must have a
 check that fires on its example_, and the lists are tuned per repo. A scanner shrinks drift; it does
 not prove its absence. Add a category above → add its check here in the same change.

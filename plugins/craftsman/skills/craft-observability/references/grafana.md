@@ -270,7 +270,7 @@ load on large TSDB instances. To mitigate this in production dashboards:
 id) in Prometheus metrics — each unique label combination is a time series, and millions of series
 will crash Prometheus or incur massive Grafana Cloud costs. Those identifiers belong in traces
 (OpenTelemetry) or structured logs (`logging.md`), not in metric labels. Stick to low-cardinality
-labels: `job`, `env`, `route` (bounded set of routes), `status_class` (`2xx`, `4xx`, `5xx`).
+labels: `job`, `environment`, `route` (bounded set of routes), `status_class` (`2xx`, `4xx`, `5xx`).
 
 ---
 
