@@ -77,7 +77,9 @@ export async function setup() {
   try {
     const url = assertLoopbackTestUrl(container.getConnectionUri())
     execFileSync('pnpm', ['db:migrate'], {
-      env: { ...process.env, DATABASE_URL: url, DATABASE_URL_DIRECT: url },
+      // Minimal child environment: only what pnpm needs plus the loopback URLs, so no inherited
+      // production URL or secret can reach the migrator.
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: url, DATABASE_URL_DIRECT: url },
       stdio: 'inherit',
     })
     process.env.TEST_DATABASE_URL = url

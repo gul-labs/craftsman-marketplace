@@ -83,8 +83,8 @@ const TEXT_RULES = [
     // Seen 2026-11-29: `buildPoolConfig(env)` was read as a subshell running `env` (dumping the
     // installer's environment). Don't name a variable env/printenv right after "(".
     id: "credential-env-dump",
-    why: "Reads as running env/printenv in a subshell. Rename the identifier (e.g. config, workerEnv).",
-    re: /\(\s*(env|printenv)\b/,
+    why: "Reads as running env/printenv in a subshell. Rename the identifier (e.g. config, workerEnv), and pass named variables instead of spreading process.env.",
+    re: /\(\s*(env|printenv)\b|\.\.\.\s*process\.env\b(?!\.)/,
   },
   {
     id: "package-source",
