@@ -24,7 +24,7 @@ mapping the current posture so you extend rather than conflict:
 
 - `package.json` / lockfile → which auth library, validation library, and HTTP framework are present?
 - `grep` for an existing env schema (`env.ts`, `config.ts`) — are secrets loaded through a validated
-  schema or read raw from `process.env`?
+  schema or read raw from `process.env.X`?
 - Check for an existing middleware file or proxy entry point — are security headers already set, and
   where?
 - Scan `package.json` for known-vulnerable pinning patterns; note whether a dependency scanner
@@ -68,7 +68,7 @@ overrides:
   parameterized queries or an ORM, HTML output is escaped, JSON responses never leak internal fields
   that weren't explicitly selected.
 - **Secrets flow through a validated env schema and are never logged or exposed in errors.** Raw
-  `process.env` reads are replaced with the schema-validated equivalent; error handlers scrub
+  `process.env.X` reads are replaced with the schema-validated equivalent; error handlers scrub
   credential-shaped strings before they hit logs or responses.
 - **CORS is deny-by-default; CSP is explicit.** Wildcard origins and missing Content-Security-Policy
   headers are treated as gaps to close, not neutral defaults.
@@ -138,7 +138,7 @@ Assign sequential NNN per (scope, domain); judge severity with craft-audit `prio
 Forbidden: `###` headings; `## ID · 🔴 · open` shorthand; severity/status as body bullets.
 
 - [ ] Map the current posture — auth library, env loading, headers, validation lib, dependency
-      scanner — flagging raw `process.env` reads and authZ that's checked nowhere → SKILL.md
+      scanner — flagging raw `process.env.X` reads and authZ that's checked nowhere → SKILL.md
       "Operating principle — discover before you build"
 - [ ] Verify authorization is enforced at the resource boundary on every request, not just authN;
       hunt IDOR / broken object-level access where any session can reach another tenant's resource →

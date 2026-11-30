@@ -3,7 +3,7 @@
 > Generated: 2026-06-22 · commit a1bec8f · driven by craft-infra · scope: root
 
 ## root-INFRA-001 · severity 🟡 · status open
-**What breaks (plain language):** Required secrets and config are read straight from `process.env` with
+**What breaks (plain language):** Required secrets and config are read straight from `process.env.X` with
 no schema. A missing prod var doesn't stop the deploy — it surfaces later as a confusing 500 when a
 user hits the code path that needs it.
 **Technical:** No `env.ts` / zod env module; raw `process.env.SUPABASE_*` and friends in `lib/db.ts`
@@ -11,7 +11,7 @@ and `lib/auth.ts`. No `.env.example`. Fail-open at boot.
 **Fix:** Introduce a validated server-only env schema that refuses to start (or fails the serverless
 cold start) when required vars are missing. See craft-infra → `config.md` (secret *exposure* also
 tracked as `root-SEC-004`).
-**Fingerprint:** `scope=root · domain=infra · class=no-env-schema · resource=process.env reads`
+**Fingerprint:** `scope=root · domain=infra · class=no-env-schema · resource=process.env.X reads`
 **Last-checked:** 2026-06-22 · a1bec8f
 
 ## root-INFRA-002 · severity 🟡 · status open

@@ -96,7 +96,7 @@ await waitFor(() => expect(mockApi).toHaveBeenCalledTimes(1)); // polls the pred
 
 **Recognize it:** The test passes when run alone (`-t "my test"`) but fails inside the full suite — or vice versa. Reordering the file changes the result. A test fails only when a *different* test ran before it. CI shards differently than local and the failure follows the shard.
 
-**Why:** State leaks between tests through a shared channel: a module-scope singleton (a cache, a connection, a registered handler), a shared DB row that test A mutates and test B reads, an env var one test sets and never restores, a global like `process.env`, `globalThis`, a mocked module whose state isn't reset. The tests are coupled through the channel even though they look independent.
+**Why:** State leaks between tests through a shared channel: a module-scope singleton (a cache, a connection, a registered handler), a shared DB row that test A mutates and test B reads, an env var one test sets and never restores, an environment variable (`process.env.X`), `globalThis`, a mocked module whose state isn't reset. The tests are coupled through the channel even though they look independent.
 
 **Fix — isolate, reset, and randomize to *expose*:**
 

@@ -35,7 +35,7 @@ logs/errors. Where the store physically lives and how it is provisioned/deployed
 Raw `process.env.FOO` reads scattered through the codebase are the root problem: each is an untyped,
 unvalidated, possibly-`undefined` string with no single place that knows what the app requires.
 
-- **Define one env module** (`env.ts` / `config.ts`) that parses `process.env` through a schema
+- **Define one env module** (`env.ts` / `config.ts`) that parses `process.env.X` through a schema
   (Zod/valibot/envalid-style) and exports a typed, frozen object. Everything else imports from there.
 - **Fail fast at startup.** If a required secret is missing or malformed, the schema should throw on
   boot — not surface as a confusing runtime error (or worse, a silent `undefined` that disables auth)
@@ -44,7 +44,7 @@ unvalidated, possibly-`undefined` string with no single place that knows what th
   expected prefix/length. Catches paste errors and wrong-environment values before they ship.
 - **Mark which vars are secret vs public** in the schema (e.g. separate `server`/`client` groups).
   This is what lets you enforce the client-bundle rule below mechanically rather than by memory.
-- **Discover first:** grep for `process.env` usage and for an existing `env.ts`/`config.ts`. If a
+- **Discover first:** grep for `process.env.X` usage and for an existing `env.ts`/`config.ts`. If a
   schema exists, extend it; if reads are raw and scattered, consolidating them is the fix.
 
 ---
@@ -88,7 +88,7 @@ consequence of read-timing (leak permanence, rotation cost); how the build pipel
   about rotation. Platform env vars are fixed for the process: reading `process.env.SECRET` per
   request does *not* make a rotated value live; that still needs a restart/redeploy. Live rotation
   requires an actual dynamic secret manager (Vault, AWS/GCP secret managers) read through a typed
-  secret-loader with a TTL cache + validation — never raw `process.env` scattered in handlers. This
+  secret-loader with a TTL cache + validation — never raw `process.env.X` scattered in handlers. This
   matters most on serverless/edge, where module scope and request scope differ.
 - **Edge runtimes restrict APIs** — some secret-store SDKs depend on Node built-ins (`fs`, the Node
   `crypto` module, native addons) that aren't available on edge (note Web Crypto `crypto.subtle` is).

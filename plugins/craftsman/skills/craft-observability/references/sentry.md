@@ -46,7 +46,7 @@ import * as Sentry from "@sentry/node";
 import { env } from "@/env"; // the repo's validated env module — discover its actual path/name
 
 Sentry.init({
-  dsn: env.SENTRY_DSN,          // from the validated env module, NOT a raw process.env read or hardcode
+  dsn: env.SENTRY_DSN,          // from the validated env module, NOT a raw process.env.X read or hardcode
   environment: env.NODE_ENV,    // "production" | "staging" | "development"
   release: env.SENTRY_RELEASE,  // e.g. git SHA or semver — tied to sourcemap upload
   tracesSampleRate: 0.1,        // see Sampling section — never 1.0 in production
@@ -59,8 +59,8 @@ Sentry.init({
 });
 ```
 
-> **Read config through the validated env module, never raw `process.env`.** The repo-wide rule is
-> one typed, validated config object; the only code that touches raw `process.env` is the env
+> **Read config through the validated env module, never raw `process.env.X`.** The repo-wide rule is
+> one typed, validated config object; the only code that touches raw `process.env.X` is the env
 > schema/bootstrap itself (`craft-infra` → `config.md`, `craft-security` → `secrets.md`). A raw-env
 > snippet in an observability setup teaches the exact scattered-config drift those skills exist to
 > prevent — and risks shipping a runtime-only failure or a secret/public-boundary mistake.
@@ -368,7 +368,7 @@ Flag with `file:line` and the fix:
 
 | Pattern | Fix |
 | --- | --- |
-| Raw `process.env.*` read in Sentry/observability setup | Import the repo's validated env module (`env.*`); raw `process.env` belongs only in the env-schema/bootstrap boundary (`craft-infra` → `config.md`) |
+| Raw `process.env.*` read in Sentry/observability setup | Import the repo's validated env module (`env.*`); raw `process.env.X` belongs only in the env-schema/bootstrap boundary (`craft-infra` → `config.md`) |
 | `Sentry.init` called more than once in the same process | Remove duplicates; init exactly once at process entry |
 | DSN hardcoded in source | The DSN is a public ingest identifier, not an auth secret, but it is environment-specific config — load it from the validated environment schema as an environment variable, never commit it. Keep `SENTRY_AUTH_TOKEN` and org/project tokens in the secret store (`craft-security` → `secrets.md`). |
 | No `environment` set, or defaults silently to `"production"` | Read from env var; fail loudly if absent |

@@ -85,16 +85,16 @@ Key points:
 - Use `DeltaTemporality` for counters (`temporalityPreference: AggregationTemporalityPreference.DELTA` from `@opentelemetry/exporter-metrics-otlp-http`) so each push batch is self-contained and doesn't rely on the previous state accumulating in memory. Alternatively, set the env var `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=delta`.
 - The collector or managed endpoint aggregates across instances — this is what you cannot do in-process.
 
-> **Read config through the validated `env` module, not raw `process.env`.** Same repo-wide rule as
+> **Read config through the validated `env` module, not raw `process.env.X`.** Same repo-wide rule as
 > `sentry.md` and `craft-infra` → `config.md`: the OTLP endpoint and the collector's auth credential
 > (named `OTEL_AUTH_TOKEN` in this example) belong in the validated env schema. A small helper in that
 > module (`otlpExportHeaders()` above) reads the credential from the schema and returns the
 > `Authorization` header, so exporter code never interpolates a credential itself. The only code
-> that touches raw `process.env` is the schema/bootstrap itself.
+> that touches raw `process.env.X` is the schema/bootstrap itself.
 
-> **Edge runtime caveat (Cloudflare Workers and similar V8-isolate environments).** The Node OTel packages above import Node.js built-ins (`net`, `tls`, `http`) and assume a Node runtime (the validated `env` module reads `process.env` under the hood). These are unavailable in Cloudflare Workers and other edge runtimes that run on V8 isolates without a Node.js layer. For those environments:
+> **Edge runtime caveat (Cloudflare Workers and similar V8-isolate environments).** The Node OTel packages above import Node.js built-ins (`net`, `tls`, `http`) and assume a Node runtime (the validated `env` module reads `process.env.X` under the hood). These are unavailable in Cloudflare Workers and other edge runtimes that run on V8 isolates without a Node.js layer. For those environments:
 > - Use a Worker-compatible OTel exporter or the vendor-provided SDK — for Cloudflare Workers, `@sentry/cloudflare` handles Sentry, and Cloudflare's own observability pipeline or a Worker-compatible OTLP fetch-based client handles metrics/traces.
-> - Access env bindings via the Worker `env` parameter passed to the `fetch` handler, not `process.env`.
+> - Access env bindings via the Worker `env` parameter passed to the `fetch` handler, not `process.env.X`.
 > - Keep Node Lambda / Vercel Node examples separate from Cloudflare / edge examples — the packages and initialization patterns are different enough that mixing them produces runtime errors.
 
 ---

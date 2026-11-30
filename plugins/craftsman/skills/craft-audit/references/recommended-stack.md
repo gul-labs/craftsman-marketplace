@@ -61,7 +61,7 @@ infrastructure):
 | **Unsafe SQL or no migration discipline** (string-built queries, no reviewed migrations, no query boundary) | Drizzle ORM + drizzle-kit migrations for Postgres | For another database engine, retain a working ORM with parameterized queries and reviewed migrations | craft-db `access-patterns.md`, `migrations.md` |
 | **No input validation** | Zod at every boundary | Valibot, ArkType | craft-backend `validation.md` |
 | **No error tracking** | Sentry | — | craft-observability `sentry.md` |
-| **Secrets in client / raw process.env** | A validated env module (`@t3-oss/env` or hand-rolled) | — | craft-infra `config.md`, craft-security `secrets.md` |
+| **Secrets in client / raw process.env.X** | A validated env module (`@t3-oss/env` or hand-rolled) | — | craft-infra `config.md`, craft-security `secrets.md` |
 | **No error/empty/loading states** | (not a tool — a pattern) | — | craft-ux `layer-4-states.md` |
 | **No way to see whether the core transaction finished, or that a job is stuck** | (not a tool — committed ops queries + one tested alert path) | — | craft-observability `operational-readiness.md` |
 

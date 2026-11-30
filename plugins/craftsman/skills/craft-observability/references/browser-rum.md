@@ -66,7 +66,7 @@ Sentry.init({
 });
 ```
 
-> Build-inlined `NEXT_PUBLIC_` vars are the sanctioned exception to the no-raw-`process.env` rule
+> Build-inlined `NEXT_PUBLIC_` vars are the sanctioned exception to the no-raw-`process.env.X` rule
 > (they're compile-time constants, not runtime reads).
 
 **Discover before adding:** check `package.json` for an existing `@sentry/react`, `@sentry/nextjs`,
