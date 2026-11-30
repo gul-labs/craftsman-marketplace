@@ -53,7 +53,7 @@ const TEXT_RULES = [
   {
     id: "credential-env",
     why: "Reads a credential from the user's machine. Use a placeholder such as YOUR_API_KEY, or describe the step in prose.",
-    re: /(\$\{?|\$\{env\.|process\.env\.|import\.meta\.env\.|os\.environ(?:\.get\(|\[)["']?|Deno\.env\.get\(["'])[A-Z][A-Z0-9_]*(API_KEY|_KEY|TOKEN|SECRET|PASSWORD|CREDENTIALS?)\b/,
+    re: /(\$\{?|\$\{env\.|process\.env\.|import\.meta\.env\.|os\.environ(?:\.get\(|\[)["']?|Deno\.env\.get\(["'])[A-Z0-9_]*(API_KEY|_KEY|TOKEN|SECRET|PASSWORD|CREDENTIALS?)[A-Z0-9_]*\b/,
   },
   {
     id: "credential-file",

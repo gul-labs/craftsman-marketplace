@@ -195,7 +195,7 @@ to the violation.
 SCAN_DIRS=(src/components src/app src/pages src/routes)
 # The two system-definition files (adapt the paths) — checked directly for cross-layer leaks.
 BASE_STYLESHEET=src/app/globals.css
-TOKEN_MODULE=src/lib/design-tokens.ts
+THEME_MODULE=src/lib/design-tokens.ts
 # The files that DEFINE the system are exempt (see governance below).
 EXEMPT='(globals\.css|design-tokens\.ts|themes\.ts|/primitives/|/ui/.*\.tsx$|global-error\.tsx)'
 scan() { rg "$@" --glob '*.{ts,tsx,js,jsx,mtsx,cjs}' "${SCAN_DIRS[@]}" 2>/dev/null | rg -v "$EXEMPT"; }
@@ -240,7 +240,7 @@ scan 'font-(sans|serif|mono)\b'
 scan 'transition-all|duration-[0-9]|\bease-(in|out|in-out|linear)\b'
 
 # 8. Cross-layer leaks  (category g) — target the SYSTEM files, not SCAN_DIRS.
-rg '@keyframes' "$TOKEN_MODULE" 2>/dev/null
+rg '@keyframes' "$THEME_MODULE" 2>/dev/null
 rg '@apply\s+[^;]*(shadow-|bg-|text-|border-)' "$BASE_STYLESHEET" 2>/dev/null
 
 # 9. Hand-rolled spinner / loading button  (category h)

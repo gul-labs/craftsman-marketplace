@@ -85,7 +85,7 @@ consequence of read-timing (leak permanence, rotation cost); how the build pipel
   a restart to pick up a new value.) Rotating an inlined secret requires a rebuild, and the old value
   persists in any cached build output.
 - **Read runtime secrets through the validated env module, not build-time inlining** — and be honest
-  about rotation. Platform env vars are fixed for the process: reading `process.env.SECRET` per
+  about rotation. Platform env vars are fixed for the process: re-reading the variable on every
   request does *not* make a rotated value live; that still needs a restart/redeploy. Live rotation
   requires an actual dynamic secret manager (Vault, AWS/GCP secret managers) read through a typed
   secret-loader with a TTL cache + validation — never raw `process.env.X` scattered in handlers. This
