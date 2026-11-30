@@ -56,7 +56,7 @@ injected payload can do if an encoding bug slips through. Build the strictest po
   whatever else is in `script-src` (the nonce plus any host list you kept) — so the host-list fallback
   only exists if you deliberately leave it in; it is **not** synthesized. Keep that fallback if you
   must support them; verify against your real target matrix, don't assume.
-- **Lock the fetch directives** to what the app needs, narrowest first:
+- **Lock the resource-loading directives** to what the app needs, narrowest first:
   - `default-src 'self'` as the backstop.
   - `connect-src` — the exact API/analytics/websocket origins the app calls. This is your egress
     allow-list; a wide `connect-src` lets an injected script exfiltrate freely.
