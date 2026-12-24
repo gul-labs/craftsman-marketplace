@@ -266,7 +266,8 @@ that segment as here. Map it:
 ```ts
 // safe-path.ts: list every route of this app whose path carries a token
 const TOKEN_PATH = /(\/(?:reset-password|verify-email|invite)\/)[^/]+/gi;
-export const safePath = (url = '') => url.split('?')[0].replace(TOKEN_PATH, '$1[Redacted]');
+// The query and the fragment go too: some OAuth flows return tokens after the `#`.
+export const safePath = (url = '') => url.split(/[?#]/)[0].replace(TOKEN_PATH, '$1[Redacted]');
 // The same for every URL or path inside an event or a span ("GET /invite/<token>" included).
 export function maskUrls<T>(value: T): T {
   if (typeof value === 'string') return (/^([A-Z]+ )?(https?:\/)?\//.test(value) ? safePath(value) : value) as T;
@@ -313,9 +314,9 @@ queried. For jobs, log a start and an end with the job id and duration, not a li
 | Metric | How many, how often, how slow, over time? |
 | Trace | Where did the time go, across services? |
 
-User ids, request ids and raw paths belong in logs and spans. As metric labels they create a series per
-value and take the metrics store down. Counting by log query is fine for a small app; add a real counter
-when the query gets slow, costly or feeds an alert.
+User ids, request ids and paths (through `safePath`, never the raw URL) belong in logs and spans. As metric
+labels they create a series per value and take the metrics store down. Counting by log query is fine for a
+small app; add a real counter when the query gets slow, costly or feeds an alert.
 
 ---
 

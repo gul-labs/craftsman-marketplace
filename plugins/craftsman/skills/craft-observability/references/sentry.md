@@ -210,10 +210,13 @@ export function scrubEvent(event: ErrorEvent, hint: EventHint): ErrorEvent | nul
 }
 
 // v11 spans. An outgoing call keeps `server.address` and loses its URL, for the same reason.
-export function scrubSpan<T extends { attributes: Record<string, unknown> }>(span: T): T {
+export function scrubSpan<T extends { name: string; attributes: Record<string, unknown> }>(span: T): T {
   const clean = maskUrls(span);
   if (clean.attributes['sentry.op'] === 'http.client') {
-    for (const key of ['url.full', 'url.path', 'url.query']) delete clean.attributes[key];
+    for (const key of ['url.full', 'url.path', 'url.query', 'url.fragment']) delete clean.attributes[key];
+    // The SDK's own name is already method and host; one your code gave the span can hold the URL.
+    const { 'http.request.method': method = 'HTTP', 'server.address': host = 'external' } = clean.attributes;
+    clean.name = `${method} ${host}`;
   }
   return clean;
 }

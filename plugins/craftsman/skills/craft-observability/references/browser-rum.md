@@ -172,6 +172,7 @@ read, and start only when it allows them. Starting first and stopping later has 
 // @sentry/react 11: call onAnalyticsConsent from the consent handler and, for a stored "yes", at startup.
 // init sets replaysSessionSampleRate: 0 and replaysOnErrorSampleRate: 1.0, without the integration.
 const NO_REPLAY = /^\/(reset-password|verify-email|invite|sign-in|checkout)/; // your own sensitive routes
+const TOKEN_IN_URL = /[?&#](\w*token\w*|code|key)=/i; // a sign-in callback; no Replay hook sees the page URL
 let consented = false;
 
 export function onAnalyticsConsent() {
@@ -195,7 +196,7 @@ export function onAnalyticsRefusal() {
 export function syncReplay(nextPath = location.pathname) {
   if (!consented) return;
   const replay = Sentry.getReplay();
-  if (NO_REPLAY.test(location.pathname) || NO_REPLAY.test(nextPath)) {
+  if ([location.pathname, nextPath].some((p) => NO_REPLAY.test(p)) || TOKEN_IN_URL.test(location.href)) {
     void replay?.stop({ flush: false });
     posthog.stopSessionRecording();
     return;
@@ -207,6 +208,11 @@ export function syncReplay(nextPath = location.pathname) {
     maskAllInputs: true,
     blockAllMedia: true,
     block: ['[data-private]'],
+    // Replay records console lines and request URLs by itself; beforeSend and beforeSendSpan never see them.
+    beforeAddRecordingEvent: (event) => {
+      const { payload } = event.data;
+      return 'category' in payload && payload.category === 'console' ? null : maskUrls(event);
+    },
   }));
 }
 ```
@@ -217,7 +223,13 @@ export function syncReplay(nextPath = location.pathname) {
 function startPostHog() {
   posthog.init(clientConfig.posthogProjectToken, {
     api_host: clientConfig.posthogHost,
-    disable_session_recording: true, // syncReplay turns it on, except on the routes in NO_REPLAY
+    // Off here, because the project's settings page can turn each of these on. They send the clicked
+    // element's text and attributes, error messages and console lines. Capture named events instead.
+    autocapture: false,
+    capture_dead_clicks: false,
+    capture_exceptions: false,
+    enable_recording_console_log: false,
+    disable_session_recording: true, // syncReplay turns it on, except where it must stay off
     session_recording: {
       maskAllInputs: true,
       maskTextSelector: '*',

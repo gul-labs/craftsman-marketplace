@@ -189,8 +189,9 @@ or use a fixed list; without a selector it scans every series. If it is still sl
 low-cardinality recording rule.
 
 **Label cardinality.** Every label combination is its own series. Keep labels to short fixed lists (`job`,
-`environment`, `route`, `status_class`). User ids, trace ids and raw URLs belong in traces and logs; as
-labels they can bring Prometheus down or multiply a Grafana Cloud bill.
+`environment`, `route`, `status_class`). User ids, trace ids and paths belong in traces and logs, the
+path with its query dropped and any token in it masked (`safePath` in `logging.md`); as labels they can
+bring Prometheus down or multiply a Grafana Cloud bill.
 
 ---
 
@@ -204,7 +205,7 @@ labels they can bring Prometheus down or multiply a Grafana Cloud bill.
 | Datasource named by a hardcoded string | Use the variable |
 | No rate, error or duration panel for a user-facing service | Add the RED row |
 | `summary` quantiles averaged across instances | Use a histogram |
-| User id, request id or raw URL as a label | Move it to a log or span |
+| User id, request id or raw URL as a label | Move the id to a log or span; label by route template, not URL |
 | No unit or threshold on a RED panel | Set both |
 | Panel with no data | Emit the metric first, or link to the console that has it |
 | Prometheus scrape of a function | `serverless-vs-server.md` |
