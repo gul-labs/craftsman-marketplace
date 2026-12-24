@@ -77,7 +77,8 @@ worked examples are good calibration:
 | Federal consumer, email and texting rules | It does the thing | Yes, from the first send or sale |
 
 State residence is rarely visible in code. A state list or shipping rule that includes the state, a
-local address or phone number, or the owner's answer counts as shown. A consumer app open to the
+place there that customers visit or a stated service area, or the owner's answer counts as shown. A company
+address or phone number alone says where the owner is, so it supports only `inferred`. A consumer app open to the
 whole US with no such evidence probably has Californians: write that as `inferred`, not `verified`.
 A US-dollar site is not evidence of a particular state. English copy and US-dollar prices with no
 other market shown do count as the US market shown for federal rules; state rules still need the state.
@@ -113,7 +114,7 @@ does not describe.
 | A recurring price or a converting trial | `checkout-subscriptions.md` |
 | Any checkout, countdown, sale price or testimonial | `checkout-subscriptions.md`; tax in `outside-the-repo.md` |
 | Any signup, or any personal data collected | `policies-terms.md`, `claim-verification.md` |
-| Uploads, posts, profiles or messages others can see | `user-content.md`; copyright agent in `outside-the-repo.md`. Private uploads only: its child-abuse reporting duty |
+| Uploads, posts, profiles or messages others can see | `user-content.md`; copyright agent in `outside-the-repo.md`. Private uploads only: its child-abuse reporting duty, and the EU basics with an EU signal |
 | Images, fonts or logos shipped with the app | `user-content.md` |
 | A chatbot, AI persona or generated media | `ai-disclosure.md` |
 | Anything sold to the public | `accessibility-exposure.md` |

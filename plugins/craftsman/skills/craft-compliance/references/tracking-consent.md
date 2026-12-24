@@ -93,7 +93,7 @@ storage keys and third-party requests. If the app cannot run, trace the code and
 |---|---|---|
 | `<Script>` or SDK init in the root layout with no consent condition: `gtag(`, `googletagmanager.com`, `fbq('init'`, `ttq.load`, `posthog.init`, `clarity.ms/tag`, `static.hotjar.com`, `px.ads.linkedin.com` | Runs before any choice | `verified` when nothing gates it; check wrappers and the consent tool's script-blocking first |
 | Server-side conversion calls (`graph.facebook.com/…/events`) that never read the choice | Refusal does not reach the server. Easy to miss | `verified` |
-| Pixel in a `<noscript><img>` | Fires with scripts off, so no banner can stop it | `verified` |
+| Pixel in a `<noscript><img>` | Fires with scripts off, so a banner run by scripts cannot stop it | `verified` unless the server sends the tag only after a stored yes |
 | Tag manager container | What it loads is configured elsewhere. In a 2025 German ruling the tag manager itself needed consent | `inferred` for its contents |
 | Mobile SDKs that start on launch: Firebase Analytics and the Facebook SDK collect by default unless switched off in the app's config | Runs before any choice | `inferred` until the config files are read |
 | A chat widget on every page | Loads a third party and may store an identifier. A chat the visitor opens is easier to defend | `verified` for the load |
@@ -151,8 +151,8 @@ consent it sets no cookies for EU, UK and Swiss visitors but still loads and col
   answer your cookie banner, and pressing Reject does not stop them. For the German customers your
   pricing page is written for, the rule is to ask first. Regulators there do check banners, and
   this is one of the easiest things to see from outside."
-- 🔴 `verified`, a Los Angeles address on the contact page: "LogRocket records every visit, including what
-  people type into your intake form, before anyone agrees. People in California can bring claims over
+- 🔴 `verified`, a studio whose customers come to its Los Angeles address: "LogRocket records every
+  visit, including what people type into your intake form, before anyone agrees. People in California can bring claims over
   that, usually starting with a letter asking for money." No state shown, 🟡 `inferred`: "If some visitors
   are in California, which is likely for a US-wide app, ..." (`craft-observability` owns the masking.)
 - 🟡 `inferred`, US app: "Google Analytics gives each visitor an ID as soon as a page opens. It does not get

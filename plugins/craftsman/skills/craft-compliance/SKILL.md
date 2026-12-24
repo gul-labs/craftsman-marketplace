@@ -103,7 +103,7 @@ contradicts, the table says who writes what.
   a published privacy claim, or an on-screen confirmation of a deletion, unsubscribe or
   cancellation, that the code contradicts; a consent banner that gates nothing where a market that
   asks first is shown; a child-directed product collecting personal data with no
-  parental-consent flow; health data sent to ad platforms; an AI presented as a licensed
+  parental-consent flow or exception; health data sent to ad platforms; an AI presented as a licensed
   professional that gives advice people act on (doses, diagnoses, legal steps) with no AI notice.
 - 🟡 The code does the thing but the repo does not show the gate (market or audience unknown), or
   enforcement against small operators is rare, or the cost is trust and deliverability. Also: a
@@ -170,7 +170,7 @@ Read a market-named section only with that market shown or inferred.
 - [ ] Third-party resources on first load: fonts, video and map embeds, captcha and CDN scripts
   fetched from another company before any choice. Signal: `fonts.googleapis.com`, `<iframe>`
   sources, script hosts. Gate: an EU or UK market signal. Without one, remote fonts are still one 🟢 `inferred` finding
-  (the host gets visitors' IP addresses; not the 🟡 for an unshown gate); skip the rest →
+  (the host gets visitors' IP addresses; not 🟡); skip the rest →
   `references/tracking-consent.md § Audit, § Third-party resources, § EU/UK rules`
 - [ ] Marketing email: sort each send into transactional or marketing; every marketing send has a
   working opt-out (usually a link), a postal address, a suppression check before sending, and a
@@ -208,7 +208,7 @@ Read a market-named section only with that market shown or inferred.
   `references/children-sensitive-data.md § Audit, § Sensitive data: signals, § US rules, § Sensitive data: what good looks like`
 - [ ] User content shown to others: a takedown contact and policy, a report control, repeat-abuser
   handling, a way to remove content quickly; parts missing together are one finding. N-A: no
-  user content visible to other users (private uploads: § US hosting duties only) →
+  user content visible to other users (private uploads: § US hosting duties, § EU/UK basics) →
   `references/user-content.md § Audit, § US hosting duties, § US rules, § EU/UK basics, § EU/UK rules, § What good looks like, § Not serving a market`
 - [ ] Shipped assets: images, fonts, icons and copied text with no licence record; other
   companies' names or logos used as branding. Signal: files under `public/` or `assets/` with

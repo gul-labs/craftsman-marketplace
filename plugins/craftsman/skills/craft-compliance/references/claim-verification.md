@@ -315,7 +315,7 @@ what you actually can.**
 
 | Presence check (low value) | Claim check (the finding) |
 | --- | --- |
-| Privacy policy page exists | Policy says "we don't use third-party advertising cookies" — three ad SDKs are initialized |
+| Privacy policy page exists | Policy says "we don't use third-party advertising cookies" — a clean-profile page load shows an ad company's cookies being set |
 | Cookie banner exists | Policy describes consent-gated analytics; the tracker fires before the banner is answered |
 | Terms page exists | Terms promise 30-day deletion; no job enforces it and nothing alerts if the cascade fails |
 | Has a data-export endpoint | Export omits two tables the policy's "Data We Collect" section lists |

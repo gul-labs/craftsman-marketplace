@@ -33,10 +33,14 @@ write one finding, under the first of those three classes that applies, listing 
 
 One question decides the first half: **can one user see something another user put in?** Private
 files, a user's own avatar shown only to them, and form entries read only by the owner do not count.
-If the answer is no, skip to [Shipped assets](#shipped-assets), which applies to every product. One
-exception: the US child sexual abuse reporting duty turns on what the operator knows, not on who can see
-the file. When users can upload anything, private files included, read that paragraph in
-[US hosting duties](#us-hosting-duties) and use its line in "Human checks"; it is not a finding of its own.
+If the answer is no, skip to [Shipped assets](#shipped-assets), which applies to every product. Two duties
+still reach files that users store privately:
+
+- US child sexual abuse reporting turns on what the operator knows, not on who can see the file. Read that
+  paragraph in [US hosting duties](#us-hosting-duties) and use its line in "Human checks"; it is not a
+  finding of its own.
+- With an EU market signal, the [EU basics](#euuk-basics) cover any service that stores files for its users.
+  What is missing is at most one 🟢.
 
 | Rule | Reaches a product when | A typical pre-revenue app with a few hundred users? |
 |---|---|---|

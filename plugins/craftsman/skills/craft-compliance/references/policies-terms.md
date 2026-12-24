@@ -125,7 +125,7 @@ monitored mailbox and a written routine are enough at this size.
 | Policy with no date, or with `[Company Name]` or `example.com` | Unfinished template | `verified` |
 | Another company named as the operator or contracting party. Naming vendors is normal | Possibly copied | `verified` for the text; `inferred` that it is wrong: it may be the owner's legal entity or parent, so ask |
 | No email or form for privacy requests in the policy | No route | `verified`; whether the mailbox is read is `unverified-from-repo` |
-| Mobile app with signup and no delete-account screen | Store rejection | `verified` |
+| Mobile app with signup and no way to start deletion inside it (a settings control or a link straight to the deletion page counts) | Likely store rejection | `verified` |
 | `locales/de` or `.de` domain with no `/impressum` route | Legal notice missing where the market is shown | `verified` for the absence, `inferred` for the duty |
 
 ### How to word the finding

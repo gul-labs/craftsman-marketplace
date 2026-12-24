@@ -99,7 +99,7 @@ reasonable shipping. The EU "lowest price in the last 30 days" rule covers goods
 | `mode: 'subscription'`, `recurring:`, `subscriptions.create`, a `price_` ID mapped to monthly or yearly | A recurring charge exists | `verified` for the call; the interval behind a bare price ID is `inferred` |
 | Pricing or checkout component without the price, "per month/year", "renews" or trial-end text near the button | Terms missing at the point of consent | `verified` for the app's own page; `inferred` if a hosted checkout page shows them later |
 | `trial_period_days` with copy that says only "Start free trial" | The charge after the trial is not explained | `verified` for the copy |
-| No cancel route, no `billingPortal.sessions.create`, or "email us to cancel" | No online cancellation | `verified` if billing screens were read |
+| No cancel route and no provider portal link (Stripe: `billingPortal.sessions.create`), or only "email us to cancel" | No online cancellation | `verified` if billing screens were read |
 | Portal link present | Customers can reach the portal | `inferred`: cancellation must be switched on in the dashboard |
 | No trial-end email or `trial_will_end` handler | Reminder may be missing | `unverified-from-repo`: a dashboard setting can send it |
 | A subscription starts and no code mails the buyer the terms and how to cancel (no template, no handler on the paid event that sends one) | The confirmation the buyer can keep is missing | `inferred`, 🟡: the provider's receipt is a dashboard setting and does not say how to cancel |
@@ -155,8 +155,9 @@ sale or invented viewer counts, `false-urgency` · quotes, ratings or badges not
 - **Withdrawal function (since 19 June 2026).** A clearly visible control labelled "withdraw from
   contract here" or similar, available throughout the period, then a "confirm withdrawal" step, then
   an emailed receipt with date and time. This is separate from cancelling a subscription.
-- **The waiver checkbox.** "I give up my withdrawal right" works for one-off digital content such as
-  a download. On 9 July 2026 the EU court held that a personalised streaming subscription is a
+- **The waiver checkbox.** It works only for one-off digital content such as a download, and only when the
+  buyer agrees to delivery starting now, acknowledges that this ends the right, and gets both confirmed
+  in a message they can keep. On 9 July 2026 the EU court held that a personalised streaming subscription is a
   digital service, where the waiver does not remove the right. Most software and AI subscriptions
   look closer to that service; this is an inference, not a ruling on them.
 - **Germany.** Subscriptions sold on a website or in an app also need a permanent "cancel contracts

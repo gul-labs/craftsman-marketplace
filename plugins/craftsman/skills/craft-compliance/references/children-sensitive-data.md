@@ -10,9 +10,10 @@ All verified 2026-12 at the linked source unless the row says otherwise.
 Rate 🔴 when the code itself works out that a user is under 13 and goes on collecting personal data with no
 verified parental consent and no sign of one of the rule's narrow exceptions
 ([16 CFR 312.5](https://www.law.cornell.edu/cfr/text/16/312.5)), such as contact details used only to ask the
-parent. A rule that belongs to one state (Illinois face or voice data, Washington health data) is 🔴 only
-with that state shown; a US market alone is 🟡 `inferred`. Name the rule in `**Technical:**`
-either way. Health data sent to an ad platform is 🔴 without a particular state: the federal regulator has acted on it. A missing store age signal is 🟡.
+parent, or a device or cookie ID used only to run the service. A rule that belongs
+to one state (Illinois face or voice data, Washington health data) is 🔴 only with that state shown; a US
+market alone is 🟡 `inferred`. Name the rule in `**Technical:**` either way. Health data sent to an ad platform
+is 🔴 without a particular state: the federal regulator has acted on it. A missing store age signal is 🟡.
 
 ## Contents
 
@@ -63,7 +64,7 @@ against the Sendit app rests on this: more than 116,000 users had reported an ag
 > US regulators have taken action over it, including against a small fertility app. If you have users in
 > Washington State, they can also sue you directly."
 
-> 🔴 with a Chicago address in the repo, 🟡 `inferred` with no state shown: "Check-in saves a scan of each
+> 🔴 with a Chicago gym address in the repo, 🟡 `inferred` with no state shown: "Check-in saves a scan of each
 > member's face and never asks them to agree. If your members are in Illinois, a state law there, the
 > Biometric Information Privacy Act, asks for written agreement first, and they can sue over it themselves."
 
@@ -97,7 +98,8 @@ A tool for parents or teachers that mentions children is aimed at adults. Check 
 account and who types.
 
 **Where the line falls,** when personal data is collected: child-directed by the factors above with no
-parental-consent flow is 🔴. Copy aimed at all ages ("fun for every age") with no clearer sign is 🟡
+parental-consent flow is 🔴, unless all it collects fits the exceptions at the top of this file.
+Copy aimed at all ages ("fun for every age") with no clearer sign is 🟡
 `inferred`: ask the owner who it is for. A mascot or cartoon art alone is not a clearer sign. A general audience is not a finding.
 
 **What does it do with age?**
