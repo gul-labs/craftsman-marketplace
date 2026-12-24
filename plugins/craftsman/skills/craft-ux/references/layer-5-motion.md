@@ -96,7 +96,8 @@ not proof. Keyboard, focus order, sensible names and reflow stay manual.
 transforms that ignore the reduced-motion preference, janky or delayed frequent actions, missing
 press or pending feedback, scroll hijacking (🟡).
 **Not findings:** no animation at all, built-in easing, an instant exit; with no reduced-motion path,
-fades, colour changes, skeleton pulses and transitions under 200 ms.
+fades, colour changes, skeleton pulses and small transitions under 200 ms (a press, a menu). A large
+or full-screen slide counts as movement however short it is.
 
 Designing motion beyond this floor belongs to the skills in `SKILL.md` → Visual direction.
 

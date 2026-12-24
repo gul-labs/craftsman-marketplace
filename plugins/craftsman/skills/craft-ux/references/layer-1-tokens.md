@@ -38,26 +38,28 @@ is not reported at those levels: measure it in a browser, or mark it `inferred` 
 ring: measured, or no finding).
 
 **Measure; do not judge by eye or by a lightness number.** With a running app, use the axe scan in
-`live-audit.md`. From source, resolve the token pairs and compute them. Save this in a scratch folder:
+`live-audit.md` for text; it does not check control edges, icons or focus indicators. For those, and
+from source, resolve the color pairs and compute them. Save this in a scratch folder:
 
 ```js
 // contrast.mjs (Node 18+, no packages): node contrast.mjs <text> <background> [surface under it]
 // e.g. "#6b7280" "oklch(0.985 0 0)"; with a tint: "#b91c1c" "oklch(0.58 0.24 27 / 10%)" "#ffffff"
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const num = (v, full) => parseFloat(v) * (v.endsWith("%") ? full / 100 : 1); // full = what 100% means
 const toLinear = (s) => {
   if (s.startsWith("#")) {
     const h = s.length < 6 ? s.replace(/[^#]/g, "$&$&") : s;
     return [1, 3, 5].map((i) => lin(parseInt(h.slice(i, i + 2), 16) / 255));
   }
-  const [x, y, z] = s.match(/[\d.]+/g).map(Number);
-  if (s.startsWith("rgb")) return [x, y, z].map((v) => lin(v / 255));
+  const [x, y, z] = s.match(/[\d.]+%?/g);
+  if (s.startsWith("rgb")) return [x, y, z].map((v) => lin(num(v, 255) / 255));
   if (s.startsWith("hsl")) { // hsl(221 83% 48%)
-    const S = y / 100, L = z / 100, a = S * Math.min(L, 1 - L);
-    return [0, 8, 4].map((n) => { const k = (n + x / 30) % 12;
+    const S = parseFloat(y) / 100, L = parseFloat(z) / 100, a = S * Math.min(L, 1 - L);
+    return [0, 8, 4].map((n) => { const k = (n + parseFloat(x) / 30) % 12;
       return lin(L - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); });
   }
-  const a = y * Math.cos((z * Math.PI) / 180), b = y * Math.sin((z * Math.PI) / 180); // oklch
-  const L = /^oklch\(\s*[\d.]+%/.test(s) ? x / 100 : x;
+  const L = num(x, 1), C = num(y, 0.4), H = (parseFloat(z) * Math.PI) / 180; // oklch
+  const a = C * Math.cos(H), b = C * Math.sin(H);
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const t = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
@@ -72,13 +74,16 @@ const alpha = (s) => {
 };
 const enc = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
 const over = (s, under) => toLinear(s).map((c, i) => lin(alpha(s) * enc(c) + (1 - alpha(s)) * enc(under[i])));
-const [fg, bg, surface] = process.argv.filter((a) => /^(#|rgb|hsl|oklch)/.test(a));
+const [fg, bg, surface] = process.argv.slice(2);
+const known = /^(#([\da-fA-F]{3,4}|[\da-fA-F]{6}|[\da-fA-F]{8})|(rgb|hsl)a?\([\d.%,\s/]+\)|oklch\([\d.%\s/]+\))$/;
+for (const c of process.argv.slice(2)) if (!known.test(c)) throw new Error("not supported, convert it to hex: " + c);
 if (!bg) throw new Error("give two colors: foreground, background, and optionally the surface under it");
 if (!surface && alpha(bg) < 1) throw new Error("translucent background: add the surface under it");
 const back = surface ? over(bg, toLinear(surface)) : toLinear(bg);
 const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const [hi, lo] = [lum(over(fg, back)), lum(back)].sort((p, q) => q - p);
-console.log(((hi + 0.05) / (lo + 0.05)).toFixed(2) + ":1");
+const ratio = (hi + 0.05) / (lo + 0.05); // compared unrounded, as WCAG asks; printed cut off, not rounded
+console.log(`${Math.floor(ratio * 100) / 100}:1`, ...[4.5, 3].map((min) => `| ${ratio >= min ? "meets" : "BELOW"} ${min}:1`));
 ```
 
 A half-transparent color is blended with what is under it before measuring. The script does that:

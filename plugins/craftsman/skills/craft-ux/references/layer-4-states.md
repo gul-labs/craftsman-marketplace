@@ -57,9 +57,10 @@ A subtree with no boundary at or above it is 🟡. It is 🔴 when a failed requ
 a client single-page app, one boundary at the root or around the routes is that cover; providers
 outside it are not a finding.
 
-To confirm the cover, make a layout or provider throw in a safe test environment (a temporary edit,
-reverted after) and check that the parent or global boundary shows its recovery screen. A failed
-request or opening the error page directly does not prove it.
+A review reads the cover from source and says it was not tested. To confirm it when building or
+fixing, or when the user agrees to a temporary edit, make a layout or provider throw in a safe test
+environment, check that the parent or global boundary shows its recovery screen, and revert only that
+edit. A failed request or opening the error page directly does not prove it.
 
 ## Loading
 

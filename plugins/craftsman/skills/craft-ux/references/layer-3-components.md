@@ -68,14 +68,16 @@ its variants and sizes, so call sites never rebuild them with loose classes.
 - Validate each step before moving on, and everything again on the server at the end.
 - Hold the data above the steps so going back loses nothing.
 - Wrap each step in a `<fieldset>` with a `<legend>` that names it.
+- Card details go in the payment provider's hosted fields or checkout page, never in your own inputs.
 
 ```tsx
 // React 18+
-<form onSubmit={(e) => { e.preventDefault(); if (validate(step)) isLast ? placeOrder() : setStep(step + 1); }}>
+// method="post": a submit before the script loads must not put typed values in the URL
+<form method="post" onSubmit={(e) => { e.preventDefault(); if (validate(step)) isLast ? placeOrder() : setStep(step + 1); }}>
   <fieldset>
-    <legend>Step 2: Payment details</legend>
-    <label htmlFor="card">Card number</label>
-    <input id="card" name="card" inputMode="numeric" autoComplete="cc-number" />
+    <legend>Step 2: Delivery address</legend>
+    <label htmlFor="city">City</label>
+    <input id="city" name="city" autoComplete="address-level2" />
   </fieldset>
   <button type="button" onClick={() => setStep(step - 1)}>Back</button>
   <button type="submit">{isLast ? "Place order" : "Next"}</button>
@@ -101,7 +103,8 @@ its variants and sizes, so call sites never rebuild them with loose classes.
 
 ## Data tables and long lists
 
-- Real `<table>` markup with header cells. Sortable headers are buttons, with `aria-sort`.
+- Real `<table>` markup with header cells. A sortable header has a button inside the
+  `<th>`; `aria-sort` goes on the `<th>` of the column sorted now, not on the button.
 - Sticky header on long tables, tabular numerals in number columns, a skeleton shaped like the rows.
 - Filters that return nothing say so and offer to clear them.
 - Bulk selection has select-all and shows the count before any bulk action.

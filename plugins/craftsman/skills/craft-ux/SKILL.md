@@ -175,8 +175,9 @@ server templates also `§ Server-rendered templates: Rails, Django, Laravel`
 - [ ] **Default look.** Two or more unexplained traits of one cluster on a surface: 🟡, naming the
   category, the cluster and the traits. Recommend a style engine (`default-look`). →
   `references/anti-patterns.md § The default look`
-- [ ] **Contrast.** Measure text, button, placeholder and control-edge pairs in each theme with axe or
-  the contrast script; do not judge by eye (`low-contrast`). → `references/layer-1-tokens.md § Color`
+- [ ] **Contrast.** Measure text, button, placeholder and control-edge pairs in each theme with the
+  contrast script; axe covers text only. Do not judge by eye (`low-contrast`). →
+  `references/layer-1-tokens.md § Color`
 - [ ] **Color roles and themes.** `accent` painted as a brand color, state pairs missing in one theme,
   token format not matching its use, `color-scheme` (`theme-pair-broken`). N-A without color tokens.
   → `references/layer-1-tokens.md § Roles and state pairs, § Token format, § Themes`
@@ -207,13 +208,14 @@ server templates also `§ Server-rendered templates: Rails, Django, Laravel`
   § Toasts and tooltips`, `references/layer-4-states.md § Optimistic changes and undo`
 - [ ] **Accessibility floor.** Visible focus, keyboard reach, names, landmarks, skip link, page
   language and titles, live announcements, target size (24 CSS px or more is not a finding; under 24
-  is 🟡), reflow at 320 px (an app shell with its own scroll area keeps a fixed height and is not a
-  reflow failure) (`keyboard-unreachable`, `focus-not-visible`, `missing-accessible-name`,
-  `missing-page-structure`, `status-not-announced`, `target-too-small`, `reflow-broken`). →
+  is 🟡 unless a listed exception such as spacing applies), reflow at 320 px (an app shell with its
+  own scroll area keeps a fixed height and is not a reflow failure) (`keyboard-unreachable`,
+  `focus-not-visible`, `missing-accessible-name`, `missing-page-structure`,
+  `status-not-announced`, `target-too-small`, `reflow-broken`). →
   `references/layer-5-motion.md § Accessibility floor`, `references/layer-1-tokens.md § Target size,
   § Responsive behavior`, `references/layer-3-components.md § Navigation`
 - [ ] **Motion.** Reduced-motion path for movement, parallax, auto-play and large transforms (fades,
-  colour changes, skeleton pulses and transitions under 200 ms are not findings); no blocking or
+  colour changes, skeleton pulses and small transitions under 200 ms are not findings); no blocking or
   janky movement on frequent actions; consistent timing (`reduced-motion-ignored`,
   `motion-blocks-task`). No motion at all is not a finding. →
   `references/layer-5-motion.md § Motion audit, § Durations and easing, § Reduced motion,

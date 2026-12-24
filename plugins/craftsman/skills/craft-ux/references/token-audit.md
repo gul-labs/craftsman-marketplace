@@ -75,13 +75,14 @@ a repeated bundle becomes a component, not whether a raw color may stay.
 ## Building the scanner
 
 For CI, or for a one-off run from a scratch folder. It exits 1 on hits, 2 when it found nothing to
-scan, so a wrong path cannot look clean. One line can match two checks. It is a heuristic: it lowers
-drift and does not prove its absence.
+scan or a search failed, so a wrong path cannot look clean. One line can match two checks. It is a
+heuristic: it lowers drift and does not prove its absence.
 
 ```bash
 #!/bin/bash
 # Token scanner: React + Tailwind (v3 or v4). Needs ripgrep. Run from the project root.
 CANDIDATES=(src/components src/app src/pages src/routes src/features app components pages)
+TYPES='*.{ts,tsx,js,jsx}'                  # file types to scan; adapt
 BASE_STYLESHEET=src/app/globals.css        # where :root / @theme live; adapt
 THEME_MODULE=src/lib/design-tokens.ts      # optional typed token module; adapt
 # Turn a group on only when the project has the thing it protects.
@@ -94,11 +95,18 @@ DIRS=(); for d in "${CANDIDATES[@]}"; do [ -d "$d" ] && DIRS+=("$d"); done
 
 # Files that define the system. Anchored to the path part of file:line:content.
 EXEMPT='^[^:]*(globals\.css|design-tokens\.ts|themes\.ts|global-error\.tsx|/primitives/[^:]*|/ui/[^:]*\.tsx|\.(test|spec|stories)\.[jt]sx?):'
-scan() { rg -nH --no-heading "$@" -g '*.{ts,tsx,js,jsx}' "${DIRS[@]}" | rg -v "$EXEMPT"; }
+rg --files -g "$TYPES" "${DIRS[@]}" | sed 's/$/:/' | rg -qv "$EXEMPT" ||
+  { echo "token scan: no files to scan (none, or all exempt), or ripgrep is missing" >&2; exit 2; }
+scan() { # rg exits 1 for no match and 2 or more for a failed search
+  local hits; hits="$(rg -nH --no-heading "$@" -g "$TYPES" "${DIRS[@]}")"
+  [ $? -le 1 ] || return 2
+  printf '%s\n' "$hits" | rg -v "$EXEMPT"
+}
 fail=0
 check() { # check <id> <what to use instead> <rg arguments>
   local id="$1" fix="$2" out; shift 2
-  out="$(scan "$@")"; [ -n "$out" ] || return 0
+  out="$(scan "$@")"; [ $? -le 1 ] || { echo "token scan: check $id failed" >&2; exit 2; }
+  [ -n "$out" ] || return 0
   fail=1; printf '\n[%s] use %s\n%s\n' "$id" "$fix" "$out"
 }
 
@@ -140,7 +148,7 @@ exit $fail
 
 - **Fit it to the project first:** paths, exemptions, prefixes for a custom palette, and the three
   switches. A check that flags idiomatic code gets the whole gate turned off.
-- Vue, Svelte, Astro and templates: change the `-g` file types; the class checks still apply.
+- Vue, Svelte, Astro and templates: change `TYPES`; the class checks still apply.
 
 ## Gating CI on new hits
 

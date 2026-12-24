@@ -42,8 +42,9 @@ A full audit signs in, forces states and may submit forms. Clear this list first
       production database **is production**. Many small products have only one backend.
 - [ ] **Use a throwaway identity:** a seeded account, and its own workspace where the app has them.
 - [ ] **Outgoing effects are off or sandboxed:** email, SMS, payments, webhooks, paid AI calls.
-- [ ] **List what each flow changes.** Reading and opening forms is free. Sending, paying, inviting
-      and deleting need the user's yes for that flow. Note what you create so it can be removed.
+- [ ] **List what each flow changes.** Reading and opening forms is free. Any flow that changes data or
+      an account (submitting, saving settings, sending, paying, inviting, cancelling, deleting) needs
+      the user's yes for that flow. Note what you create so it can be removed.
 
 **Production backend, only one backend, or you cannot tell?** No full audit, even with a test account
 and sandboxed integrations: signing in and submitting still write. Do the quick visual check, and force
@@ -75,9 +76,11 @@ check what yours offers. A state you could not force is **not tested**, not clea
 
 ## The scan
 
-Run axe on each page, width and theme before judging by eye. It measures contrast, names, target size
-and language, and the script also reports sideways scroll. If the project does not have the two
-packages, install them in a scratch folder; do not add dependencies during an audit.
+Run axe on each page, width and theme before judging by eye. It measures text contrast, names, target
+size and language, and the script also reports sideways scroll. Control edges, icons and focus
+indicators (1.4.11) are not in it: measure those with the script in `layer-1-tokens.md` → Contrast.
+If the project does not have the two packages, install them in a scratch folder; do not add
+dependencies during an audit.
 
 ```js
 // ui-scan.mjs: Playwright + @axe-core/playwright. Read-only page loads.
