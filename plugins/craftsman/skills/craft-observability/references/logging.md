@@ -267,6 +267,13 @@ that segment as here. Map it:
 // safe-path.ts: list every route of this app whose path carries a token
 const TOKEN_PATH = /(\/(?:reset-password|verify-email|invite)\/)[^/]+/gi;
 export const safePath = (url = '') => url.split('?')[0].replace(TOKEN_PATH, '$1[Redacted]');
+// The same for every URL or path inside an event or a span ("GET /invite/<token>" included).
+export function maskUrls<T>(value: T): T {
+  if (typeof value === 'string') return (/^([A-Z]+ )?(https?:\/)?\//.test(value) ? safePath(value) : value) as T;
+  if (Array.isArray(value)) return value.map((v) => maskUrls(v)) as T;
+  if (Object.prototype.toString.call(value) !== '[object Object]') return value;
+  return Object.fromEntries(Object.entries(value as object).map(([k, v]) => [maskUrls(k), maskUrls(v)])) as T;
+}
 
 // pino-http 11, using the base logger from "Redaction"
 app.use(pinoHttp({

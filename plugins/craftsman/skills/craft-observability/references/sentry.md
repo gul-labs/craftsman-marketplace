@@ -63,6 +63,7 @@ Sentry.init({
     stackFrameVariables: false,
   },
   beforeSend: scrubEvent,          // see "Scrubbing hooks per major"
+  beforeSendSpan: scrubSpan,       // spans never reach beforeSend
 });
 ```
 
@@ -119,7 +120,7 @@ holds the request's headers and body in its own fields (Axios: `err.config`). Th
 | --- | --- | --- |
 | `beforeSend` | Errors and messages | All majors |
 | `beforeSendTransaction` | Transactions | **v10 and earlier only.** v11 streams spans and never calls it, unless `traceLifecycle: 'static'` is set |
-| `beforeSendSpan` | Each span | v11 passes `name` and `attributes` (before: `description` and `data`). `span.is_segment` marks the root span. URL attributes such as `url.full` keep the path whatever is collected, so mask tokens there (`safePath`). It cannot drop a span; use `ignoreSpans` |
+| `beforeSendSpan` | Each span | v11 passes `name` and `attributes` (before: `description` and `data`). `span.is_segment` marks the root span. URL attributes such as `url.full` keep the path whatever is collected, so mask tokens there (`scrubSpan` below). It cannot drop a span; use `ignoreSpans` |
 | `beforeBreadcrumb` | Breadcrumbs | URLs, clicked text and console output |
 | `beforeSendLog` | Sentry logs | Only if Sentry logs are used |
 
@@ -136,7 +137,7 @@ server-side scrubbing is a backstop, because by then the data has already left.
 ```ts
 // scrub.ts: @sentry/node 11
 import type { ErrorEvent, EventHint } from '@sentry/node';
-import { safePath } from './safe-path'; // logging.md, "Sample: pino-http mapping"
+import { maskUrls, safePath } from './safe-path'; // logging.md, "Sample: pino-http mapping"
 
 const SENSITIVE = /passw(or)?d|token|secret|api[-_]?key|authorization|cookie|ssn|card/i;
 // Error classes whose message can carry a query's bound values. List the ones your ORM and driver throw,
@@ -182,6 +183,7 @@ export function scrubEvent(event: ErrorEvent, hint: EventHint): ErrorEvent | nul
       if (SENSITIVE.test(h) || /referer|ur[il]/i.test(h)) delete event.request.headers?.[h];
     }
   }
+  event.transaction = maskUrls(event.transaction); // "GET /reset-password/<token>"
   if (event.user) event.user = { id: event.user.id };
   if (event.extra) event.extra = redact(event.extra) as typeof event.extra;
   // A database error anywhere in the chain blanks every message in it, wrappers included, since a
@@ -199,8 +201,21 @@ export function scrubEvent(event: ErrorEvent, hint: EventHint): ErrorEvent | nul
   }
   // Console lines hold whatever the app printed, a raw database error included, and ride along as
   // breadcrumbs on every later event, the sanitized one too. They are not sent.
-  event.breadcrumbs = event.breadcrumbs?.filter((crumb) => crumb.category !== 'console');
+  event.breadcrumbs = maskUrls(event.breadcrumbs?.filter((crumb) => crumb.category !== 'console'));
+  // An outgoing webhook's URL is often itself the credential: keep only the host.
+  for (const { data } of event.breadcrumbs ?? []) {
+    if (typeof data?.url === 'string') data.url = data.url.replace(/^(https?:\/\/[^/]+).*/, '$1');
+  }
   return event;
+}
+
+// v11 spans. An outgoing call keeps `server.address` and loses its URL, for the same reason.
+export function scrubSpan<T extends { attributes: Record<string, unknown> }>(span: T): T {
+  const clean = maskUrls(span);
+  if (clean.attributes['sentry.op'] === 'http.client') {
+    for (const key of ['url.full', 'url.path', 'url.query']) delete clean.attributes[key];
+  }
+  return clean;
 }
 ```
 
@@ -314,12 +329,12 @@ date 2026-08-04, so a missing flag is a defect only before that date):
 ```ts
 // Cloudflare Worker: @sentry/cloudflare 11
 import * as Sentry from '@sentry/cloudflare';
-import { scrubEvent } from './scrub';   // the sample above, with its type imports taken from this package
+import { scrubEvent, scrubSpan } from './scrub'; // the sample above, with its type imports taken from this package
 
 export default Sentry.withSentry(
   (bindings: Bindings) => ({
     dsn: bindings.SENTRY_DSN, tracesSampleRate: 0.1, dataCollection,
-    beforeSend: scrubEvent,          // the same hook as on Node: see "Scrubbing hooks per major"
+    beforeSend: scrubEvent, beforeSendSpan: scrubSpan, // the same hooks as on Node
   }),
   { async fetch(request, bindings, ctx) { return handle(request, bindings, ctx); } },
 );
@@ -356,6 +371,7 @@ Sentry.init({
   dsn: config.SENTRY_DSN,
   integrations: [Sentry.openTelemetryIntegration()],
   dataCollection,
+  beforeSend: scrubEvent, // errors still go through Sentry; spans are cleaned in `otel-integration.md`
   // No tracesSampleRate: with Sentry tracing on, every operation is recorded twice.
   // On @sentry/nextjs and @sentry/sveltekit also set enableOpenTelemetrySetup: false.
 });

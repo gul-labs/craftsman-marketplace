@@ -54,8 +54,12 @@ const sdk = new NodeSDK({
     // path and query, reset tokens included. Versions with the older names use `http.url` and `http.target`.
     new HttpInstrumentation({
       startIncomingSpanHook: (req) => ({ 'url.path': safePath(req.url), 'url.query': '' }),
+      // Outgoing: `server.address` is enough, because a webhook URL is often itself the credential.
+      startOutgoingSpanHook: () => ({ 'url.full': '' }),
     }),
-    new UndiciInstrumentation(), // outgoing fetch, including the traceparent header
+    new UndiciInstrumentation({ // outgoing fetch, including the traceparent header
+      startSpanHook: () => ({ 'url.full': '', 'url.path': '', 'url.query': '' }),
+    }),
     new PinoInstrumentation(),
   ],
 });

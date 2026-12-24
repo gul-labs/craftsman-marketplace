@@ -32,6 +32,8 @@ Use the SDK that is already installed. `@sentry/nextjs` covers the browser too, 
 // sentry.client.ts: @sentry/react 11, imported first in the client entry
 import * as Sentry from '@sentry/react';
 import { clientConfig } from './config.client'; // validated, browser-safe values only
+import { maskUrls } from './safe-path';          // logging.md, "Sample: pino-http mapping"
+import { scrubEvent } from './scrub';            // sentry.md, with its type imports from this package
 
 // A string target matches anywhere in a URL (also lookalike hosts and query strings), so anchor it and
 // escape every regex metacharacter: unescaped, the brackets of an IPv6 origin become a character class.
@@ -48,6 +50,8 @@ Sentry.init({
   // propagateTraceparent: true as well, and CORS that allows the traceparent header.
   tracePropagationTargets: [apiTarget],
   dataCollection: { userInfo: false, cookies: false, httpBodies: [], urlQueryParams: false },
+  beforeSend: scrubEvent,   // the page URL can hold a reset or invite token
+  beforeSendSpan: maskUrls, // and so can a span's
 });
 ```
 
@@ -165,10 +169,39 @@ read, and start only when it allows them. Starting first and stopping later has 
 ## Consent-gated init samples
 
 ```ts
-// @sentry/react 11: call from the consent handler and, for a stored "yes", at startup.
+// @sentry/react 11: call onAnalyticsConsent from the consent handler and, for a stored "yes", at startup.
 // init sets replaysSessionSampleRate: 0 and replaysOnErrorSampleRate: 1.0, without the integration.
+const NO_REPLAY = /^\/(reset-password|verify-email|invite|sign-in|checkout)/; // your own sensitive routes
+let consented = false;
+
 export function onAnalyticsConsent() {
+  consented = true;
   Sentry.addIntegration(Sentry.browserTracingIntegration());
+  startPostHog(); // next sample
+  syncReplay();
+}
+
+// Save the "no" first. The reload is what ends tracing, which cannot be removed once added.
+export function onAnalyticsRefusal() {
+  if (!consented) return; // nothing was started
+  consented = false;
+  void Sentry.getReplay()?.stop({ flush: false });
+  posthog.opt_out_capturing();
+  location.reload();
+}
+
+// A recording keeps the page and its URL, token included. In a single-page app, call this before every
+// navigation with the next pathname, and again with no argument once the new page has rendered.
+export function syncReplay(nextPath = location.pathname) {
+  if (!consented) return;
+  const replay = Sentry.getReplay();
+  if (NO_REPLAY.test(location.pathname) || NO_REPLAY.test(nextPath)) {
+    void replay?.stop({ flush: false });
+    posthog.stopSessionRecording();
+    return;
+  }
+  posthog.startSessionRecording();
+  if (replay) return replay.startBuffering(); // start() would record every session in full
   Sentry.addIntegration(Sentry.replayIntegration({
     maskAllText: true,
     maskAllInputs: true,
@@ -179,13 +212,28 @@ export function onAnalyticsConsent() {
 ```
 
 ```ts
-// posthog-js: nothing is captured or recorded until opt_in_capturing() is called
-posthog.init(clientConfig.posthogProjectToken, {
-  api_host: clientConfig.posthogHost,
-  opt_out_capturing_by_default: true,
-  session_recording: { maskAllInputs: true, maskTextSelector: '*' },
-});
-// in the consent handler: posthog.opt_in_capturing(), or opt_out_capturing() on refusal
+// posthog-js: init itself calls the vendor with a device id, even when opted out, so it waits for the "yes"
+// safePath and maskUrls: logging.md, "Sample: pino-http mapping"
+function startPostHog() {
+  posthog.init(clientConfig.posthogProjectToken, {
+    api_host: clientConfig.posthogHost,
+    disable_session_recording: true, // syncReplay turns it on, except on the routes in NO_REPLAY
+    session_recording: {
+      maskAllInputs: true,
+      maskTextSelector: '*',
+      maskCapturedNetworkRequestFn: (req) => ({ ...req, name: safePath(req.name) }), // the page URL too
+    },
+    // Page URL, referrer and link targets are event properties: mask tokens in them, and drop queries.
+    before_send: (event) => (!event || event.event === '$snapshot' ? event : {
+      ...event,
+      properties: maskUrls(event.properties),
+      $set: maskUrls(event.$set),
+      $set_once: maskUrls(event.$set_once),
+    }),
+  });
+  // An earlier refusal is remembered in the browser, so a later "yes" has to lift it.
+  if (posthog.has_opted_out_capturing()) posthog.opt_in_capturing();
+}
 ```
 
 ---
