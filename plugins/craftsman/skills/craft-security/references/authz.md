@@ -111,7 +111,9 @@ Read `supabase/migrations/*.sql` in order and work out the final state of each t
   and without a `to` clause it includes signed-out visitors. An `insert` policy needs a `with check`
   that ties the row to the caller. On `update`, a missing `with check` falls back to the `using`
   condition, so it is not a hole by itself, but `with check (true)` lets a user hand rows to someone
-  else. Policies for the same command combine with OR, so one loose policy undoes the strict ones.
+  else. Permissive policies for the same command combine with OR, so one loose policy undoes the other
+  permissive ones; a policy created `as restrictive` still applies on top, and where one limits rows
+  to the tenant the loose policy is not a leak.
 - **RLS protects rows, not columns.** If users may update their own `profiles` row and that row holds
   `role`, `plan` or `credits`, they can make themselves admin or upgrade for free. Move those columns
   to a table users can't write, or revoke table-wide `update` and grant it on the safe columns only.
