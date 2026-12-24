@@ -107,7 +107,8 @@ auth, and authorization on each resource>
 
 ## `applicability.md`
 
-One row per craft domain. In a monorepo, repeat the table for each scope.
+One row per craft domain. In a monorepo, repeat the table for each scope, under a `## <scope>` heading
+that spells the scope as its folder under `audits/` does.
 
 ```markdown
 # Applicability

@@ -44,7 +44,8 @@ For each file, confirm what a search cannot see:
    - the folder name is a domain in the code table in `workspace.md`;
    - every heading uses that domain's code, and starts with the scope with each `/` turned into `-`;
    - every fingerprint has `scope=` equal to the path's scope, slashes kept, and `domain=` equal to
-     the folder name.
+     the folder name;
+   - no two headings in a file share an ID.
 2. **Fields.** Each finding has the five required fields once each, in order. A value may run over
    several lines. The fingerprint has four non-empty parts separated by ` · `, inside backticks.
 3. **Values.** Last-checked is `YYYY-MM-DD · <sha>` (4 to 40 lower-case hex characters) or
@@ -52,7 +53,8 @@ For each file, confirm what a search cannot see:
    each, then any Fix-attempt lines, with the values the format allows. A `fixed` finding has no
    Deployment-state other than `active` or `not-applicable`.
 4. **Stamp.** The file has its `> Generated: … · commit … · driven by craft-<domain> · scope: …` line.
-   A file with no findings is valid if it has this line.
+   A file with no findings is valid if it has this line. `<domain>` and `scope:` in it are the folder's
+   own (`<domain>-craft` from an older version also counts).
 
 ## Files the search cannot judge
 

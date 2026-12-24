@@ -76,4 +76,5 @@ disagrees with the findings is the most damaging mistake this audit can make.
 3. The overall grade is the worst one in the table, in the order 🔴, 🟡, ❔, ⚪, 🟢, counting the open
    findings of ❔ Incomplete areas too.
 4. The climb sequence has one row per distinct eligible defect, and no `unverified-from-repo` finding.
+   Every other eligible finding is named, with one that is on it, in a `roll up` row of `dedup-map.md`.
 5. Every open `unverified-from-repo` finding is listed under "Human verification required".
