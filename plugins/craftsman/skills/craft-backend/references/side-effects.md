@@ -132,10 +132,11 @@ CREATE TABLE idempotency_records (
   created_at   timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (account_id, operation, key)
 );
+ALTER TABLE orders ADD COLUMN payment_key text; -- the one key whose charge is pending or paid
 ```
 
 ```ts
-// Node, Postgres through any client with query(sql, params)
+// Node, Postgres through any client with query(sql, params) and a transaction helper that rolls back on a throw
 type Outcome = { status: number; body: unknown };
 
 export async function createCharge(
@@ -147,15 +148,24 @@ export async function createCharge(
   const requestHash = sha256(JSON.stringify([input.orderId, input.amount]));
 
   // 1. Reserve before calling the provider. The primary key decides the race, so there is no read first.
-  //    When this returns a row, claim the order's one open payment in the same transaction (below). If another
-  //    key holds it, roll back both and answer 409. Without the claim a second key charges the order again.
-  const reserved = await db.query(
-    `INSERT INTO idempotency_records (account_id, operation, key, request_hash, status, lease_until)
-     VALUES ($1, $2, $3, $4, 'pending', now() + interval '2 minutes')
-     ON CONFLICT (account_id, operation, key) DO NOTHING RETURNING key`,
-    [...id, requestHash],
-  );
-  if (reserved.rows.length === 0) {
+  const isNew = await db.transaction(async (tx) => {
+    const reserved = await tx.query(
+      `INSERT INTO idempotency_records (account_id, operation, key, request_hash, status, lease_until)
+       VALUES ($1, $2, $3, $4, 'pending', now() + interval '2 minutes')
+       ON CONFLICT (account_id, operation, key) DO NOTHING RETURNING key`,
+      [...id, requestHash],
+    );
+    if (reserved.rows.length === 0) return false; // a repeat of this key
+    const order = await tx.query( // a new key: claim the order, so that a second key cannot charge it too
+      `UPDATE orders SET payment_key = $1
+       WHERE id = $2 AND account_id = $3 AND status = 'unpaid' AND payment_key IS NULL RETURNING id`,
+      [key, input.orderId, accountId],
+    );
+    if (order.rows.length === 0) // the throw also undoes the insert
+      throw new AppError(ErrorCode.CONFLICT, "This order is already paid or being paid", 409);
+    return true;
+  });
+  if (!isNew) {
     const { rows: [seen] } = await db.query(
       `SELECT request_hash, status, response, created_at < now() - interval '23 hours' AS too_old
        FROM idempotency_records WHERE account_id = $1 AND operation = $2 AND key = $3`,
@@ -184,7 +194,7 @@ export async function createCharge(
     outcome = { status: 201, body: { chargeId: charge.id } };
   } catch (err) {
     if (!isDecline(err)) { // outcome unknown: the row stays pending, and the client repeats with this key
-      logger.error({ err, key }, "charge outcome unknown");
+      logger.error({ err, key }, "charge outcome unknown"); // needs the safeErr serializer: error-contract.md
       throw new AppError(ErrorCode.UPSTREAM_UNAVAILABLE, "We could not confirm the payment yet", 503);
     }
     status = "declined";
@@ -193,11 +203,15 @@ export async function createCharge(
 
   // 3. Record the result outside the try. If this write fails, the row stays pending and a repeat
   //    runs step 2 again with the same provider key.
-  await db.query(
-    `UPDATE idempotency_records SET status = $4, response = $5
-     WHERE account_id = $1 AND operation = $2 AND key = $3 AND status = 'pending'`,
-    [...id, status, JSON.stringify(outcome)],
-  );
+  await db.transaction(async (tx) => {
+    await tx.query(
+      `UPDATE idempotency_records SET status = $4, response = $5
+       WHERE account_id = $1 AND operation = $2 AND key = $3 AND status = 'pending'`,
+      [...id, status, JSON.stringify(outcome)],
+    );
+    if (status === "declined") // free the order for a new key
+      await tx.query(`UPDATE orders SET payment_key = NULL WHERE id = $1 AND payment_key = $2`, [input.orderId, key]);
+  });
   return outcome;
 }
 ```
@@ -215,9 +229,9 @@ What makes this hold:
   may never resolve one.
 - **Keep the record longer than a client can retry,** then delete `complete` and `declined` rows on a
   schedule, or the table grows without limit. Do not delete pending rows.
-- **The key guards one attempt, not the order.** The lasting guard is a business constraint claimed in step 1:
-  at most one payment per order that is pending or paid. The key that claimed it may repeat; another key is
-  refused until a known decline releases the claim.
+- **The key guards one attempt, not the order.** `orders.payment_key` is the lasting guard: at most one payment per
+  order that is pending or paid. Another key is refused until a known decline, or the reconciliation job when
+  it finds no charge, clears it.
 - **No secrets in the stored response.** Store only what the client receives.
 
 ## Outside calls

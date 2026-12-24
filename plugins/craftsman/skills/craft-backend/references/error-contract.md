@@ -193,6 +193,6 @@ for formatting a response.
 | `{ success: false }` or `{ error }` with a 200 | The matching 4xx or 5xx |
 | Two error shapes in one API | One mapper; migrate the smaller group |
 | `400` for a duplicate or state conflict | `409` with a specific code |
-| Known unique violation answers 500 | Catch it in the query layer, throw `CONFLICT` |
+| Known unique violation answers 500 | Catch it in the query layer, throw `CONFLICT`. Not on public signup: answer an existing email exactly like a new one |
 | Inline code strings such as `"error"` or `"failed"` | A constant from the registry |
 | Schema failure answered without `details` | Include every failing field (malformed JSON or a refused file has none) |
