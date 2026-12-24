@@ -138,11 +138,18 @@ gets them in, and remembers the first answer. These defeat it:
 ```ts
 // TypeScript 5, Node.js server code, no dependencies (run on Node 26, 2026-12)
 // Month and year only, so the birthday month itself is ambiguous: treat it as still 12.
+// Throws on missing, text or impossible values: a bare calculation answers "not under 13" to some of
+// them. Convert form text with Number() first; an empty field becomes 0 and is refused.
 export function isUnder13(birthYear: number, birthMonth: number, now = new Date()): boolean {
+  if (!Number.isInteger(birthYear) || birthYear < 1900 || birthYear > now.getUTCFullYear() ||
+      !Number.isInteger(birthMonth) || birthMonth < 1 || birthMonth > 12) {
+    throw new RangeError("Birth year and month are required");
+  }
   const months =
     (now.getUTCFullYear() - birthYear) * 12 + (now.getUTCMonth() + 1 - birthMonth);
   return months <= 13 * 12;
 }
+// If it throws: answer 400 and create no account.
 // If true: create no account, store no email or birthdate, and write a short-lived signed cookie
 // so that going back and typing an older year does not reopen the form.
 ```

@@ -183,8 +183,9 @@ licences, and about 20% about trade marks.
 | Terms or privacy text naming a different company as the operator or contracting party (vendors do not count) | `verified` for the text; `inferred` that it was copied → `policies-terms.md` |
 
 **What good looks like.** A short `ASSETS.md` with one line per image, font and icon set: file,
-source, licence, date, receipt location. Replace anything that cannot be traced with something from
-a source whose licence is recorded. Openly licensed fonts cost nothing and end the font question.
+source, licence, date, receipt location. After asking the owner, replace anything that cannot be
+traced with something from a source whose licence is recorded. Openly licensed fonts cost nothing and end
+the font question.
 Naming another product to say what yours works with is usually acceptable in plain text. Its logo,
 its colours or its name inside yours is what draws letters.
 

@@ -192,7 +192,7 @@ small-business exemption was found in the text read.
   provider's portal with cancellation enabled. Email a confirmation.
 - A trial reminder 7 or more days ahead. For trials shorter than that, put the date in the first email.
 - EU consumers: a button that states the payment, and a withdrawal page reachable without support.
-- Countdown deadlines stored on the server with one real end. Otherwise remove the timer.
+- Countdown deadlines stored on the server with one real end. Otherwise, after asking the owner, remove the timer.
 - Testimonials kept with a source and permission. List any with no source in the repo and ask the owner;
   remove one only after the owner confirms it cannot be traced.
 

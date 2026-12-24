@@ -162,7 +162,7 @@ Read a market-named section only with that market shown or inferred.
 - [ ] The browser's opt-out signal (Global Privacy Control) is read and honoured. Gate: an ad
   pixel, a data sale or server-side sharing of personal data with ad or analytics partners
   (conversion APIs, audience uploads), and a state opt-out rule shown to reach the business; gate
-  not shown → one line in a related finding. N-A: none of those three →
+  not shown → one line in a related finding. N-A: none of these →
   `references/tracking-consent.md § Audit, § The browser's opt-out signal, § US rules`
 - [ ] Session replay and analytics payloads: inputs masked, no health, payment or precise-location
   values, no video titles tied to an identified viewer sent to an ad platform. N-A: none of
@@ -207,8 +207,8 @@ Read a market-named section only with that market shown or inferred.
   separate consent step or retention limit. N-A: none collected →
   `references/children-sensitive-data.md § Audit, § Sensitive data: signals, § US rules, § Sensitive data: what good looks like`
 - [ ] User content shown to others: a takedown contact and policy, a report control, repeat-abuser
-  handling, a way to remove content quickly; parts missing together are one finding. N-A: no
-  user content visible to other users (private uploads: § US hosting duties, § EU/UK basics) →
+  handling, a way to remove content quickly; parts missing together are one finding. N-A: users
+  upload or post nothing. Private uploads only: § US hosting duties, § EU/UK basics, § Human checks →
   `references/user-content.md § Audit, § US hosting duties, § US rules, § EU/UK basics, § EU/UK rules, § What good looks like, § Not serving a market`
 - [ ] Shipped assets: images, fonts, icons and copied text with no licence record; other
   companies' names or logos used as branding. Signal: files under `public/` or `assets/` with
@@ -222,7 +222,7 @@ Read a market-named section only with that market shown or inferred.
   and what the repo shows of an AA effort (craft-ux findings, tests, a statement); an overlay
   widget is not evidence of one. Open barriers become one `accessibility-legal-exposure` finding
   that cites craft-ux IDs, never a copy of each. If craft-ux findings are missing, skip
-  with that reason and do not open the reference: this skill does not assess accessibility itself →
+  with that reason and do not open the reference: this skill does not assess accessibility →
   `references/accessibility-exposure.md § Audit, § US rules, § EU/UK rules`
 - [ ] Human checks the present features make relevant (copyright agent, sender registration, tax,
   vendor data agreements, data region): one 🟢 `unverified-from-repo` finding that lists them
