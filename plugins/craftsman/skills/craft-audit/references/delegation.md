@@ -79,7 +79,9 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
    one answer per line, in the message that starts that owner, and is left out of the follow-up; the
    shared brief file stays as it is. If the owning domain is N-A, check whether that verdict was
    right: if it stands, write the line and the reason under that domain in `applicability.md`; if not,
-   the domain gets a worker and the line goes in the message that starts it. A line for a domain the user left out of this audit goes in the
+   the domain gets a worker and the line goes in the message that starts it. On a re-run, a line for an applicable domain whose earlier audit is kept
+   starts one worker for that domain with only this follow-up: it answers each line against its existing
+   findings file and plan. A line for a domain the user left out of this audit goes in the
    report as seen and not audited. Do not write the finding yourself. Before the merge, each line is a finding in the owning domain, or has its
    reason written in that domain's `plan.md` (in `applicability.md` where the domain is N-A), or is
    one of those report lines.
@@ -93,7 +95,7 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
    merge candidates. An answer can only change its own domain's `findings.md` and `plan.md`: when it arrives, run
    the gate on that findings file again and replace that domain's findings in the pool with what the file
    now says (a severity, a confidence or a citation may have changed under the same ID), without
-   starting over. Write `dedup-map.md` and the tracker when the last answer is in.
+   starting over. Write `dedup-map.md` and the final tracker when the last answer is in.
 
 **If a worker could not write files,** have it reply with the complete contents of each file in one
 fenced block, save that text exactly, and run the gate. If the text arrives damaged (`&gt;` for `>`,
