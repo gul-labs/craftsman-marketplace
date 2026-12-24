@@ -68,7 +68,8 @@ what could not be checked, and continue.
 ## The audit loop
 
 **After a context compaction, or when resuming an earlier session:** load this skill again, read
-`.craftsman/master-tracker.md` to see where the run stopped, and re-read the reference for the
+`.craftsman/master-tracker.md` to see where the run stopped (the counts command in
+`references/synthesis.md` shows which audits have written their file), and re-read the reference for the
 current step before writing any file. Do not write findings from memory of the format.
 
 Post one line in chat after discovery ("single Next.js app, early stage"), after applicability
@@ -145,8 +146,10 @@ approving workers twice.
   5) where the session does not prompt per call and otherwise in waves of 4. Copy the brief and the format into the workspace with one command and send each worker
   a few lines that point at them (`references/delegation.md`): do not type the brief out. A subagent costs tokens and starts cold, but it keeps a large audit
   from filling this conversation.
-- As each audit returns, update its tracker row: findings count, last run,
-  grade. The tracker should never lag behind what is on disk.
+- Fill the tracker rows from the files, never from a worker's reply: the counts command in
+  `references/synthesis.md` ("Counts for the tracker") prints every row's numbers. Inline, run it after
+  each audit. In a delegated run, run it once when the last worker is back: an edit per worker is slow,
+  and until then the files on disk are the record.
 - What an audit reports as "seen outside this domain" goes to the domain that owns it. In a delegated
   run that domain's worker answers for each line, in one round, while you validate and pool the findings
   (`references/delegation.md`; the merge waits for the last answer, and a line that first appears in one of those answers opens no second round: it is reported as seen and not audited); inline, check it when you run that domain.

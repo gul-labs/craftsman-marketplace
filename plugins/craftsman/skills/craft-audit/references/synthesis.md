@@ -63,13 +63,28 @@ Put the merged list in the order given in `prioritization.md`, "The order": 🔴
 🟡 Tier 1, 🟡 Tier 2, 🟢. Set the `unverified-from-repo` findings aside for "Human verification
 required". Go to step 8.
 
+## Counts for the tracker
+
+The Audit status rows are computed from the findings files, not typed from a worker's reply. One
+command prints a line for each file:
+
+```
+find .craftsman/audits -name findings.md -exec awk 'function close_finding(){ if (s=="open"||s=="regressed") { if (u) h[v]++; else e[v]++ } s="" } /^## /{ close_finding(); split($0,a," · "); v=a[2]; sub(/^severity /,"",v); s=a[3]; sub(/^status /,"",s); u=0 } /^\*\*Confidence:\*\* unverified-from-repo/{u=1} /^<!-- coverage:/{c=1} END{ close_finding(); printf "%s | eligible %d | open 🔴/🟡/🟢 %d / %d / %d | human checks 🔴/🟡/🟢 %d / %d / %d%s\n", FILENAME, e["🔴"]+e["🟡"]+e["🟢"], e["🔴"], e["🟡"], e["🟢"], h["🔴"], h["🟡"], h["🟢"], (c ? " | coverage line: ❔ Incomplete" : "") }' {} \;
+```
+
+Each line gives the file, the number of eligible findings (`open` or `regressed`, and not
+`unverified-from-repo`), those split by severity, and the open human checks by severity. "coverage
+line" means the file is ❔ Incomplete. Apply the grade rules in `templates.md` to these numbers. The
+numbers mean nothing for a file that fails the findings gate, so run the gate first. Use the command
+to fill the rows in step 6, for the tracker check below, and to see what is on disk when resuming.
+
 ## Tracker check
 
 Run this in step 8, after writing `master-tracker.md` and before telling the user anything. A grade that
 disagrees with the findings is the most damaging mistake this audit can make.
 
 1. Each row of the Audit status table shows the grade that the rules in `templates.md` give for that
-   `findings.md`, and its counts match the file. A row reads N-A only if `applicability.md` says so and
+   `findings.md`, and its counts match the file: run the counts command again and compare. A row reads N-A only if `applicability.md` says so and
    its file has no open finding; an `N-A (archived)` row (`rerun.md`) needs no `applicability.md` row.
    Every scope in `discovery.md` has a verdict for all 11 domains, and an N-A domain has no graded row.
 2. Every applicable (scope, domain) without a `findings.md` reads ❔ Unaudited, and one whose file has
