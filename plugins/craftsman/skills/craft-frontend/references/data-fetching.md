@@ -1,285 +1,198 @@
 # Data Fetching
 
-How to move remote data into the UI so it stays correct as the app grows — typed at the edge,
-cached under stable identities, parallelized instead of waterfalled, and co-located with the
-component that renders it, each with its loading, error, and empty state. The **method** is here;
-*which* client and cache library you use is discovered from the repo, never assumed.
-
-> Scope split: this file owns the *fetch-and-cache* layer — clients, query keys, parallelization,
-> caching/invalidation, mutations. **Where data lives once fetched** (server-vs-client state, the
-> "no server data in a global store" rule) is **`state.md`**. **Mutations driven by a form** (schema,
-> submit wiring, accessible errors) are **`forms.md`** — this file owns the cache write, that one owns
-> the input. **Component/container boundaries** are **`architecture.md`**. The **visual** loading /
-> empty / error treatments belong to **`craft-ux`** → `layer-4-states.md` — reference it, don't
-> reinvent the markup here.
-
-> **See also:** `state.md` · `forms.md` · `architecture.md` · `performance.md`
-> (prefetch/code-split interplay) · `craft-backend` for the API contract on the other side.
-
----
+Fetching, caching and writing remote data. Which client and cache library the repo uses is
+discovered, never assumed. Loading, empty and error visuals belong to `craft-ux`; the API contract
+on the other side belongs to `craft-backend`.
 
 ## Contents
 
-- [Discover first](#discover-first)
-- [Typed client at the edge](#typed-client-at-the-edge)
-- [Query-key factory](#query-key-factory)
-- [No waterfalls: parallelize & prefetch](#no-waterfalls-parallelize--prefetch)
-- [Co-locate the fetch; three states each](#co-locate-the-fetch-three-states-each)
-- [Caching, staleness, dedup, invalidation](#caching-staleness-dedup-invalidation)
-- [Mutations & optimistic updates](#mutations--optimistic-updates)
-- [React 19 use() hook](#react-19-use-hook)
-- [Suspense vs imperative states](#suspense-vs-imperative-states)
-- [Pagination & infinite queries](#pagination--infinite-queries)
-- [Quick-reject checklist](#quick-reject-checklist)
+- [The client boundary](#the-client-boundary)
+- [A status-checked fetch wrapper](#a-status-checked-fetch-wrapper)
+- [Query keys](#query-keys)
+- [Waterfalls](#waterfalls)
+- [Three states at the fetch](#three-states-at-the-fetch)
+- [Staleness and invalidation](#staleness-and-invalidation)
+- [Server prefetch and server caching](#server-prefetch-and-server-caching)
+- [Mutations](#mutations)
+- [Optimistic updates](#optimistic-updates)
+- [Passing a promise to use()](#passing-a-promise-to-use)
+- [Suspense and pagination](#suspense-and-pagination)
 
----
+## The client boundary
 
-## Discover first
+Use the repo's generated or typed client (OpenAPI or GraphQL codegen, tRPC, a vendor SDK) where one
+exists. Otherwise keep one module that owns base URL, auth header, status handling and parsing.
 
-Before adding a fetch, map what the repo already does — extend it, don't fork a parallel stack.
+Skip the client parse where types are inferred end to end from shared server code (tRPC). Inference
+is not validation: tRPC checks output at run time only where the procedure declares `.output()`, so
+one that forwards upstream data needs it.
 
-- **Lockfile / `package.json`** → which cache lib (`@tanstack/react-query`, `swr`, RTK Query), or is
-  data fetched in a server framework (Next.js Server Components / `loader`s in Remix/React Router)?
-- **`grep`** for an existing API client, base `fetch` wrapper, generated SDK (OpenAPI/GraphQL
-  codegen), or a `queryKeys`/key-factory module — wire into it.
-- Note the **boundary**: server-framework data loading (RSC, route loaders) and client-cache hooks
-  (`useQuery`) coexist; know which side a given screen renders on before choosing.
+With supabase-js, check the returned `error`, or call `.throwOnError()` where a cache library expects
+a throw. An effect that loads data on a route parameter or an input needs three things: error handling,
+an abort of the old request (`AbortController`), and a guard against a late response replacing a newer
+one (an ignore flag, or the aborted signal checked before the state write). A missing abort or guard is `fetch-race`: name which of the two is missing. Missing error handling is
+`missing-async-states`, not part of that finding. Report the late response even if only quick navigation shows it: the wrong record is on screen.
+`fetch-race` is 🟡, or 🟢 when only the abort is missing or nothing in the app changes the parameter while
+the view is open. `write-race` is 🟡 (recent typing is overwritten; a native form post counts as one of
+the two writes), and 🔴 where the overwritten value decides money or access.
 
-State what you found, then add the smallest piece that closes the gap.
+## A status-checked fetch wrapper
 
----
+`fetch` resolves on 404 and 500, and `response.json() as User` checks nothing:
 
-## Typed client at the edge
+```ts
+// lib/api.ts: TypeScript + Zod 4, fetch in a browser or on a server
+import { z } from 'zod'
 
-Types belong at the network boundary, so every consumer downstream is typed for free.
-
-- **Match the repo's pattern.** If there's a generated SDK (OpenAPI/GraphQL codegen, tRPC), use it —
-  hand-typed `fetch` next to a generated client is drift waiting to happen.
-- **Validate untrusted responses at the edge** when the payload isn't already guaranteed by a typed
-  RPC. A network response is `unknown`; a hand-written `as Response` interface is a lie the compiler
-  can't catch. Parse with the repo's schema lib (Zod-style) so a contract change fails loudly at the
-  boundary instead of as `undefined.map` three components deep. (Skip the runtime parse where the
-  transport already gives you an end-to-end-inferred type from shared server code (e.g. tRPC) — the
-  runtime risk is low, don't pay twice. Note tRPC infers output types but only runtime-validates them
-  if you define an `output` schema.)
-- **One client, centrally configured** — base URL, auth header, error normalization, JSON parsing in
-  one module. Per-component `fetch('/api/...')` calls scatter auth and error handling and can't be
-  swapped or mocked in one place.
-- **Normalize errors into a typed shape** (status + code + message) so UI can branch on `401` vs
-  `404` vs `500` instead of string-matching. The cache lib only knows "it threw" — give it something
-  meaningful to throw.
-
----
-
-## Query-key factory
-
-The cache key *is* the data's identity. Hand-built key arrays scattered across files drift, and a
-mismatched key silently breaks invalidation (the mutation succeeds, the screen shows stale data).
-
-- **Centralize keys in a factory** so there's one source of truth per resource and keys are
-  hierarchical for partial invalidation:
-
-  ```ts
-  export const userKeys = {
-    all: ['users'] as const,
-    lists: () => [...userKeys.all, 'list'] as const,
-    list: (filters: UserFilters) => [...userKeys.lists(), filters] as const,
-    details: () => [...userKeys.all, 'detail'] as const,
-    detail: (id: string) => [...userKeys.details(), id] as const,
-  };
-  ```
-
-- **Every variable that changes the result goes in the key** — filters, pagination, sort, the
-  resource id, and any auth/tenant scope. Omitting one means two different results collide under one
-  key (you see another user's data); adding a noise field that doesn't affect the result fragments the
-  cache for nothing.
-- **Hierarchy enables surgical invalidation.** `invalidateQueries({ queryKey: userKeys.lists() })`
-  refetches every list variant without touching detail caches. (SWR's analog is the key string /
-  matcher passed to `mutate` — same discipline, different surface.)
-- **Keys must be serializable and order-stable.** Object key order is fine for React Query (it
-  hashes deterministically), but don't put functions or class instances in a key.
-
----
-
-## No waterfalls: parallelize & prefetch
-
-A waterfall is request B waiting on request A only because of how the code is *written*, not because
-B needs A's result. Each hop adds a full round-trip of latency the user feels.
-
-- **Independent requests run in parallel.** Two `useQuery` calls in the same component already fire
-  concurrently — that's the default, keep it. For imperative fetches, `Promise.all` instead of
-  sequential `await`s. Only chain when B genuinely needs A's output (`enabled: !!a` for the
-  dependent query).
-- **Hoist the dependency, don't serialize the render.** If a child fetches with an id the parent
-  computed, the child's request can't start until the parent renders — a structural waterfall. Fetch
-  both at the boundary, or prefetch the child's data, so they overlap.
-- **Prefetch at the router.** Kick off the query before the component mounts — on link hover/intent,
-  in a route loader (Remix/React Router), or `queryClient.prefetchQuery` in a Next.js Server
-  Component / `loader`. The data is warming while the bundle and the next paint are still in flight.
-- **In RSC / loaders, parallelize there too** — `Promise.all` of independent loads, or start promises
-  before `await`ing, so server-side fetches don't waterfall either. (Code-split/route-prefetch
-  interplay lives in `performance.md`.)
-
----
-
-## Co-locate the fetch; three states each
-
-The component that *renders* the data owns the query for it. Don't hoist data to a parent purely to
-prop-drill it down — that recreates a waterfall and couples siblings.
-
-- **One query, next to its renderer.** A reusable cache (dedup, below) means two components asking
-  for the same key don't double-fetch — so co-location costs nothing and keeps each screen's data
-  needs legible. (Container/presentation split: `architecture.md`.)
-- **Loading, error, AND empty — every async UI, every time.** "Empty" (a successful response with
-  zero rows) is a distinct state from loading and from error; a blank div is a bug, not an empty
-  state. The *visual* treatment of each — skeletons vs spinners, error copy, empty-state CTA — is
-  owned by **`craft-ux`** → `layer-4-states.md`; this file's rule is only that all three exist and
-  are handled at the fetch site.
-- **Don't strand a partial failure.** When a page has several independent queries, let each render its
-  own state so one slow/failed widget doesn't blank the whole page (pair with an error boundary —
-  `architecture.md`).
-
----
-
-## Caching, staleness, dedup, invalidation
-
-The cache library earns its place by giving you dedup, background refresh, and
-stale-while-revalidate — but only if you set staleness deliberately.
-
-- **`staleTime` is the real lever, and its default is `0`** in React Query (every mount/refocus
-  refetches). Set it per query to how long the data is acceptably fresh — seconds for a volatile
-  feed, minutes for a profile, near-infinite for static reference data. `gcTime` (cache retention
-  after a query goes unused) is a separate knob; don't conflate the two.
-- **Dedup is automatic, keyed by the query key** — any components subscribing to the same key while a
-  request is in flight share that one request (and a mount within `staleTime` reuses the cache with no
-  request at all). This is *why* co-location is free; it's also why a sloppy key (see factory) breaks
-  it.
-- **Invalidate, don't hand-write the cache, by default.** After a mutation, the safe move is
-  `invalidateQueries` on the affected key prefix → the cache refetches authoritative data. Manual
-  `setQueryData` is for the optimistic path (below), where you also own the rollback.
-- **Refetch triggers are configurable, not laws.** `refetchOnWindowFocus` / `refetchOnReconnect`
-  default on in React Query and are usually right; turn them off for expensive or rarely-changing
-  queries. Decide per query rather than globally disabling and losing the freshness guarantee.
-
----
-
-## Mutations & optimistic updates
-
-A mutation is a cache *write*. The default is honest-but-slower: fire, await, invalidate, let the
-refetch paint the truth. Optimism trades that safety for speed — take the trade only when it pays.
-
-- **Default path:** `mutate` → on success `invalidateQueries` the touched keys → UI reflects
-  server truth. Surface the pending state on the trigger (disable/spinner the button) and the error
-  state inline. Form-driven mutations wire through the form hook — see `forms.md`.
-- **Go optimistic when the action is frequent and the rollback is cheap** — toggles, likes, reorder,
-  inline edits. Skip it for money movement, destructive, or hard-to-reverse actions where showing a
-  fake success is worse than a brief spinner.
-- **Optimistic update is a three-step lifecycle plus one invariant — all four obligations or none:**
-  1. `onMutate`: `cancelQueries` (so an in-flight refetch can't clobber your write), **snapshot** the
-     current cache, then `setQueryData` to the predicted value. Return the snapshot as context.
-  2. `onError`: roll back by restoring the snapshot. A missing rollback is the classic optimistic
-     bug — the UI lies permanently when the server rejects.
-  3. `onSettled`: `invalidateQueries` to reconcile with server truth (your prediction may differ from
-     what the server actually stored — derived fields, server timestamps).
-  - *Invariant:* keep the predicted shape identical to the real shape, or the reconcile flickers.
-- **Concurrency:** `cancelQueries` + snapshot stops an *in-flight refetch* from clobbering the
-  optimistic write — but it does not serialize the mutations themselves. Rapid overlapping mutations
-  on the same key can still conflict or roll back over each other, so they need an explicit strategy
-  (serialize them, or use patch-based rollback rather than whole-snapshot restore). SWR expresses the
-  base pattern via `mutate(key, fn, { optimisticData, rollbackOnError })` — same obligations,
-  different API.
-
----
-
-## React 19 use() hook
-
-React 19 introduces `use(promise)` as a way to read a promise (or Context) inside a component —
-the component suspends while the promise is pending.
-
-**When to use it:** reading a promise that was *created outside the component* and passed in as a
-prop — typically a promise initiated by a Server Component and handed down to a Client Component.
-This pattern works cleanly with RSC streaming because the server kicks off the fetch and the client
-reads the result without a client-side re-fetch.
-
-```tsx
-// Server Component — start the fetch, hand the promise down
-export default function Page() {
-  const userPromise = fetchUser(id); // not awaited
-  return <UserCard userPromise={userPromise} />;
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code?: string, message = `request failed: ${status}`) {
+    super(message)
+  }
 }
 
-// Client Component — read the promise with use()
-"use client";
-export function UserCard({ userPromise }: { userPromise: Promise<User> }) {
-  const user = use(userPromise); // suspends until resolved
-  return <div>{user.name}</div>;
+export async function getJson<T>(url: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init)
+  if (!res.ok) { // fetch resolves on 404 and 500
+    const body = await res.json().catch(() => null) // { error: { code, message } }: match your API
+    throw new ApiError(res.status, body?.error?.code, body?.error?.message)
+  }
+  return schema.parse(await res.json())
 }
 ```
 
-**Critical constraint:** the promise passed to `use()` must be **stable** — created outside the
-render cycle (e.g. in a Server Component, a route loader, or a module-level cache), not inline
-inside the Client Component's render. An inline `use(fetch('/api/user'))` creates a new promise on
-every render, causing an infinite suspend loop.
+Keep the API's machine-readable `code`: two 409s can need different recovery.
 
-**When NOT to use it:** client-side data fetching triggered by user interaction or component
-mount. Use TanStack Query (or the repo's existing cache lib) for that — it gives you caching,
-dedup, background refresh, and error/loading state management that `use()` alone does not.
+## Query keys
 
----
+The key is the data's identity. Keep keys in one factory per resource, hierarchical so a prefix can
+be invalidated:
 
-## Suspense vs imperative states
+```ts
+// queryKeys.ts: TanStack Query 5
+export const userKeys = {
+  all: ['users'] as const,
+  lists: () => [...userKeys.all, 'list'] as const,
+  list: (filters: { orgId: string; page: number }) => [...userKeys.lists(), filters] as const,
+  detail: (id: string) => [...userKeys.all, 'detail', id] as const,
+}
+```
 
-Two ways to express "not ready yet" — pick per boundary, don't mix randomly in one tree.
+Every variable that changes the result is in the key: filters, page, sort, id and tenant or user
+scope. A missing one serves one result under another's name. Key parts are serializable values in a
+fixed array order: functions, `Map` and `Set` drop out of the hash, so different filters share one
+entry.
 
-- **Imperative (`isLoading`/`isError` branches in the component)** keeps the loading/error logic
-  visible right where the data is read. Good default; pairs naturally with per-widget partial
-  states (above).
-- **Suspense (`useSuspenseQuery` + `<Suspense>` + error boundary)** hoists the loading fallback to a
-  boundary and lets the component body assume data exists — cleaner reads, and it composes with
-  RSC/streaming. Cost: the fallback granularity is the boundary, so a too-high boundary turns
-  independent loads into one big spinner (a *visual* waterfall) — place boundaries per independent
-  section. Requires a sibling error boundary, since a Suspense query throws on error.
-- **Consistency over cleverness:** match whatever the screen/area already uses rather than mixing
-  both in one subtree.
+## Waterfalls
 
----
+B waits on A only when it needs A's output. Otherwise start both: separate `useQuery` calls already
+do, imperative code uses `Promise.all`, and server components or loaders start promises before
+awaiting any. A child that cannot fetch until its parent renders is the structural version: fetch or
+prefetch both at the route.
 
-## Pagination & infinite queries
+## Three states at the fetch
 
-- **Use the cache lib's first-class primitive** — `useInfiniteQuery` (React Query) / `useSWRInfinite`
-  — over hand-rolled page-array state, so each page is cached, dedup'd, and refetchable under its own
-  key.
-- **Prefer cursor pagination** when the API offers it: stable under inserts/deletes, where
-  offset/`page` pagination skips or duplicates rows as the underlying list shifts. Match the API
-  contract you actually have (craft-backend owns the server side).
-- **Key the list by filters/sort, not by cursor.** For numbered/offset pagination, the page/offset
-  is part of the key. For infinite queries, the `queryKey` identifies the whole list (filters + sort)
-  and the cursor flows through the infinite-query API (`getNextPageParam` → `pageParam` /
-  `useSWRInfinite`'s `getKey`), not folded into the top-level key. Either way, changing filters resets
-  pagination cleanly instead of mixing pages from two filter sets.
-- **Drive "load more" off the returned `hasNextPage`/next-cursor**, not a client guess, and gate the
-  trigger on `isFetchingNextPage` to avoid double-loads. The scroll/intersection *UX* of infinite
-  lists is `craft-ux`.
+The component that renders the data owns its query; a cache dedupes repeat keys, so co-locating
+costs nothing. Each fetch reaches pending, error and empty:
 
----
+- A caught error is surfaced, not turned into `[]` and shown as "no results".
+- A background refetch failure keeps the old data on screen and says so.
+- Independent sections handle their own states, so one slow or failed query does not blank the page.
+- A read or write the library pauses while offline needs a visible notice. Without one it is
+  `missing-async-states`: 🟢 when a pending state shows and the work resumes by itself, else 🟡.
 
-## Quick-reject checklist
+## Staleness and invalidation
 
-Flag these in review with `file:line` and the fix:
+TanStack Query defaults (verified 2026-12): `staleTime` 0, so cached data refetches on mount, focus
+and reconnect; `gcTime` 5 minutes; 3 retries in the browser. The default is not a defect. It becomes
+one when data that rarely changes (reference lists, plans, settings) refetches visibly or costs
+money; raise `staleTime` for those queries.
 
-| Pattern                                                          | Fix                                                                     |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Raw `fetch('/api/...')` inline, no shared typed client          | Route through the repo's central client; type/validate at the edge      |
-| Response typed via `as SomeType` with no runtime parse          | Parse untrusted payloads with the schema lib at the boundary            |
-| Inline/ad-hoc query key arrays scattered across files           | Centralize in a query-key factory; hierarchical keys                    |
-| A variable that changes the result missing from the key         | Add it (filters, id, sort, tenant) — or caches collide                  |
-| Sequential `await`s for independent requests                    | `Promise.all` / concurrent `useQuery` — no waterfall                    |
-| Child fetches with a parent-computed id (structural waterfall)  | Hoist/prefetch at the boundary so requests overlap                      |
-| Data hoisted to a parent only to prop-drill it down             | Co-locate the query with the renderer; dedup makes it free              |
-| Async UI missing the empty (or error) state                     | Handle loading + error + empty at the fetch site (visuals: craft-ux)    |
-| `staleTime` left at default `0` for stable data                 | Set `staleTime` to the data's real freshness window                     |
-| Mutation does `setQueryData` with no rollback/`onError`         | Snapshot in `onMutate`, restore in `onError`, reconcile in `onSettled`  |
-| Optimistic update on a destructive/irreversible action          | Use the await-then-invalidate path instead                              |
-| Mutation succeeds but screen shows stale data                   | `invalidateQueries` the touched key prefix after the mutation           |
-| One Suspense boundary wrapping several independent loads         | Split boundaries per section, or use imperative states                  |
-| Hand-rolled page-array state for pagination                     | `useInfiniteQuery`/`useSWRInfinite`; filters/sort in the key, cursor via the infinite API |
+## Server prefetch and server caching
+
+**TanStack Query with server rendering:** create the `QueryClient` per request, never as a
+module-level singleton on the server, which would share one user's data with the next. Prefetch,
+then wrap the client component in `<HydrationBoundary state={dehydrate(queryClient)}>`; without it
+the browser fetches again. Give queries a `staleTime` above 0 for the same reason.
+
+**Next.js server caching** (verified 2026-12 on Next.js 16; check the installed major and whether
+`cacheComponents` is on):
+
+- A Server Action that writes invalidates what it changed: `updateTag(tag)` when the user must see
+  their own write at once, `revalidateTag(tag, 'max')` when briefly stale is fine (the second
+  argument is required in 16), `revalidatePath` for a route. `refresh()` rerenders uncached data.
+- A `use cache` function keys on its arguments and captured variables, and cannot read `cookies()` or
+  `headers()`. Read the user id outside and hand it in as an argument. Identity that reaches it any other way (a
+  module variable, a client bound to one user) is not in the key and leaks across users.
+- `unstable_cache` (older code) needs outer variables listed in `keyParts`.
+
+## Mutations
+
+Default: send, await, then invalidate the affected keys so the screen shows what the server stored.
+The trigger shows pending and the failure is visible next to it (in an audit, a handled failure the
+screen says nothing about, outside a form, is reported by `craft-ux`). With loaders, rerun them: React
+Router does so after an action, TanStack needs `router.invalidate()`. Form submits are in `forms.md`.
+
+## Optimistic updates
+
+Worth it when the action is frequent and rollback is cheap: toggles, likes, reorder, inline edits.
+
+- **Delete:** optimistic only when the server can restore (soft delete plus a restore call), with an
+  undo that shows progress and reports failure. Otherwise confirm first and wait for the server.
+- **Irreversible actions** (payments, sending a message or email, permanent deletion): wait for the
+  server.
+
+The predicted value keeps the shape of the server's, or a subscriber can crash before
+reconciliation.
+
+With TanStack Query: `onMutate` cancels in-flight queries, snapshots, then writes the predicted
+value; `onError` restores the snapshot and tells the user; `onSettled` invalidates. Overlapping
+mutations on one key can roll back over each other: undo only the changed item. Two writes to the
+same item need an order (serialize them, or send a version the server checks); rollback alone can
+erase the newer one.
+SWR expresses the same with `optimisticData` and `rollbackOnError`. React's `useOptimistic` covers
+pending UI inside one action.
+
+## Passing a promise to use()
+
+A Server Component can start a fetch and let a Client Component unwrap it. The resolved value is
+sent to the browser, so return only rendered fields, and check in `getUser` that this viewer may see
+this id.
+
+```tsx
+// app/users/[id]/page.tsx: Next.js 16 App Router (Server Component)
+import { Suspense } from 'react'
+import { getUser } from './users' // server-only
+import { UserCard } from './user-card'
+
+export default function Page({ params }: { params: Promise<{ id: string }> }) {
+  const userPromise = params.then(({ id }) => getUser(id)) // not awaited
+  return (
+    <Suspense fallback={<p>Loading…</p>}>
+      <UserCard userPromise={userPromise} />
+    </Suspense>
+  )
+}
+```
+
+```tsx
+// app/users/[id]/user-card.tsx: React 19 Client Component
+'use client'
+import { use } from 'react'
+
+export function UserCard({ userPromise }: { userPromise: Promise<{ name: string }> }) {
+  const user = use(userPromise) // suspends; a rejection goes to the nearest error boundary
+  return <p>{user.name}</p>
+}
+```
+
+A promise created during a client render is new on every retry and suspends again, so client-side
+fetching stays with the cache library.
+
+## Suspense and pagination
+
+- `useSuspenseQuery` moves pending and error to boundaries. Place one per independent section, with
+  an error boundary beside it; one high boundary turns parallel loads into one spinner.
+- Use the library's infinite or paginated query rather than page arrays in state. Filters and sort
+  are in the key; an infinite query's cursor goes through `getNextPageParam`, not the key. Prefer
+  cursor pagination where the API offers it. Offer "load more" from `hasNextPage` (a boolean derived from
+  `getNextPageParam`, not the cursor itself), never from page length, and disable it while the next page loads.

@@ -1,183 +1,227 @@
 ---
 name: craft-backend
 description: >-
-  The Craftsman standard for building and reviewing backend code — API routes, request validation,
-  the authentication boundary, service/business logic, error handling, route rate-limit middleware,
-  third-party integrations, and background jobs. Use this WHENEVER the work touches the server side:
-  adding or reviewing a route, validating input, authenticating a request, tracing a 500, writing a
-  service layer, wiring an integration, or handling a job. Trigger even when the user only says "add
-  an endpoint", "validate this input", "why is this returning 500", or "secure this route" without
-  naming a framework. Handoffs: see "Scope boundaries" in the body.
+  The Craftsman standard for server-side code: API routes, Server Actions, edge functions, request
+  validation, authenticating a request, service logic, error responses, incoming webhooks,
+  idempotency and duplicate processing, third-party integrations, route rate-limit middleware,
+  background jobs, and the sending side of email and SMS. Use when adding, reviewing or fixing
+  anything on the server: "add an endpoint", "validate this input", "why is this returning 500",
+  "secure this route", "customers get charged twice", "the webhook ran twice", "send the email in the
+  background", "call this API from the server", even if no framework is named. Permission policy (who may
+  touch which record) and secrets → craft-security. Tables, queries and migrations → craft-db.
+  Deployment, cron configuration and edge limits → craft-infra.
 ---
 
 # Backend Craft
 
-This skill encodes one engineer's standard for building reliable, secure backend code, applied the
-same way across every repo. The **method and opinions** live here; the **specifics** (which
-framework, which ORM, which auth provider, which error envelope shape) are discovered from the
-target repo — never hardcoded, never assumed.
+The standard for server code that stays correct when requests are hostile, repeated or half-finished. The framework, ORM, auth provider and error shape come from the project: extend what it
+has instead of adding a second style.
 
-## Operating principle — discover before you build
+## Discover first
 
-Every repo already has conventions. Spend two minutes reading what exists so you extend the patterns
-rather than introduce a second style:
+- Entry points: route files, functions marked `"use server"`, `supabase/functions/`, webhook
+  and cron routes, queue workers, scripts that send or charge. Python: `main.py`, routers,
+  Pydantic models.
+- One example each of authentication, validation, an error response, a data call.
+- Which outside services are called; whether any moves money or sends messages.
 
-- `package.json` / lockfile → what framework is in use (Next.js API routes, Express, Fastify,
-  NestJS, Hono)?
-- Grep for an existing route handler, a validation call, and an error-response helper — understand
-  the shape before adding to it.
-- Grep for the auth layer (Clerk, NextAuth, JWT middleware, session cookie) and find where tenant or
-  user context is resolved.
-- Find the error-response helper or the established error envelope — every new route should return
-  the same shape.
+## The request, in order
 
-State what you found, then propose the smallest set of additions that fits cleanly into those
-patterns.
+1. **Who.** A shared helper authenticates the caller, resolves the tenant and throws on failure, before any
+   business query or write. → `references/auth.md`
+2. **What.** Every outside input is parsed by a schema at the edge. → `references/validation.md`
+3. **Work.** The handler calls a function that takes the caller's context and scopes by it, so the
+   permission check cannot be forgotten. → `references/auth.md`, `references/api-design.md`
+4. **Effects.** Related database writes go in one transaction. Emails, charges and other network
+   calls happen outside it, after the commit or through an outbox. Anything that costs money, sends or
+   creates is safe to run twice. → `references/side-effects.md`
+5. **Answer.** Failures return one typed error shape with no internals. → `references/error-contract.md`
 
-## The request lifecycle (build in this order)
+When building, follow that order and the project's layout, then try the endpoint: valid, invalid,
+no session, another tenant's data, and the same request twice.
 
-1. **Auth & context** — authenticate the caller and resolve tenant/user context before touching
-   anything else. A request that isn't authenticated or can't be scoped to the right tenant must be
-   rejected immediately, not after a DB round-trip. See `references/auth.md`. **`auth.md` owns
-   authN/context only — authorization is a separate, blocking obligation (next paragraph).**
-
-   > **Required-load gate (authZ is cross-domain).** `craft-backend` owns the request-lifecycle
-   > plumbing; it does **not** own the authorization invariants. Any task that adds, secures, or
-   > reviews an endpoint is **not complete** until you have loaded and applied **`craft-security`** →
-   > `authz.md` (per-resource authZ, IDOR/tenant scoping, JWT verification, deny-by-default) and
-   > **`craft-db`** → `access-patterns.md` (tenant-scoped query helper). These are mandatory at the
-   > auth boundary, not optional cross-links — the single most expensive place to let a gap through.
-
-2. **Validation** — schema-validate every external input (body, query, params, headers) at the
-   boundary. Reject early with a clear error; never let unvalidated data reach business logic or the
-   DB. See `references/validation.md`.
-
-3. **Business logic** — keep handlers thin. Complex logic lives in a service or query layer, not
-   inline in the route. Handlers orchestrate; they don't compute. See `references/api-design.md`.
-
-4. **Error contract** — every error path returns the same typed envelope with a stable code, a
-   human-readable message, and no stack traces or internal details visible to the client. See
-   `references/error-contract.md`.
-
-5. **Side-effects** — mutations (DB writes, emails, webhooks, queued jobs) happen inside
-   transactions where ordering matters. Background jobs are enqueued after the DB commit, not before.
-   Endpoints that trigger external calls are idempotent, or the reason they aren't is explicit and
-   documented. See `references/side-effects.md`.
-
-## Standing opinions (the non-negotiables)
-
-These are the judgments that make output consistent across repos — apply them unless the user
-overrides:
-
-- **Validate every external input at the boundary with a schema.** "We trust the frontend" is not a
-  security posture. Schema-first means bugs surface at the edge, not deep in a service.
-- **Handlers are thin.** No inline DB queries in route files; no business logic that can't be tested
-  without spinning up HTTP. One function per concern.
-- **One consistent error envelope.** Typed codes, stable structure, no stack traces to clients.
-  Clients — and the frontend team — rely on this contract; drift in the shape is a breaking change.
-- **Auth and tenant-scoping live in a shared helper, called once.** Per-route copy-paste of auth
-  checks is where gaps appear. A helper that's called at the top of every handler is a pattern that
-  can be audited; scattered checks cannot.
-- **Mutating endpoints are idempotent, or explicitly not.** Duplicate requests (network retries,
-  client bugs) happen. Endpoints that aren't idempotent should document why and defend accordingly.
-
-## Workflow
-
-1. **Discover** the current conventions (above) and note the framework, validation lib, auth layer,
-   and error envelope shape.
-2. **Propose** additions ordered by the request lifecycle, smallest viable first.
-3. **Implement** against the repo's existing patterns — match the file structure, the import style,
-   the error helper, the auth call.
-4. **Verify** — hit the endpoint: happy path returns the right shape; invalid input returns the
-   correct error code and message; unauthenticated or wrong-tenant requests are rejected before any
-   data is touched.
+Adding, changing or reviewing an endpoint is not complete until `craft-security` → `references/authz.md`
+(authorization) and `craft-db` → `references/access-patterns.md` (tenant scoping) have been applied. That
+covers lists, exports and bulk updates, not only routes that take a record id. In an audit that includes
+`craft-security`, that domain applies them, and a record another user or team can read or change today is its
+finding alone. In an audit without it, load both and report each gap here (one inside a database policy, grant, view
+or SQL function is `craft-db`'s when that skill is in the run).
 
 ## Scope boundaries
 
-This skill owns the server side of the contract: the request lifecycle from edge to service layer.
-Hand off at these lines:
+- **Who may touch which record,** token criteria, login abuse, secrets, CORS policy → `craft-security`. This
+  skill checks that the handler structure makes the check hard to skip.
+- **Schema, constraints, query speed, row-level security, SQL functions** → `craft-db`.
+- **Scheduler and worker deployment, platform timeouts, backoff values, edge limits, DNS for email** →
+  `craft-infra`. This skill owns what the job does when it runs, and `missing-timeout` on a call to another
+  service (email, payment, HTTP; a model call's is `craft-ai`'s when it runs).
+- **Failure alerts, logging** → `craft-observability`. **AI spend limits** → `craft-ai`.
+- **The legal reading of a gap in marketing email, SMS or consent records** → `craft-compliance`, emit once.
+  This skill owns the mechanisms: suppression check, unsubscribe endpoint, consent events.
+- **An action that failed but looks done:** a server answering success is ours. A client ignoring the
+  failed response, or a form's server error the user never sees → `craft-frontend`; any other screen
+  that says nothing or the wrong thing → `craft-ux`.
 
-- **Authorization *policy*** (per-resource authZ, IDOR/tenant scoping) and **secrets** →
-  `craft-security`. This skill owns the *authentication* boundary; authZ is a mandatory-load gate,
-  not a re-audit here.
-- **DB schema, migrations, and query specifics** → `craft-db`.
-- **Job *scheduling* configuration** (cron wiring, platform schedulers) → `craft-infra`. This skill
-  owns enqueueing and handling.
-- **Rate-limit ownership, so the same gap isn't emitted four times:** BE owns in-app route
-  *middleware* (mount order, keying, 429); abuse-defense *policy* (login/brute-force/credential
-  stuffing) → `craft-security`; platform/edge capacity throttling → `craft-infra`; LLM spend and
-  token limits on model-calling routes → `craft-ai`.
+## Apps on a hosted backend
 
-Cross-reference the neighbour skill when a task genuinely straddles one of these lines.
+A browser app on Supabase, Firebase or Convex has a backend even without a server of its own. The handlers
+are `supabase/functions/*`, SQL functions called with `rpc()`, Firebase functions, or public Convex
+functions. Read `references/auth.md`, "Edge functions and database functions".
+
+| Checklist items | On a hosted backend |
+| --- | --- |
+| Authentication, permission structure, input, side effects, outside failures, webhooks, email, rate limits | Apply to every edge function. For `rpc()` functions, check who can execute them and whether they validate arguments. Their SQL defects and repeat safety, like that of direct client writes, are `craft-db`'s (a reachable leak: `craft-security`'s when it is in the run): name them under "Seen outside this domain" (with neither `craft-db` nor `craft-security` in the run, report them here) |
+| Error shape, CORS wiring | Apply to edge functions the browser calls |
+| Collections | Server routes only; a client query with no limit is `craft-db`'s |
+| Layering, Server Actions | N-A: "no server layer". Newer Lovable apps on TanStack Start do have server functions: treat them as Server Actions |
+| Body size | N-A: the platform sets it |
+| Jobs and schedules | Apply to `cron.schedule` in migrations. A schedule not in the repo is a dashboard setting (below) |
+| JWT check per function, bucket limits, API row cap, auth settings | Read `supabase/config.toml` and migrations. A value only in a dashboard is a dashboard setting (below) |
+
+Direct table access from the browser is governed by row-level security. With no functions at all, this domain
+is N-A: say so, and name any ignored `error` result or unbounded client list under "Seen outside this
+domain". Dashboard settings are not one finding each: those the repo's docs state are set go under
+"Stated, not checked" in the reply, the rest in one 🟢 `unconfirmed-dashboard-settings` finding
+(`workspace.md`).
 
 ## Reference index
 
-Read the one matching the current task — they hold the concrete patterns, not this overview:
+Read only the files that your applicable checklist items point to.
 
-- `references/api-design.md` — route structure, thin handlers, service/query layer conventions, rate limiting
-- `references/auth.md` — authentication, tenant/principal resolution, the shared auth helper (authZ
-  *policy* itself is mandatory-load from `craft-security` → `authz.md` — see the gate above)
-  ⚠️ auth.md establishes a cross-load dependency on craft-security — always load together.
-- `references/validation.md` — schema-first input validation, boundary enforcement, error messages, file upload validation
-- `references/error-contract.md` — error envelope shape, typed codes, safe error serialization
-- `references/side-effects.md` — transactions, idempotency, background job safety, recurring jobs, external calls
-- For CORS middleware configuration, see `craft-security` → `headers-cors.md`.
+- `references/auth.md`: auth helper, permission structure, tenant, Server Actions, edge functions, webhooks
+- `references/validation.md`: parsing at the edge, coercion, unknown fields, body size, uploads
+- `references/error-contract.md`: error shape, codes, status codes, exception mapping
+- `references/side-effects.md`: ordering, outbox, idempotency, outside calls, jobs, schedules, email and SMS
+- `references/api-design.md`: handler and service split, collection limits, versioning, rate limiting
+
+## Severity in this domain
+
+- 🔴 Money or data is wrong, or a stranger gets in: double charge on retry or double click, unverified
+  payment webhook, an unauthenticated handler or action that reads private data or writes, success answered
+  for a failed payment, save or deletion that the user relies on, and an open route with no limiter that
+  spends money per call (SMS, email; login, signup and reset limits are `craft-security`'s).
+- 🟡 Users are degraded or the team is exposed, nothing lost today: invalid input answers 500, internals in
+  error bodies, any other false success, a double click that only creates a duplicate record, jobs that
+  vanish silently, an unbounded list, a missing limiter elsewhere.
+- 🟢 Hygiene: layering, two error shapes that both work, schedules kept outside code.
+
+Between two levels, choose 🔴 if an outsider can reach data, money or accounts, or data can be lost.
+Otherwise take the lower one.
 
 ## Audit checklist (for craft-audit)
 
-When `craft-audit` plans a backend audit for a scope, it turns this checklist into the `plan.md`
-todo list — the checklist is owned by this skill, not improvised by the orchestrator. Tailor to what
-discovery found: skip a step that genuinely doesn't apply with a one-line reason; never silently drop
-one. Emit findings using craft-audit `workspace.md` → "Canonical findings.md emission format"
-(authority). Heading grammar (variables required — do not hardcode NNN/severity/status):
+`craft-audit` turns this list into the `plan.md` todo list. Skip an item that does not apply, with a one-line
+reason in `plan.md` (with no plan file, under "Skipped checks" in your reply).
 
-`## <scopeLabel>-BE-<NNN> · severity <🔴|🟡|🟢> · status <open|fixed|wontfix (reason)|regressed|fixed (merged into <ID>)>`
+Reading rule: open a reference only for an item that applies. Read its opening (down to the Contents list), the sections the item names, its Quick-reject checklist if it has one, and any other section whose heading names something this project has; list the headings with `grep -n '^##' <file>`. A pointer with no § means the whole file. Samples and walkthroughs elsewhere are for building and fixing.
 
-Example only: `## <scopeLabel>-BE-001 · severity 🔴 · status open`
+Write findings in the format defined in
+craft-audit `workspace.md`, "Canonical findings.md emission format", which is the authority:
 
-Required fields under each heading, in order, with these exact labels:
-`**What breaks (plain language):**` · `**Technical:**` · `**Fix:**` · `**Fingerprint:**` ·
-`**Last-checked:**` (optional `**Confidence:**` — `verified | inferred | unverified-from-repo`, absent
-means `verified` — then optional `**Fix-attempt:**` only from craft-fix).
-Assign sequential NNN per (scope, domain); judge severity with craft-audit `prioritization.md`.
-Forbidden: `###` headings; `## ID · 🔴 · open` shorthand; severity/status as body bullets.
+`## <scopeLabel>-BE-<NNN> · severity <🔴|🟡|🟢> · status <open|fixed|regressed|wontfix (reason)|fixed (merged into <ID>)>`
 
-- [ ] Confirm the request enters through the established conventions — one framework, one validation
-      lib, one error envelope, one shared auth helper; flag a second improvised style → SKILL.md
-      "Operating principle — discover before you build"
-- [ ] Check the auth boundary rejects before the handler body — unauthenticated or unscopable
-      requests denied with no DB round-trip, tenant/principal resolved from a shared helper, not
-      per-route copy-paste → `references/auth.md`
-- [ ] Confirm the craft-security authz audit covers this scope's endpoints (the auth.md
-      mandatory-load gate was applied) — do not re-audit authz here. → craft-security
-      references/authz.md
-- [ ] Confirm every external input (body, query, params, headers) is schema-validated at the edge —
-      flag "we trust the frontend", coercion masquerading as validation, or unvalidated data reaching
-      a service or the DB → `references/validation.md`
-- [ ] Check handlers are thin — no inline DB queries or business logic in route files, logic lives in
-      a service/query layer testable without HTTP; flag fat handlers → `references/api-design.md`
-- [ ] Verify the error contract holds — one typed envelope with stable codes and safe messages, a
-      global handler maps exceptions to it; flag drift in shape or stack traces/internals leaking to
-      the client → `references/error-contract.md`
-- [ ] Check side-effects are ordered and safe — jobs enqueued after commit not before, mutations in
-      transactions where ordering matters, mutating endpoints idempotent (keys/outbox) or the gap
-      documented; flag fire-before-commit and unsafe retries → `references/side-effects.md`
-- [ ] Confirm the email/notification provider's bounce and complaint webhooks are wired and suppress
-      future sends to hard-bounced or complaining addresses — flag a missing handler as a sender-
-      reputation risk → `references/side-effects.md`
-- [ ] Verify rate limiting is applied as middleware before handlers on routes with abuse potential —
-      keyed on userId for authenticated routes (not IP-only), returns 429 + Retry-After; flag missing
-      in-app middleware on payment and public-write endpoints. **Ownership (emit once):** BE = route
-      middleware mechanism; SEC = login/brute-force/credential-stuffing *policy*; INFRA = platform/edge
-      capacity throttling; AI = LLM cost/token limits on model-calling routes — do not triple-emit the
-      same missing limiter → `references/api-design.md` Rate limiting
-- [ ] Verify CORS middleware placement and framework wiring only — is CORS configured at the
-      right layer (middleware/proxy) and does it apply to the routes that need it? Policy
-      correctness (allowed origins, wildcard + credentials, preflight semantics) is audited by
-      craft-security → `craft-security` references/headers-cors.md
-- [ ] Incoming webhook payloads are verified with HMAC signature (e.g. Stripe-Signature, GitHub
-      webhook secret) before processing — webhook routes skip user-session auth but are not
-      unauthenticated → `references/auth.md`
-- [ ] Request body size limit is set at the HTTP layer (not just per-field maxLength) so oversized
-      payloads are rejected before buffering → `references/validation.md`
+Fields in this order, with these exact labels: `**What breaks (plain language):**` · `**Technical:**` ·
+`**Fix:**` · `**Fingerprint:**` · `**Last-checked:**`, then optional `**Confidence:**`
+(`verified | inferred | unverified-from-repo`, absent means `verified`), then optional
+`**Deployment-state:**` when the fix only counts once it is live, then optional `**Fix-attempt:**`, written by whoever implements the fix (craft-fix or a person), never by an audit. Number NNN per scope and domain.
 
+- One finding per defect: list the first five places, then a count. Different defects in one file are
+  separate findings.
+- A serious problem that belongs to another domain gets no finding here. Name it with file, line and
+  consequence under "Seen outside this domain" in your reply, never in `findings.md`. An item that says
+  "run alone, report it" is the exception.
+- A finding needs a consequence for a user or the owner at the project's current stage, shown in the repo.
+  Preferring another setup is not one.
+- Every item can be checked by reading code. If the deciding value is outside the repo, use
+  `unverified-from-repo` instead of guessing.
+- The slug in each item is its suggested fingerprint `class`.
+
+- [ ] **Authentication.** List every handler, action and function. Each calls the shared helper before any
+      query or write, or is marked public; login, signup and password reset are public by nature.
+      A session or API-key lookup in the database is fine, as is repeating the helper call. Flag unchecked
+      nullable helpers and ids taken from the request as identity (either, where it lets a user act on
+      another's record, is `craft-security`'s), and Next.js apps that check the login only in `proxy.ts` or `middleware.ts`
+      (`missing-authn`; a permission check made only there is `craft-security`'s, or yours when it is not in the run) → `references/auth.md § The shared helper, § Finding the auth mechanism,
+      § Tenant resolution, § Quick-reject checklist` (Next.js: also `§ Next.js proxy and runtimes`; hosted:
+      `§ Edge functions and database functions`)
+- [ ] **Permission check cannot be skipped.** Follow client-supplied ids to the query. A record another user
+      or team can read or change today is `craft-security`'s alone: name it with file and line, first under
+      "Seen outside this domain", and write no finding for that gap. Flag 🟡, once, a structure where nothing
+      requires the caller's context, only for a gap nobody can reach today, such as a helper that skips the
+      check but has no exposed caller (`authz-check-skippable`). If `craft-security` is not part of this
+      run, apply the two standards under "The request, in order", lists, exports and bulk updates included,
+      report the reachable records too (a gap inside a database policy, grant, view or SQL function is `craft-db`'s when that skill is in the run), and say in the report that no security audit ran → `references/auth.md
+      § Making the authorization check unskippable, § Tenant resolution`
+- [ ] **Server Actions** (Next.js and similar; else N-A). Search for `use server`. Each action, or
+      the server-only function it calls, reads the session, checks ownership, parses its arguments and
+      returns only needed fields. A page-level check does not count. Class by what is missing
+      (`missing-authn`, `authz-check-skippable`, `missing-input-validation`); a reachable ownership gap, or a permission check made only in middleware or Proxy, follows the
+      item above; a query RLS still scopes is `craft-db`'s when it runs → `references/auth.md § Server Actions`
+- [ ] **Input.** Body, query, path, action and function arguments go through a schema. Flag casts, raw bodies
+      given to the ORM and missing maximums. A price, plan or role taken from the request is
+      `craft-security`'s finding: name it under "Seen outside this domain" (rule: `craft-security` →
+      `references/authz.md`) (`missing-input-validation`) → `references/validation.md § Parse at the edge,
+      § What to parse, § Coercion and unknown fields, § Quick-reject checklist`
+- [ ] **Uploads and body size** (N-A when the platform sets the limit and there are no uploads; name the
+      limit). Direct-to-storage uploads: bucket limits and a path fixed to the user. Self-hosted: a cap at
+      the HTTP layer (`missing-upload-limit`) → `references/validation.md § Body size, § File uploads`
+- [ ] **Error contract.** Invalid input is a 4xx, not a 500. No stack, SQL or provider message reaches the
+      client. One shape across routes; RFC 9457, FastAPI's `detail` and `422` count as one. On Express 4,
+      flag async handlers with no wrapper (`wrong-error-status`, `error-internals-leaked`,
+      `inconsistent-error-shape`, `unhandled-async-error`) → `references/error-contract.md § The envelope,
+      § The code registry, § Status codes, § Mapping exceptions to responses,
+      § Where the handler is registered, § What must not reach the client,
+      § Quick-reject checklist`
+- [ ] **Repeats are safe.** For each endpoint and job that charges, sends, creates or toggles: what happens on a
+      double-click, a retry, and a timeout after the provider acted? Look for a unique constraint or a key
+      scoped to the caller. Flag timeouts recorded as failures, and read-then-act status checks
+      (`side-effect-no-idempotency`). A balance or counter changed by read-then-write is `craft-db`'s
+      `lost-update-race`: name it under "Seen outside this domain" →
+      `references/side-effects.md § Idempotency keys,
+      § Idempotency record in Postgres, § Handlers that run twice, § Quick-reject checklist`
+- [ ] **Order of effects.** Network calls and enqueues to a separate queue come after commit. A queue in the
+      same database may enqueue inside. Flag promises without `await` in serverless handlers
+      (`side-effect-before-commit`, `unawaited-side-effect`) → `references/side-effects.md
+      § Order: commit, then act, § No queue yet, § The outbox,
+      § Quick-reject checklist`
+- [ ] **Outside failures are noticed.** Search for unread `{ error }` results (`supabase-js`, Resend),
+      unchecked `response.ok`, `catch` blocks that continue, outside calls with no timeout (`fetch`, email or SMS SDK calls a request or job waits on; a model's: Scope), and local state that says
+      "cancelled" or "paid" without the provider (`false-success` when the caller is told it worked,
+      otherwise `outside-failure-ignored`; `missing-timeout`) → `references/side-effects.md § Outside calls,
+      § Quick-reject checklist`
+- [ ] **Incoming webhooks** (N-A if none, except the paid-access sentence for an app that sells subscriptions). The signature is verified over the raw body before any parsing or
+      write, old timestamps are refused where the scheme has them, and the event id is stored under a unique
+      constraint together with the work. No reliance on order; 2xx only after storing
+      (`webhook-not-verified`, `side-effect-no-idempotency`). Paid access ends when the subscription ends:
+      cancel and expiry events are handled, or access is checked against the live status (`entitlement-not-revoked`). An event row committed before an effect that calls another service is this item's (the retry is skipped as seen); before an effect made only of database writes it is `craft-db`'s `non-atomic-write`, named under "Seen outside this
+      domain" (an inbox a worker drains, marking each row done with its effect, is neither) → `references/auth.md § Incoming webhooks,
+      § Webhook handler example, § Quick-reject checklist`
+- [ ] **Jobs and schedules** (N-A if none). Handlers tolerate a second run, a schedule runs once per window,
+      it is defined in the repo, HTTP cron routes check a secret, and exhausted retries raise an alert
+      (`job-not-repeatable`, `schedule-not-in-repo`, `unprotected-cron-route`, `silent-job-failure`; a worker
+      whose error tracking never starts is `craft-observability`'s `no-error-tracking`: hand it on) →
+      `references/side-effects.md § Handlers that run twice, § Scheduled work`
+- [ ] **Email and SMS** (N-A if none sent). Bounces and complaints are suppressed by the provider (then OK) or
+      by the app. If it sends marketing: every send path checks the suppression list, unsubscribe works
+      without login, consent is stored with a timestamp. A mechanism that exists but fails is a finding here;
+      one that is missing altogether goes to `craft-compliance` under "Seen outside this domain"
+      (`no-email-suppression`, `marketing-email-no-unsubscribe`, `missing-consent-record`) →
+      `references/side-effects.md § Email and SMS`
+- [ ] **Rate limiting.** Sending, exports, payments and signed-in forms have a limiter before the handler, with a
+      shared counter and a key the client cannot forge. Signed-in routes are limited by the verified user id; an
+      IP-only rule does not. A platform or firewall rule counts if its key does. Login limits, and no-login forms that send or write,
+      belong to `craft-security`, edge capacity to `craft-infra`, model routes to `craft-ai` (an IP-only limit there included); a limiter that
+      exists but does not work, off those routes, is recorded here (`missing-rate-limit`, `rate-limit-ineffective`) →
+      `references/api-design.md § Rate limiting`
+- [ ] **Collections and responses.** Server lists that can realistically grow large have a server-side
+      maximum; a platform row cap counts as one, and then the defect is a list it cuts off silently, 🟡.
+      Responses name their fields instead of returning whole rows. No state change on `GET`
+      (`unbounded-list`, `excess-data-in-response`, `state-change-on-get`) → `references/api-design.md
+      § Routes and responses, § Collections need a maximum,
+      § Changing a published API`
+- [ ] **CORS wiring** (N-A when only the same origin calls the API). The middleware runs on the routes that
+      need it, before authentication, so preflight requests succeed. Which origins are allowed:
+      `craft-security` → `references/headers-cors.md` (`cors-wiring-broken`)
+- [ ] **Consistency and layering.** One validation library, one auth helper, one error shape. Inline queries
+      alone are no finding; a rule copied into several handlers is 🟢, 🟡 where copies differ; untested
+      money logic 🟡 (`inconsistent-layering`) → `references/api-design.md § Where the logic lives`

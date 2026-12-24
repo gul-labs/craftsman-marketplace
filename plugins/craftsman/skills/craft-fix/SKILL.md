@@ -1,153 +1,156 @@
 ---
 name: craft-fix
 description: >-
-  The Craftsman standard for driving fixes against an existing `craft-audit` workspace — "fix the
-  findings", "fix SEC-003", "work through the audit", "start the climb". An ACTION skill, not a
-  domain: it picks findings off the master tracker's climb sequence, re-verifies each is still real,
-  gets the user's approval, and executes a batched fix with a regression test — it never re-audits
-  or re-ranks. Fires with no finding ID named ("start the climb" means the top 5 open items) and on
-  handoffs like "regression test for finding X" or "work on TEST-004".
-  REQUIRES an existing `.craftsman/` workspace at the project root. Without one, a scoped fix
-  request goes to the relevant domain craft skill and a whole-project assessment goes to
-  `craft-audit` first.
+  Fixes findings from an existing craft-audit workspace: "fix the findings", "fix SEC-003", "fix the
+  first one", "fix the security issues you found", "fix the top five", "keep going", "work through the
+  audit", "start the climb", "work on TEST-004", or a regression test for a finding. When
+  `.craftsman/` exists and the request refers to something the audit found, this skill applies rather
+  than the domain skill, so the fix is approved and recorded. It takes findings in the audit's order,
+  re-verifies each against the current code, gets the user's approval, then fixes in batches with
+  regression tests; it does not re-audit or re-rank. Requires `.craftsman/` at the project root:
+  without it, a scoped fix goes to the relevant craft domain skill and a whole-project assessment to
+  craft-audit. Checking whether earlier fixes held is also craft-audit.
 ---
 
-# Craftsman Fix — driving fixes off an audit
+# Craftsman Fix
 
-`craft-audit` finds and ranks; this skill **fixes**. It reads the `.craftsman/` workspace
-another run already built, re-verifies the picks are still real, gets sign-off, and executes a
-tightly scoped batch — then hands back to a re-run of `craft-audit` to confirm. It never
-re-audits, never re-ranks, and never marks a finding `fixed` itself — only a fresh audit run can do
-that, because "not seen ≠ fixed" is the whole point of the tracker.
+`craft-audit` finds and ranks; this skill fixes. It takes findings from the `.craftsman/` workspace,
+checks they are still real, gets approval, fixes them with tests, and hands back to `craft-audit` to
+confirm. It changes the user's code, so approval comes before the first edit.
 
-**Handoffs (state both explicitly when this skill doesn't fire):**
-- No `.craftsman/` at the project root → this skill does not apply. A scoped, no-audit fix request
-  goes straight to the relevant domain craft skill. A whole-project assessment goes to
-  `craft-audit` — run that first, then come back here.
-- `.craftsman/` exists but the user wants a *new* assessment, not a fix → that's `craft-audit`
-  re-run territory, not this skill.
+## Rules that hold for the whole run
+
+**Ask and wait for a yes before:**
+
+- editing project files (the yes covers the findings it names, nothing else);
+- adding or upgrading a dependency, a test runner included;
+- running a migration against a real database;
+- deleting data;
+- any git commit or push;
+- changing production config or deploy settings, or anything else that touches production.
+
+**No approval needed:** reading, searching, re-verifying a fingerprint, running the project's
+existing test and lint scripts, and writing inside `.craftsman/`. If one of those scripts would reach
+a real database or a live or paid service, ask first.
+
+**Never set a finding to `fixed`, and never edit `Last-checked`.** Only a `craft-audit` re-run that
+looks again and reviews the diff does that, because the session that wrote a fix is a poor judge of
+whether it works.
+
+**The tracker's order stands.** Take from the top of the climb sequence; no re-ranking for ease or
+file proximity.
+
+**Other craft skills' files** are in sibling folders: craft-audit's are under `../craft-audit/`,
+next to this skill's folder.
+
+**Without `.craftsman/`** this skill does not apply: a scoped fix goes to the relevant craft domain
+skill, a whole-project assessment to `craft-audit`. A new assessment, or checking whether earlier
+fixes held, is a `craft-audit` re-run.
 
 ## The loop
 
-Depth for every step lives in `references/fix-protocol.md` — this is the compact sequence.
+Read `references/fix-protocol.md` before step 1; it holds the method for each step.
 
-0. **Precheck.** Locate `.craftsman/` at the project root.
-   - Missing → stop. Tell the user to run `craft-audit` first (give them the trigger phrase,
-     e.g. "is my app production-ready").
-   - **Concurrency marker (mandatory before any mutation).** If `.craftsman/.run-in-progress`
-     exists, an audit is claiming the workspace (or left a stale marker). **Refuse by default** —
-     do not mutate `findings.md`, the master tracker, or any other `.craftsman/` artifact. Warn the
-     user: either wait for the audit to finish (marker deleted on successful step 8), or treat the
-     marker as stale only if they confirm the prior audit was abandoned. Proceed past the marker
-     **only** on explicit user override after they acknowledge the race risk (fixer and auditor both
-     writing findings/tracker). Prefer refuse; override is the exception. → `craft-audit` →
-     `references/workspace.md` § Concurrency marker
-   - Present but stale → quantify it, don't eyeball it: run the same stamp comparison as
-     `craft-audit` → `references/rerun.md` Part 1 (`git diff --name-only <stamp>..HEAD` against
-     the workspace's stamped commit). If the changed files intersect the scopes of the findings the
-     user is about to pick, recommend a `craft-audit` re-run first. If they don't intersect,
-     proceed — "many commits behind" alone isn't a reason to stop. The user may override and proceed
-     anyway even when scopes intersect — record that they did.
-   - **Check for declared gated surfaces (optional, no setup required).** In precedence order: (a)
-     `.craftsman/gated-surfaces.md` if the user wrote one, (b) a statement in the project's own
-     `CLAUDE.md`/`AGENTS.md`/README, (c) the user saying so in chat this session. Find none of the
-     three → nothing changes, proceed as below. → `references/fix-protocol.md` "Gated surfaces"
+0. **Precheck.**
+   - No `.craftsman/` at the project root: say that `craft-audit` runs first ("is my app
+     production-ready") and stop.
+   - `.craftsman/.run-in-progress` exists: another run claims the workspace, so change nothing yet.
+     Say what the marker holds (untouched for over an hour is probably a leftover) and continue only
+     after the user confirms that run is abandoned. → `craft-audit` → `references/workspace.md`
+     § Concurrency marker
+   - **Claim the workspace.** Write your own marker (`craft-fix`, date, time, session label, current
+     step) before the first write to `.craftsman/`, and refresh it at each step.
+   - **Overdue checks.** A 🔴 finding whose latest `Fix-attempt` is over 7 days old and unverified
+     comes first: say so and offer the targeted re-check (`craft-audit` → `references/rerun.md`).
+     Start a new set after that, or after the user defers it; record the reason and date in the
+     tracker's Verification follow-up table.
+   - **Staleness.** Compare the workspace stamp with the working tree, uncommitted work included. If
+     changed files touch the scopes of the findings in play, recommend a `craft-audit` re-run; the
+     user may decline. → fix-protocol "Staleness"
+   - **Gated surfaces.** Check `.craftsman/gated-surfaces.md`, the project's
+     `CLAUDE.md`/`AGENTS.md`/README, and what the user said in chat.
 
-1. **Parse the invocation.** A finding ID (`SEC-003`, `root-SEC-003`) → that one finding. A domain
-   name ("fix the security findings") → that domain's open findings. Nothing named → the top 5 open
-   items from the master tracker's **climb sequence**, in its existing order. The climb sequence is
-   canonical — never re-rank it here; only drop an item whose fingerprint no longer matches `HEAD`,
-   and report each drop as "likely already fixed/drifted — will be confirmed at next re-run" rather
-   than silently skipping it. → `references/fix-protocol.md` "Parsing the invocation"
+1. **Pick.** Eligible means `open` or `regressed` with no fix waiting for verification.
+   - A finding ID (`SEC-003`, `root-SEC-003`): that one.
+   - A domain ("fix the security findings"; compliance findings are domain `compliance`, IDs
+     `…-COMP-NNN`): the first 10 eligible there, in tracker order; say how many remain.
+   - Nothing named: the first 5 eligible climb-sequence rows.
 
-2. **Re-verify each candidate's fingerprint** against the current code before proposing anything —
-   an audit workspace can be stale even when it's not old enough to trigger step 0's staleness
-   warning. → `references/fix-protocol.md` "Fingerprint re-verification"
+   List the skipped `fix-attempted` rows in one line as waiting for verification, and offer a
+   targeted re-check.
 
-3. **Present the picks and wait.** One numbered row per candidate, tightest form that still carries
-   the batching:
+2. **Re-verify each pick** against the current code. Drop a defect that is no longer observable,
+   report it as "likely already fixed or moved, to be confirmed at the next re-run", and let the next
+   eligible row take its place.
+
+3. **Present and wait.** One row per pick:
+
    ```
    1. root-SEC-001 🔴 — anyone can open another customer's invoice by changing the URL · batch A (app/api/invoices/[id])
-   2. root-BE-004 🟡 — same route, missing input validation · batch A (app/api/invoices/[id])
-   3. root-OBS-002 🟢 — no logging on failed webhook deliveries · batch B (lib/webhooks)
+   2. root-BE-004 🟡 — same route, accepts any input · batch A
+   3. root-OBS-002 🟢 — failed webhook deliveries leave no trace · batch B (lib/webhooks)
 
    Approve all, or name a subset (e.g. "just 1 and 2")?
    ```
-   Do **not** start editing until the user approves — this is a hard gate, not a formality. The user
-   may approve a subset: unapproved picks are recorded in the step 7 stop summary as
-   "declined this round" — they are not "drops" (a drop is only a fingerprint mismatch, step 2) and are not
-   re-presented unless the user asks again.
 
-4. **Plan-first gate.** 🔴 findings touching auth, migrations, or data handling get a short written
-   plan (template in `references/fix-protocol.md`) that the user confirms before any edit lands.
-   Mechanical 🟡/🟢 findings go straight to execution. → `references/fix-protocol.md` "Plan-first gate"
+   Ask these in the same message when they apply:
+   - **Uncommitted work.** `git status --porcelain` shows changes in files a pick touches: name them
+     and ask whether to commit first (recommended), stash, or build on top. Otherwise the fix mixes
+     with that work and cannot be undone cleanly.
+   - **No test runner.** Propose the smallest one the stack supports as part of the first fix, and ask
+     (`craft-testing` → `references/strategy.md`).
+   - **No git.** Say there is no undo safety net and suggest `git init` with a first commit.
 
-   **Gated surfaces are stronger: never auto-fixed.** A finding whose file matches a declared gated
-   surface (step 0) is routed to a "requires human approval" bucket instead of the batch — present
-   the finding, risk, test plan, and rollback plan, then stop; do not edit. Approval to fix other
-   findings in the same pick-set is not approval to touch a gated one. Even with nothing declared,
-   treat payment/checkout/subscription/billing, identity and tenant isolation, and PHI/PII-handling
-   code with default suspicion — apply the plan-first gate even below 🔴. A one-line diff is not a
-   low-risk diff: a trivial-looking fix (e.g. adding a missing `await`) can activate dormant
-   enforcement code — see `references/fix-protocol.md` "Gated surfaces" for the worked example.
+   Unapproved picks are "declined this round" in the stop summary; raise them again only if asked.
 
-5. **Execute the approved batch.** Batch by surface — findings touching the same files/routes fix
-   together in one run; a rolled-up finding (see the tracker's Cross-cutting section) gets **one**
-   fix at its canonical owner, not one per surfaced domain. If the harness supports subagents, each
-   one receives **only** the finding record plus the domain reference(s) its `Fix:` line points to —
-   never the whole workspace. Fixer rules: minimal diff, match surrounding style, no drive-by
-   refactors, one regression test per fix (craft-testing's standard), report deltas only, re-verify
-   only the specific fingerprint it was given — never re-audit the domain. Mechanical, well-specified
-   fixes are safe to delegate to a cheaper model where the harness allows it; judgment-heavy fixes
-   (auth, migrations, data handling) stay in the main loop. → `references/fix-protocol.md`
-   "Batching by surface" · "The fixer subagent prompt contract"
+4. **Plan-first and gated findings.** Get a short written plan confirmed before editing for:
+   - 🔴 findings touching auth, migrations or data handling;
+   - at any severity, changes to how data is deleted, how consent is recorded or honoured, or what
+     marketing messages are sent, because a wrong fix creates the exposure it was meant to remove;
+   - payment or billing, identity, tenant-isolation and PHI/PII code.
 
-   **Order within a surface-batch (mandatory):**
-   1. Code change + regression test land in the working tree.
-   2. **Optional commit** — only if the user approves commits or repo convention auto-commits. Prefer
-      committing *before* the Fix-attempt line so the line can carry that commit's short SHA.
-   3. Append the Fix-attempt line (step 6) with the correct identity token — never invent a SHA.
+   A finding in a gated surface stays out of the batch at any severity: present finding, risk, test
+   plan and rollback, and stop until the owner explicitly approves that change. A small diff can still
+   be a high-risk one. → "Plan-first gate"
 
-6. **Track the attempt, don't flip status.** Append a
-   `**Fix-attempt:** <date> · <identity> · <one-line what changed>` line to the finding record in its
-   `findings.md`. **Identity rules:**
-   - If a commit landed for this batch → use that commit's **short SHA**.
-   - If the user declined commit / no commit yet → use the literal token `working-tree` (not the
-     pre-change `HEAD` SHA — that misrepresents where the fix lives). After a later commit, a
-     follow-up can update the line, or the next Fix-attempt can reference the real SHA.
-   Status stays `open` — **never** set it to `fixed` here; only a `craft-audit` re-run's fingerprint
-   diff does that ("not seen ≠ fixed"). Do not touch `last-checked` — that field means "last
-   re-verified by an audit run," not "a fixer touched code." Also update the display metadata in
-   `master-tracker.md`'s climb sequence: its Status cell becomes `open · fix-attempted <YYYY-MM-DD> ·
-   verification due <date>` (🔴 7 days, 🟡 14, 🟢 next release or 30 days).
-   That row lives at the **canonical owner** — a rolled-up child has no climb-sequence row of its own
-   (per `craft-audit` → `references/workspace.md`'s Cross-cutting section), so a fix on a rolled-up child still updates only the
-   canonical owner's row; both records still get their `Fix-attempt` lines per the rollup-annotation
-   rule. This is tracker **display** metadata only — counts and readiness grades are unchanged, and a
-   re-run resolves it either way; the spec for this cell lives in `craft-audit` →
-   `references/workspace.md`, not restated here. It keeps "where are we?" answers honest between
-   runs. → `references/fix-protocol.md` "The Fix-attempt annotation"
+5. **Execute the approved set**, one surface-batch (findings touching the same files) at a time, in
+   this session unless "Delegating a batch" says a subagent is worth it. A rolled-up finding is fixed
+   once, at its canonical owner. Before the first edit, run the project's test and lint scripts to
+   learn what already fails. For each batch:
+   1. Change the code (minimal diff, surrounding style, no drive-by refactors) and add one repeatable
+      regression test per fix to `craft-testing`'s standard. Only if the owner declined a test runner:
+      check by hand, and record in the `Fix-attempt` line that no repeatable test exists and why. A 🔴 fix to
+      access control, money or deletion is not verified that way: the line calls the check not repeatable,
+      and the remediation review stays `pending` with that reason.
+   2. Run the project's test and lint scripts.
+   3. Commit, if the user said yes.
+   4. Record the attempt (step 6).
 
-7. **Stop.** After the approved batch: run the project's test/lint gate, confirm the findings files
-   were updated with their Fix-attempt lines, and summarize — what was fixed, what tests were added,
-   what was skipped and why. One approved pick-set per invocation — execute it surface-batch by
-   surface-batch to completion; do not start a new pick-set uninvited. (Commits already preferred in
-   step 5 when approved — if a batch still has uncommitted work, ask once more here; never force.)
-   Then hand off with the real cost framing, not a bare "re-run the audit": a verification run is
-   scoped, not a full re-audit — the staleness rules in `craft-audit` → `references/rerun.md` only re-run
-   the domains whose files actually changed, typically minutes; and its "User-scoped re-runs and fix
-   verification" section supports a targeted run that re-checks just the findings carrying this
-   session's Fix-attempt lines, reviews their remediation diffs, and can flip only cleared findings
-   to `fixed`. Give the user both options —
-   minutes, not another full audit. → `references/fix-protocol.md` "Stopping rule"
+   If the check fails because of this change, fix it or undo this batch's own edits, leaving the rest
+   of each file as it was. A fix that fails its own test gets no `Fix-attempt` line. A failure that
+   was there before the change is reported, and the run continues.
+
+6. **Record the attempt** in the finding's record:
+   `**Fix-attempt:** <date> · <identity> · <one line: what changed>`
+   `<identity>` is the short SHA of the batch's commit, or the literal `working-tree` when
+   uncommitted. The status in the heading stays as it is. In `master-tracker.md`, the climb-sequence
+   Status cell becomes `open · fix-attempted <YYYY-MM-DD> · verification due <date>` (🔴 7 days,
+   🟡 14, 🟢 next release or 30 days). → "The Fix-attempt annotation", "Rollup handling"
+
+7. **Stop and hand off.** Delete your marker. Report what was fixed, what tests were added, what was
+   skipped and why, and what is still uncommitted. Offer verification at its real cost: a targeted
+   re-check of this session's fixes, or a re-run of the changed domains, not another full audit. A
+   new set starts only when the user asks ("keep going"). → "Stopping rule"
 
 ## Reference index
 
 | Task | Load |
 | ---- | ---- |
-| **Full fix workflow**: staleness decision, fingerprint re-verification, batching-by-surface and disjoint-file-ownership rules, rollup handling, plan-first template, fixer subagent prompt contract, Fix-attempt annotation format with a worked example, stopping rule, quick-reject table | `references/fix-protocol.md` |
+| Read before step 1: picking, staleness, re-verification, batching and parallel fixers, rollups, plan template, gated surfaces, fixer brief, Fix-attempt annotation, stopping checks | `references/fix-protocol.md` |
 
-For the finding record format, status vocabulary, and fingerprint identity model this skill consumes
-(and never redefines), load the `craft-audit` skill's `workspace.md`. For the climb sequence and
-severity tiers, load the `craft-audit` skill's `prioritization.md`. For the staleness procedure
-referenced in step 0, load the `craft-audit` skill's `rerun.md`.
+From craft-audit, when a step needs it:
+
+- Record format, status words, fingerprint, marker: `craft-audit` → `references/workspace.md`
+- Tracker layout (Status cell, Cross-cutting, Verification follow-up): `craft-audit` → `references/templates.md`
+- Climb sequence and severity tiers: `craft-audit` → `references/prioritization.md`
+- Staleness and targeted verification: `craft-audit` → `references/rerun.md`

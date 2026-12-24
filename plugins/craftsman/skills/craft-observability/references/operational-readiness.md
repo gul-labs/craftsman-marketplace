@@ -1,41 +1,77 @@
 # Operational Readiness
 
-The four pillars make a *service* observable: you can see errors, logs, metrics, and SLO burn. They
-do not, on their own, tell you whether the thing customers pay for actually completed. A service can
-be green on every infra panel while every customer's job is stuck in `processing`, or finished with
-no report ever generated. **Operational readiness is the gap between "the service is instrumented"
-and "a human can operate it": the core business transaction is visible end to end, stuck and
-half-finished work is detectable, a named person receives alerts, and the whole loop has been proven
-once by deliberately breaking it.**
+A service can be green on every chart while each customer's job is stuck in `processing`. **This file
+covers the gap between "the service is instrumented" and "a person can run it": something outside
+notices when it is down, the core transaction is visible, stuck work is found, a named person gets the
+alert, and the whole loop has been proven once.**
 
-**Applicability (persona gate).** This file scales down. A solo builder with ten users still needs
-the transaction lifecycle visible, a stuck-work query, and one tested notification path — that is
-maybe two hours of work. They do not need a rotation, an ack SLA, or a formal game-day cadence.
-Mark team-shaped items partial/N-A with a one-line reason rather than inventing pager theater; see
-`slo-alerts.md` for the same gate applied to SLOs.
+**It scales down.** A solo builder with ten users needs an uptime check, a heartbeat per job, a stuck-work
+query and one tested alert. They do not need a rotation, an ack rule or game
+days. Mark team-shaped items N-A with a one-line reason.
 
-> **Scope split.** This file owns the *business transaction* layer and the *human* layer: naming the
-> core transaction, instrumenting its lifecycle, detecting stuck/missing-terminal work, the on-call
-> and runbook contract, the acceptance drill, and history-backed readiness measurement. The
-> mechanics it builds on live elsewhere: event/log shape is `logging.md`, error capture is
-> `sentry.md`, panels and datasources are `grafana.md`, SLI/SLO/burn-rate construction and runbook
-> *linking* are `slo-alerts.md`. Why a job can silently vanish in the first place — transaction
-> boundaries, enqueue-after-commit, idempotency, outbox — is **`craft-backend`** →
-> `side-effects.md`. Liveness/readiness probe construction and queue-handler runtime concerns are
-> **`craft-infra`** → `runtime-health.md`; deploy gates are **`craft-infra`** → `ci-cd.md`.
+> **Scope split.** This file owns outside checks, the core transaction, the human loop, the drill and
+> availability history. Log shape is `logging.md`, error capture is `sentry.md`, burn-rate alerts and
+> per-alert runbooks are `slo-alerts.md`. Why a job vanishes (transactions, outbox, idempotency) is
+> `craft-backend` → `side-effects.md`. Probes and schedulers are `craft-infra` → `runtime-health.md`.
 
 ---
 
 ## Contents
 
+- [Outside checks: uptime and heartbeats](#outside-checks-uptime-and-heartbeats)
 - [Name the core transaction first](#name-the-core-transaction-first)
 - [Instrument the lifecycle](#instrument-the-lifecycle)
 - [Detect stuck and half-finished work](#detect-stuck-and-half-finished-work)
+- [Stuck-work queries and thresholds](#stuck-work-queries-and-thresholds)
 - [The human loop](#the-human-loop)
 - [Prove the loop: the acceptance drill](#prove-the-loop-the-acceptance-drill)
+- [Auditing the drill](#auditing-the-drill)
 - [Measure readiness from retained history](#measure-readiness-from-retained-history)
 - [Be honest about coverage](#be-honest-about-coverage)
 - [Quick-reject checklist](#quick-reject-checklist)
+
+---
+
+## Outside checks: uptime and heartbeats
+
+These come first, before launch. They are cheap, and they are the only signals that still work when the app
+cannot start, the domain has expired, or the scheduler has stopped.
+
+**Uptime check.** A service outside your host requests the real public domain every few minutes.
+
+- It checks for text that only a working page contains. A 200 with an error screen or an empty shell looks
+  healthy to a status check.
+- One check covers the front page, and a second covers a route that reads the database. That route returns
+  only a status (`craft-infra` → `runtime-health.md`).
+- It alerts a phone after two failed checks in a row, so that one network blip does not wake anyone. This
+  is a Craftsman starting default.
+- It also watches certificate and domain expiry, where the tool offers it.
+
+**Heartbeat (dead-man check).** A job that stops running raises no error, so the alert has to come from
+silence. The job reports in after each successful run, and the monitor alerts when a report is late.
+
+```ts
+// @sentry/node: wraps a scheduled job. Heartbeat URLs from uptime services do the same.
+await Sentry.withMonitor('nightly-invoices', () => runNightlyInvoices(), {
+  schedule: { type: 'crontab', value: '0 3 * * *' },
+  checkinMargin: 15, // minutes late before it counts as missed
+  maxRuntime: 60,    // minutes before it counts as hung
+  timezone: 'UTC',
+});
+```
+
+In Sentry, also create an alert for the monitor, or a missed run is recorded and nobody is told. With a
+plain heartbeat URL, call it at the end of the job, only on success. For `pg_cron` or Supabase jobs, query `cron.job_run_details` from the
+check, or let the job's last step call the heartbeat URL.
+
+**Dependencies.** When a dependency is down, that must show in at least one place a person looks: the error
+tracker, a health endpoint that the uptime check reads, a log alert or a metric. One is enough. A fallback
+that hides the failure from everyone is the defect.
+
+**In an audit:** list the scheduled jobs from `vercel.json`, `pg_cron` migrations, workflow `schedule:`
+blocks, Cloudflare triggers and queue repeat options, then look for a check-in in each. Uptime monitors are
+often set up only in a dashboard: with no trace in the repo, ask, and follow the dashboard rule (craft-audit
+`workspace.md`, class `unconfirmed-dashboard-settings`) rather than claiming there is none.
 
 ---
 
@@ -69,6 +105,18 @@ dashboard: a status/state enum column, a workflow or queue name, a `*_runs` / `*
 `*_orders` table with timestamps. If the app has a background worker, the transaction almost
 certainly lives there — the HTTP layer just starts it.
 
+**When a webhook drives it** (Stripe checkout, an inbound email, a signature service), there may be no
+status row at all. The provider holds the truth, so the stuck-work query has nothing to read. The signals
+are then:
+
+- webhook deliveries that failed, from the provider's dashboard or your own handler's error count;
+- a reconcile check: list what the provider says is paid in the last day and compare it with what the
+  database granted. A paid order with no access is the terminal-without-artifact case;
+- a stored event id and time, so that "when did the last webhook arrive?" has an answer.
+
+**When there is a choice,** take the transaction whose failure costs a customer money or data. Cover the
+second one if the product has two.
+
 **Multi-tenant note:** the same query, sliced by tenant/account, answers "is it broken for
 everyone or for one customer?" That slice is worth building once and reusing.
 
@@ -83,10 +131,10 @@ must exist.
 2. **A completion event** — with the same ids, `durationMs`, and the terminal state. Level depends
    on which kind of failure it is (below): `info` for success and for expected business outcomes,
    `error` only when the system itself failed, with `err.{type,message,code}`
-   (`logging.md § Structured error logging`).
+   (`logging.md § Structured error logging`; for a database error, the type and code without the message).
 3. **A counter or histogram** per terminal state, so rate and latency are queryable without a log
-   scan (`logging.md § Log vs metric vs trace`). On a long-lived worker that is a Prometheus
-   counter; on serverless it is OTLP or the vendor SDK — `serverless-vs-server.md` decides which.
+   scan. A small app can count with a committed SQL query instead. Beyond that,
+   `serverless-vs-server.md` says which kind of counter fits the runtime.
 
 **Two kinds of failure, two destinations.** A run that ends `failed` because the customer uploaded
 an unreadable file, the card was declined, or validation rejected the input is an *expected business
@@ -102,7 +150,9 @@ malformed-request `400` is your outage or your bug wearing a client-error code
 (`logging.md § Structured error logging` has the same warning). This is the typed-outcome
 discipline `craft-backend` → `error-contract.md` applies at the API boundary, applied here to
 background work. If the schema can't currently tell the two apart, that's a finding in itself —
-a `failure_reason` or `failure_class` column is the fix.
+a `failure_reason` or `failure_class` column is the fix. On a hosted backend, access rules, triggers
+and a small single-call function are not server-side business logic: with nothing else on the server,
+this check is N-A.
 
 **Stage-level detail only where a stage can fail independently.** If the report step can fail while
 the analysis step succeeded, the report step needs its own success/failure signal. Otherwise a
@@ -138,6 +188,27 @@ Both are cheap to detect from the database you already have. **Commit the querie
 `docs/ops/sql/<transaction>-ops.sql` or equivalent — not as prose in a runbook. A query pasted into
 a doc gets stale; a committed file gets reviewed, reused by the runbook, and can be pointed at by a
 dashboard or a cron check.
+
+**Then give the query somewhere to run.** In rough order of cost:
+
+| Where | When it fits |
+| --- | --- |
+| Runbook query a human runs during triage | Minimum bar — always do at least this |
+| Scheduled job that emits a gauge (`stuck_runs`, `terminal_without_artifact`) | Once the metrics layer exists; alerts ride the gauge like any other |
+| Dashboard panel via a SQL-capable datasource | When the datasource is already provisioned (`grafana.md`) |
+
+The gauge is the goal, but a committed query plus a runbook step beats a gauge that nobody built.
+
+**Run the check at least as often as the threshold it enforces.** A two-hour limit checked once a day leaves
+a day of blindness. On serverless, keep it quick and safe to run twice, and give it a heartbeat of its own:
+a check that stopped looks exactly like a healthy system.
+
+**Cancellation is not failure.** Keep user-cancelled runs out of the failure numerator or the
+success rate lies — the same distinction `slo-alerts.md` draws between client and server errors.
+
+---
+
+## Stuck-work queries and thresholds
 
 ```sql
 -- docs/ops/sql/audit-run-ops.sql  (Postgres; adapt table/column names to the schema you discovered)
@@ -218,28 +289,6 @@ time one manual end-to-end run and take ten times it. Record the number as provi
 comment, and revisit once real durations exist. A generous stuck check catches a dead worker; no
 stuck check catches nothing.
 
-**Then give the query somewhere to run.** In rough order of cost:
-
-| Where | When it fits |
-| --- | --- |
-| Runbook query a human runs during triage | Minimum bar — always do at least this |
-| Scheduled job that emits a gauge (`stuck_runs`, `terminal_without_artifact`) | Once the metrics layer exists; alerts ride the gauge like any other |
-| Dashboard panel via a SQL-capable datasource | When the datasource is already provisioned (`grafana.md`) |
-
-The gauge is the goal, but a committed query plus a runbook step beats a gauge that nobody built.
-
-**The scheduler is not a detail — and it is `craft-infra`'s to get right.** A check that runs less
-often than the threshold it enforces isn't detection: a two-hour stuck threshold polled once a day
-means up to a day of blind spot, so **poll at or below the threshold you're enforcing**. On
-serverless platforms the scheduler carries its own constraints — function-duration caps that a
-scanning query can exceed, at-least-once or skipped invocations, overlapping runs, and plan-level
-limits on cadence — so the check must be quick, idempotent, and itself monitored. A silent cron that
-stopped firing looks exactly like a healthy system. Hand the scheduling mechanics to **`craft-infra`**
-→ `runtime-health.md` and `scale-resilience.md`; keep the query and its threshold here.
-
-**Cancellation is not failure.** Keep user-cancelled runs out of the failure numerator or the
-success rate lies — the same distinction `slo-alerts.md` draws between client and server errors.
-
 ---
 
 ## The human loop
@@ -259,7 +308,7 @@ be written down — in the repo, next to the code, not in someone's head:
 The decision tree is the highest-value paragraph in any runbook. It is short by design:
 
 ```
-1. Is the app up?            → health/ready endpoint, hosting status page
+1. Is the app up?            → uptime check, then the hosting status page
 2. Are errors spiking?       → Sentry, last 1h, filtered to production
 3. Are transactions moving?  → runs-by-state query, last 1h vs the same hour yesterday
 4. Is work stuck?            → stuck query
@@ -267,17 +316,16 @@ The decision tree is the highest-value paragraph in any runbook. It is short by 
    None of the above red → likely a single-customer issue: slice by tenant id
 ```
 
-**Per-alert runbooks are `slo-alerts.md`'s job** (what this alert means, triage, common causes,
-escalation, safe silencing). This file's concern is that the *service-level* facts — who, where,
-which links, which queries — exist at all, and that the on-call layer is real before the alerts
-that depend on it are written.
-
 **Maturity ladder.** Solo pre-launch: you are the operator, the destination is a channel you'll
 actually notice away from the laptop (phone push, SMS — not an email folder), and there is no ack
 protocol and no escalation path. Write those two lines down and move on; do not invent an
 acknowledgement ritual with yourself. Once a second person could respond — a cofounder, a
 contractor, paying customers with expectations — add the named backup, the ack convention, and the
 escalation times, because now "someone saw it" is a real question.
+
+In an audit, a missing note in the repo is `verified`, 🟢 before launch and 🟡 with paying
+customers; where alerts route is set in a dashboard, so that
+half follows the dashboard rule.
 
 ---
 
@@ -290,7 +338,7 @@ watching.
 Run these before launch and after any change to the alerting path. Each has a success criterion, not a
 vibe:
 
-| Drill | How | Pass criterion |
+| Drill | How | Success criterion |
 | --- | --- | --- |
 | **Success path** | Run one real transaction end to end | Start and completion visible in logs + dashboard; the artifact exists |
 | **System failure** | Break the machinery, not the input — stub a dependency to throw, kill a step mid-run, point a client at a dead host | Failure lands in the error tracker *and* increments the terminal-state counter, with the transaction id attached and no payload leaked |
@@ -308,6 +356,13 @@ Two rules that decide whether the drill is worth anything:
 
 **Prefer a staging or off-peak run** for the destructive cases, and use a synthetic row rather than
 a real customer's job whenever the class of failure allows it.
+
+---
+
+## Auditing the drill
+
+**In an audit, do not run these.** From paying customers on, look for a recorded date and result. With
+none, write one 🟢 finding (`no-alert-drill`) that names the drill to run.
 
 ---
 
@@ -346,44 +401,26 @@ not required of an early-stage MVP.
 
 ## Be honest about coverage
 
-The failure mode at the end of an observability push is overclaiming — a dashboard that looks
-complete, a readiness doc that implies every SLI is instrumented, and a gap nobody discovers until
-the incident that lands in it.
-
-- **State the gap explicitly.** "Transaction success, stuck detection, and error rate are
-  instrumented; 30-day budget burn is computed manually each week; browser RUM is not wired" is a
-  usable status. "Observability: done" is not.
-- **Deep links beat fake graphs.** If a signal genuinely lives in another console — the hosting
-  provider's analytics, the workflow UI, a vendor dashboard — put a link row on the dashboard
-  pointing there. Do not build a panel whose query you know returns nothing; a "No data" panel
-  trains people to ignore panels (`grafana.md § Vanity panels`).
-- **Cut scope, not honesty.** Deferring browser RUM or multi-window burn alerts to next week is
-  fine and usually correct. Deferring them *silently* is what turns a known gap into an outage.
+State what is not covered: "transaction success, stuck work and errors are monitored; the error budget is
+worked out by hand each week; browser monitoring is not set up." That is a usable status, and
+"observability: done" is not. If a signal lives in another console, link to it instead of building a panel
+that will be empty.
 
 ---
 
 ## Quick-reject checklist
 
-- Dashboards and alerts cover infrastructure only — no signal for the transaction the product
-  exists to perform
-- Transaction states are logged but never counted, so "how many failed today?" needs a log scan
-- No stuck-work detection: a non-terminal row can age indefinitely with nothing firing
-- No terminal-without-artifact check on a transaction that promises an artifact
-- Stuck threshold picked by feel — no measured duration, no timeout/retry budget behind it — or one
-  blanket threshold covering both queue wait and execution
-- The stuck check is scheduled less often than the threshold it enforces, or the scheduler itself is
-  unmonitored
-- `status NOT IN (...)` used as the non-terminal filter, silently dropping NULL-status rows
-- The artifact check has a trailing window, so an unresolved violation ages out of the report
-- Success rate inferred from a mutable `status` column on a transaction that retries
-- Ops queries live only as prose in a doc — nothing committed, nothing runnable
-- Telemetry carries payload, prompts, or customer content instead of ids
-- Expected customer-input failures open error-tracker incidents, burying real bugs — or system
-  failures never reach the error tracker at all
-- Alerts exist with no named recipient and no destination anyone sees off-hours
-- The notification path has never been fired end to end to a human
-- No system-failure, business-failure, or stuck drill has been run; the loop is assumed, not proven
-- Readiness claimed from a green check with no retained history behind it
-- Two competing sources of truth for availability, neither declared canonical
-- Dashboard panels that render "No data" because the metric was never wired
-- Coverage described as complete when known SLIs are uninstrumented
+| Pattern | Fix |
+| --- | --- |
+| Customers are the monitoring: no outside check of the real domain | Uptime check on page content |
+| A scheduled job that would stop silently | A heartbeat with an alert |
+| Only infrastructure is watched | Signals for the core transaction |
+| No stuck check, or one guessed limit for waiting and running | Per-state thresholds from durations or timeouts |
+| `status NOT IN (...)` alone as the filter | Handle NULL status too |
+| Finished rows never compared with their promised result | Terminal-without-artifact query, with no time window |
+| Paid at the provider, not granted in the app, and nobody would know | Reconcile check |
+| Success rate read from a `status` column that retries overwrite | Count the transitions |
+| Queries only as text in a document | Commit them as a file |
+| Declined cards in the error tracker, or system failures missing from it | Split by a named list of codes |
+| Alerts with no named person, or never fired for real | Name one, and run the drill |
+| Availability claimed from a check that is green right now | One history that covers the window |

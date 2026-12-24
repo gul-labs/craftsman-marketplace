@@ -1,14 +1,23 @@
 # SLO Alerts
 
-Alerts that fire on raw resource metrics — CPU over 70%, heap > 2 GB — measure your infrastructure, not your users' experience. Users don't feel your CPU; they feel slow pages, broken checkouts, and failed API calls. The discipline: **define SLOs from user-facing SLIs, alert on burn rate against those SLOs, and treat any alert without a user-visible symptom or a linked runbook as noise to delete.** An alert that wakes someone up at 2 am should answer "users are hurting right now" — not "a gauge crossed a threshold."
+Users do not feel CPU load. They feel slow pages, failed checkouts and errors. **Alert when users are
+hurting, or when a named cause is about to hurt them, and delete the rest.**
 
-**Applicability (persona gate).** Multi-window burn-rate alerts, formal error budgets, and deploy-freeze
-policy are for services with **real traffic and on-call expectations**. A pre-launch or early MVP
-still needs Sentry + basic error visibility (high priority always) — it does **not** need a full SLO
-program. Mark full-SLO checklist items partial/N-A with a one-line reason when maturity is early;
-do not invent pager theater for a solo builder with no production users yet.
+**What applies when.**
 
-> **Scope split.** This file owns SLO definition, SLI selection, error-budget accounting, burn-rate (multi-window) alert construction, severity/routing, and runbook linking. The **metrics layer the alerts query** — Grafana dashboards, Prometheus/OTLP data sources, recording rules — is `grafana.md`. Error *capture and grouping* upstream of any metric is `sentry.md`. Log-based SLIs (where you can't get a counter from the metrics layer) are in `logging.md`. Deploy and health-probe gates that can halt a rollout before the error budget drains belong to **`craft-infra`** → `ci-cd.md` and `runtime-health.md`. What counts as an error in the first place — status codes, exception classes, graceful vs hard failures — is the contract defined in **`craft-backend`** → `error-contract.md`.
+| Stage | Alerting that is enough |
+| --- | --- |
+| Pre-launch, first users | Uptime check, missed-job alert, new-error alert from Sentry, quota alerts from the host |
+| Paying customers, light traffic | The above, plus a count threshold on the core transaction |
+| Steady traffic and someone on call | SLOs with multi-window burn-rate alerts, runbooks, an error-budget policy |
+
+Do not raise a finding because a project lacks something from a later row.
+
+> **Scope split.** This file owns SLIs, SLOs, burn-rate alerts and their recording rules, routing,
+> runbooks, early-warning causes, deploy markers and error-budget policy. Dashboards are `grafana.md`.
+> Log-based SLIs are `serverless-vs-server.md`. Uptime checks and heartbeats are
+> `operational-readiness.md`. The pipeline that reads the post-deploy signal is `craft-infra` →
+> `ci-cd.md`. What counts as an error is `craft-backend` → `error-contract.md`.
 
 ---
 
@@ -17,9 +26,11 @@ do not invent pager theater for a solo builder with no production users yet.
 - [Pick SLIs that proxy user pain](#pick-slis-that-proxy-user-pain)
 - [Set the SLO and calculate the error budget](#set-the-slo-and-calculate-the-error-budget)
 - [Burn-rate alerting (multi-window)](#burn-rate-alerting-multi-window)
+- [Sample: burn-rate rules](#sample-burn-rate-rules)
 - [Severity and routing](#severity-and-routing)
 - [Every paging alert links a runbook](#every-paging-alert-links-a-runbook)
-- [Alert on symptoms, not causes](#alert-on-symptoms-not-causes)
+- [Alert on symptoms, with named exceptions](#alert-on-symptoms-with-named-exceptions)
+- [Deploy markers and the post-deploy window](#deploy-markers-and-the-post-deploy-window)
 - [Error-budget policy](#error-budget-policy)
 - [Quick-reject checklist](#quick-reject-checklist)
 
@@ -36,15 +47,16 @@ A Service Level Indicator (SLI) is the ratio of *good events* to *total events* 
 | "Can I read my data?" | Read availability — successful reads / total reads |
 | "Did my payment go through?" | Critical-path success rate — checkout / payment / send scoped to the key flow |
 
-Avoid SLIs that don't map to user perception: internal queue depth, worker thread count, connection pool fill — these are inputs to a problem, not the problem itself. An SLI must be computable from an observable counter (e.g. `http_requests_total{status=~"5.."}` in Prometheus, span error rates in OTLP, or a log-derived counter). Discover what your stack emits before deciding — `grafana.md` covers the datasource setup.
-
-A service may have *multiple* SLIs covering different user journeys (read path vs write path, public API vs webhook delivery) — track them separately rather than averaging them together and hiding a broken write path behind a healthy read path.
+Queue depth, worker count and pool fill are inputs to a problem, not the problem. An SLI has to be
+computable from a counter you really emit, so look before you choose. Track separate journeys (read and
+write, API and webhooks) separately, or a healthy read path hides a broken write path.
 
 ---
 
 ## Set the SLO and calculate the error budget
 
-An SLO is a target for the SLI over a rolling window, e.g. "99.5% of HTTP requests succeed over 28 days." Set it at the level that reflects what users genuinely notice, not the highest number that sounds impressive. An SLO you can't meet without heroics costs more in alert fatigue than it saves.
+An SLO is a target for the SLI over a rolling window: "99.5% of requests succeed over 28 days." Choose
+the level users notice, not the highest number that sounds good.
 
 **Error budget** is the headroom the SLO permits:
 
@@ -55,8 +67,6 @@ error_budget_per_window = (1 - SLO_target) × total_events_in_window
 # budget = 0.005 × 28,000,000 = 140,000 bad requests
 ```
 
-The error budget is the currency of reliability work. Burning it fast means users are hurting now; burning it slowly is business as usual. The budget remaining at the end of the window informs whether to ship risky changes (budget to spare → ship) or invest in reliability (budget gone → freeze deploys, fix).
-
 **The window needs history behind it.** A ratio over 28 days is only computable if some source
 retains 28 days of per-check or per-request data — verify retention on whichever source you declare
 canonical before quoting a number. A currently-green health check is a status, not an SLI; see
@@ -64,17 +74,18 @@ canonical before quoting a number. A currently-green health check is a status, n
 common traps (tail-only logs, a failing synthetic that is also the only history, two disagreeing
 sources).
 
-Rolling windows (28 days is common; 30 also works) are preferred over calendar months — they avoid budget resets giving a false "we're fine" signal at the start of each month.
+Use a rolling window (28 days is common), so the budget does not reset on the first of the month.
 
 ---
 
 ## Burn-rate alerting (multi-window)
 
-A single threshold on the raw error rate misses two failure modes: a severe outage burns the budget in minutes (needs immediate page) but a slow leak doesn't trigger it until the budget is already gone. **Multi-window burn-rate alerting solves both.**
+One threshold on the error rate either misses a slow leak or pages on a blip. Two windows per alert solve
+both.
 
 A burn rate of `N` means you are consuming the error budget N× faster than the SLO allows. At burn rate 1 you exactly exhaust the budget by the end of the window; at burn rate 14.4 you exhaust a 28-day budget in ~2 days.
 
-### The four alert windows (Google SRE-derived)
+### The alert windows (from the Google SRE Workbook)
 
 | Window pair (long / short) | Burn rate | Budget consumed | Page? | Rationale |
 | --- | --- | --- | --- | --- |
@@ -83,13 +94,18 @@ A burn rate of `N` means you are consuming the error budget N× faster than the 
 | 1 d / 2 h | 3× | ~10% in 1 d | Ticket / warn | Fast leak — on-call notified, not woken |
 | 3 d / 6 h | 1× | ~10% in 3 d | Ticket | Slow burn — reliability backlog item |
 
-The *short window* prevents the alert from firing on a brief spike that already recovered; the *long window* ensures the alert only fires when the burn is sustained. **Both conditions must be true** to alert.
+Both windows must be over the limit: the long one shows the burn is sustained, the short one shows it is
+still going on.
 
-A Prometheus / Grafana alerting rule for the 1-hour / 5-minute pair looks like:
+**Low traffic breaks this.** At 99.9% and ten requests an hour, a single failure is a 1,000× burn rate
+and would page someone. Craftsman starting default: use burn-rate alerts only when the long window holds
+at least 1,000 requests, because below that one or two failures decide the result. Under it, use an
+uptime check plus a count ("5 failures in 10 minutes"). Tune both numbers to your traffic.
 
-Define the per-window rate recording rules before wiring the alert — the alert `expr` references those recording-rule metrics. The recording rules belong in this file (or in the Prometheus rules config you maintain alongside these alerts); `grafana.md` does not define recording rules.
+## Sample: burn-rate rules
 
-The recording-rule metric names (e.g. `job:slo_errors:rate1h`) are project-specific — check the existing Prometheus recording rules in the repo before using these names, and align to whatever naming convention is already in place.
+Define the per-window ratios as recording rules, then alert on them. Match the names already used in the
+repo.
 
 ```yaml
 # recording rules — define these in your Prometheus rules file (e.g. slo-recording-rules.yaml)
@@ -131,7 +147,7 @@ The recording-rule metric names (e.g. `job:slo_errors:rate1h`) are project-speci
       At this rate the 28-day error budget exhausts in ~2 days.
 ```
 
-Adapt the metric names, thresholds, and `for` clause to the stack you discover in the repo. The `0.005` above is `1 − 0.995` (a 99.5% SLO); substitute your actual target. Record the per-window rate as a Prometheus recording rule rather than computing it inline in every alert — the recording rule is cheaper and reusable across dashboards.
+`0.005` is `1 − 0.995`; use your own target. Add the pairs for the other windows in the same way.
 
 ---
 
@@ -141,35 +157,29 @@ Not every alert deserves a page. Route by the urgency of budget consumption:
 
 | Burn tier | Action | Channel |
 | --- | --- | --- |
-| Critical (14.4× or 6×) | Page on-call immediately | PagerDuty / Opsgenie / on-call rotation |
+| Critical (14.4× or 6×) | Page on-call immediately | A paging tool, or a phone push for a team of one |
 | Warning (3×) | Ticket + async notification | Slack #alerts, Jira/Linear ticket auto-created |
 | Info (1×) | Reliability backlog | Weekly review; no real-time notification |
 
-**One paging alert per symptom.** If two alert rules both fire on the same root cause (high error rate and high latency on the same endpoint), the on-call receives duplicate pages, not duplicate information. Consolidate — page on the SLI that best proxies the user symptom, let dashboards expose the correlated signals.
+**One paging alert per symptom.** Two alerts for one cause wake a person twice and tell them nothing new.
+Page only for "users are hurting now and this will not fix itself in minutes".
 
-Do not create a severity hierarchy that routes all alerts to on-call. On-call rotation burn-out is a reliability failure too. Reserve pages for "users are hurting right now and this won't self-resolve in minutes."
+Opsgenie is closed to new customers and shuts down on 2027-04-05 (verified 2026-12). Do not recommend
+it, and flag a project that depends on it.
 
 ---
 
 ## Every paging alert links a runbook
 
-A paging alert without a runbook forces the on-call to reconstruct diagnosis steps under pressure. **Every critical alert (which pages on-call) must include a `runbook` annotation linking to a runbook that exists and is current. Warning-tier alerts (which open tickets, not pages) must also link a runbook** — the engineer triaging the ticket needs the same context. A runbook URL in the annotation that 404s is worse than no URL — it wastes time during an incident.
-
-A minimal runbook covers:
-
-1. **What this alert means** — which SLI, what user impact.
-2. **Immediate triage steps** — which dashboard to open, which logs to check (`logging.md`), which Sentry issue query to run (`sentry.md`).
-3. **Common causes and their fixes** — ordered by likelihood based on past incidents.
-4. **Escalation path** — who to call if the on-call can't resolve within N minutes.
-5. **How to silence safely** — conditions under which silencing is appropriate, and the maximum silence window.
+The person who is woken needs to know what to do first. Every alert that pages or opens a ticket links a
+runbook that exists. N-A while the project has no pager.
 
 The *service-level* facts every one of these runbooks depends on — who is on call, which channel
 acks, which consoles to open, the "is it broken?" tree, the transaction queries — belong in one
 place rather than being repeated per alert; see `operational-readiness.md § The human loop`.
 
-Store runbooks alongside the service (e.g. `docs/runbooks/`) or in a shared ops wiki, and include the path in the alert annotation. Review runbooks after every incident; a runbook that never gets updated is a liability.
-
-A runbook doesn't need to be a polished doc — a 10-line file in the repo beats a good one that never gets written. Minimal skeleton to copy into `docs/runbooks/<alert-name>.md`:
+Keep them in the repo (`docs/runbooks/<alert-name>.md`) and update them after each incident. Ten lines
+are enough:
 
 ```markdown
 # <Alert name>
@@ -181,63 +191,78 @@ A runbook doesn't need to be a polished doc — a 10-line file in the repo beats
 2. <log or Sentry query to run next>
 3. <most likely cause given past incidents>
 
+**Silence safely when:** <condition>, for at most <time>.
+
 **Escalate to:** <person/team> if unresolved after <N> minutes.
 ```
 
-An alert without even this at 2 am is just anxiety with a PagerDuty label.
+---
+
+## Alert on symptoms, with named exceptions
+
+Causes such as "database CPU 80%" belong on a dashboard, where they help once something is wrong. Move
+these off paging: CPU and memory thresholds, queue depth alone, pod restarts alone, one failed probe of a
+dependency.
+
+**Causes worth an alert before users notice,** because the outage is certain and the fix takes time:
+
+| Cause | Craftsman starting default | Why |
+| --- | --- | --- |
+| Data disk filling | Predicted full within 24 hours, or 85% used | On a VPS or Compose host, logs and Postgres often share a disk. When it fills, the database stops |
+| TLS certificate or domain | Expires within 14 days | Automatic renewal fails silently |
+| Hard quota (database size, connections, email, AI spend) | 80% used | The provider cuts you off at 100% |
+| Backup or scheduled job missed | One missed run | Nobody notices until it is needed |
+
+The numbers leave a working day or more to react; tune them. Send these to a channel by day, and page only
+for a disk that will fill within hours. A managed platform covers some of them: check before flagging.
+
+Page without waiting for a budget when nothing succeeds at all, when data is being lost, or for a security
+event.
 
 ---
 
-## Alert on symptoms, not causes
+## Deploy markers and the post-deploy window
 
-The most common alert-fatigue driver is alerting on causes ("database CPU 80%") rather than symptoms ("checkout success rate below SLO"). Infrastructure metrics belong on dashboards for *diagnosis*, not on pager rotations for *detection*.
+Most incidents follow a change, so make the change visible.
 
-**Causes to move off paging:**
-
-- CPU / memory / disk usage thresholds — they predict nothing reliably; a full disk may not affect users if it's for logs
-- Queue depth in isolation — a deep queue is fine if throughput is keeping up
-- Pod restart count — if restarts don't degrade the SLI, they're noise; if they do, the SLI alert catches it
-- Dependency health checks in isolation — alert when the *downstream effect on users* materialises, not when a dependency returns `500` to a synthetic probe
-
-**Keep as paging alerts:**
-
-- SLI burn rate exceeding budget thresholds (above)
-- Availability zero — the service is completely down and no requests succeed
-- Data-loss or security-critical conditions that have no SLI proxy and can't wait for budget accumulation
-
-If you want early warning before the SLI degrades, use the 3× / 1-day burn tier as a warning-level ticket — not a page.
+- **Marker.** Record commit SHA, environment and time on every deploy, as a Sentry release and deploy or
+  a Grafana annotation. The host's deploy list is enough for a small app.
+- **Window.** Craftsman starting default: compare the 5xx ratio of the 10 minutes after a deploy with the
+  hour before it. Roll back when it at least doubled **and** at least 20 requests failed. The count stops
+  one failure on a quiet site from causing a rollback. Below that traffic, use a smoke test of the core
+  flow instead.
+- **An automatic gate needs a signal.** If the pipeline has a post-deploy gate (`craft-infra` →
+  `ci-cd.md`), check that the query it reads returns data. With no gate, this is N-A.
 
 ---
 
 ## Error-budget policy
 
-The error budget should drive team decisions, not just alert routing. Document and agree on a policy before incidents happen:
+For a team with an SLO and steady traffic. Agree on it before an incident. Craftsman starting default:
 
-- **Budget > 50% remaining:** feature development proceeds normally; risky experiments permitted.
-- **Budget 25–50% remaining:** deployment freeze on high-risk changes; reliability items enter the sprint backlog.
-- **Budget < 25% remaining:** feature work halts; entire team focuses on reliability improvements until the budget recovers.
-- **Budget exhausted:** post-mortem required before any new feature deploys; SLO re-evaluation considered.
+| Budget left | What happens |
+| --- | --- |
+| Over 50% | Normal work |
+| 25 to 50% | Tell the team. Hold high-risk changes and schedule reliability work |
+| Under 25% | Features wait. A deploy needs a stated reason |
+| None | Review what used it before the next feature ships |
 
-A rolling window recalculates continuously — at every moment the available budget reflects the trailing 28 or 30 days, with no discrete reset point. That said, exhausting a budget in week 1 and recovering in week 4 still means users had a terrible month. Track cumulative incidents, not just end-of-window state.
-
-Connect the error budget to the deploy gate in CI/CD: if **`craft-infra`** → `ci-cd.md` has a deployment pipeline, wire an error-budget check as a pre-deploy gate — a deploy into a budget-exhausted service needs explicit override and justification. Health-probe state (see **`craft-infra`** → `runtime-health.md`) feeds directly into this picture: a failing health probe is an early signal that budget is about to drain.
+With a deploy pipeline, the release step reads the remaining budget before deploying. Under 25%, including
+none, it goes ahead only on an explicit override with the reason recorded.
 
 ---
 
 ## Quick-reject checklist
 
-Flag with `file:line` and the fix:
-
 | Pattern | Fix |
 | --- | --- |
-| Alert fires on CPU, memory, or disk threshold alone | Move to a dashboard panel; alert on the SLI that reflects user impact instead |
-| Single-window alert (no short + long window pair) | Add the companion short window so a recovered spike doesn't sustain the page |
-| Burn rate threshold hardcoded without reference to the SLO target | Derive the threshold from `1 − SLO_target`; document the derivation |
-| Paging alert with no `runbook` annotation (or a 404 runbook URL) | Add/fix the runbook link; block merge until it exists and resolves |
-| All alert severities route to on-call | Separate critical (page), warning (Slack/ticket), info (backlog); only critical pages |
-| SLI averages across multiple user journeys | Split into per-journey SLIs; a broken write path hidden behind a healthy read path is a miss |
-| Alert fires when the condition recovers in < 2 min | Add or increase the `for` clause so transient spikes don't page |
-| Error budget tracked on a calendar month, not a rolling window | Switch to a rolling 28- or 30-day window to avoid false resets on day 1 of each month |
-| Runbook exists but has not been updated since last incident | Review and update after every incident; stale runbooks mislead under pressure |
-| Cause-level alert duplicates what a burn-rate alert already catches | Remove the cause-level alert; keep it as a dashboard panel for diagnosis |
-| Deploy proceeds without checking error-budget state | Wire an error-budget gate in CI (`craft-infra` → `ci-cd.md`); require override when budget < 25% |
+| Paging on CPU or memory | Dashboard; alert on the SLI |
+| No warning for a data disk, certificate, domain or hard quota on a self-run host | Add the early-warning alert |
+| Burn-rate alert on a few requests an hour | Uptime check plus a count threshold |
+| One window only | Add the short window |
+| Threshold with no link to the SLO | Derive it from `1 − target` |
+| Paging alert with no runbook, or a dead link | Write ten lines |
+| Every alert goes to the pager | Page, ticket and backlog tiers |
+| One SLI averaged over different journeys | Split it |
+| Budget on a calendar month | Rolling window |
+| Opsgenie | Plan the move before 2027-04 |

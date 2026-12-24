@@ -1,269 +1,184 @@
 ---
 name: craft-audit
 description: >-
-  The front door to the craft skills — a whole-project production-readiness orchestrator that drives
-  the ten per-domain craft skills (ux, frontend, backend, db, security, infra, observability,
-  testing, lint, ai) instead of auditing one surface at a time. It discovers the project's shape,
-  plans an audit per surface, and tracks findings in a resumable `.craftsman/` workspace.
-  Use WHENEVER the user wants a whole-project assessment rather than a single-file review: "is my app
-  production-ready", "take this from MVP to production", "I vibe-coded this with
-  Lovable/Replit/Claude and want it enterprise-grade", or "what would a senior engineer fix here".
-  Trigger even without a named surface area — the whole point is finding the applicable ones.
-  Does NOT fire on single-surface requests ("how do I fix this one bug", "add a feature to this
-  component") — use that domain's craft skill directly.
+  Whole-project production-readiness audit. Use when the user wants the entire app or repo assessed,
+  not one part: "is my app production-ready", "review my whole codebase", "take this from MVP to
+  production", "I vibe-coded this with Lovable/Replit/Claude, what should I fix before launch", "what
+  would a senior engineer fix in this project". Also for returning to an audit: "re-run the audit",
+  "did my fixes hold", "where are we". It works out what the project is, runs the craft domain skills
+  that apply (ux, frontend, backend, db, security, infra, observability, testing, lint, ai,
+  compliance), and keeps a ranked, resumable list in `.craftsman/`. Fires even when no area is named.
+  Does not fire for one page, file, endpoint, bug or feature, even when the user calls it
+  "production-ready": that goes to the domain's craft skill. Fixing findings already recorded goes to
+  craft-fix.
 ---
 
-# Craftsman Audit — the production-readiness orchestrator
+# Craftsman Audit: the production-readiness orchestrator
 
-This is the **conductor**, not another peer domain. The ten `craft-*` skills each own one surface
-(ux, frontend, backend, db, security, infra, observability, testing, lint, ai). This skill stands above them: it looks
-at the whole project, decides which of those surfaces apply, plans an audit for each, routes the
-actual findings to the domain skills, and keeps a durable record of what's been audited and what's
-left — so a large assessment can run across multiple sessions without losing the thread.
+This skill looks at the whole project, decides which craft domains apply, plans an audit for each,
+has the domain skills produce the findings, and turns the results into one ranked list the user can
+work through over several sessions. The domain skills hold the standards and own each verdict. This
+skill owns discovery, applicability, planning, ranking and tracking.
 
-It does **not** duplicate domain knowledge. To judge the auth layer it loads `craft-security`; the
-design system, `craft-ux`; static quality gates, `craft-lint`; LLM integrations, `craft-ai`. The
-orchestrator owns **discovery, applicability, planning, prioritization, and tracking** — the domain
-skills own the findings. Keeping that boundary is what stops the two from drifting out of sync. Once
-findings are tracked, the companion action skill `craft-fix` works through the climb sequence — this
-skill audits and tracks, it does not itself change code.
+The user is usually a builder who shipped something that works in the demo and has no engineering
+background. They have not seen your tool calls. Say what breaks and for whom, then the technical
+name, then the fix. They need the few things to do first, not every true statement about the repo.
 
-## Who this is for (read this first — it sets the register)
+## Output contract
 
-The primary user is the **builder of a cool-but-fragile MVP**: someone who used Claude, Lovable,
-Replit, or v0 to ship something that *looks* impressive and *works in the demo*, but is nowhere near
-production-grade — no real error/empty/loading states, no auth worth the name, no observability, AI
-"slop" patterns, data that'll corrupt under concurrency, infra that falls over at the first spike.
-The secondary user is more advanced but still can't reliably hit enterprise-grade.
+Everything the audit learns goes on disk in `.craftsman/`, at the root of the audited project:
 
-That persona changes how you communicate, and it is **not optional polish** — it's the job. It is
-why the first three "Standing principles" below are non-negotiable rather than style advice:
+| File | Holds | Format |
+| --- | --- | --- |
+| `discovery.md`, `applicability.md`, `README.md` | what the project is, which domains apply | `references/templates.md` |
+| `audits/<scope>/<domain>/plan.md` | the checklist for one audit, with skipped items and why | `references/workspace.md` |
+| `audits/<scope>/<domain>/findings.md` | the findings, in one exact format | `references/workspace.md`, "Canonical findings.md emission format" |
+| `dedup-map.md`, `master-tracker.md` | how duplicates were merged; the climb sequence and grades | `references/templates.md` |
 
-- **Plain language** because the reference docs are written for you, the agent, while the findings
-  are written for someone who won't recognize "CLS regression" or "IDOR" — lead with "anyone can
-  open another customer's invoice by changing the number in the URL," then name it.
-- **Ruthless prioritization** because handing this user 200 findings makes them freeze. Your value
-  is making the climb ordered and unscary, not dumping the whole mountain.
-- **Meeting the project where it is** because a "rewrite to my favorites" audit is worthless to
-  someone whose stack already works.
+`<scope>` is `root` for a single app and the workspace path in a monorepo (`apps/web`). A finding
+belongs in the file whose path matches its scope and domain. **Path binding** is checked before
+ranking, and a finding in the wrong file goes back to the audit that wrote it.
 
-## The `.craftsman/` workspace (durable per-project state)
+Chat gets the short version: the overall grade, what holds it there, and the first 5 to 10 items.
 
-All audit state lives in a `.craftsman/` folder **at the root of the project being audited** (not in
-this plugin). It is the audit's memory: discovery notes, applicability call, per-area plans, the
-master tracker, and findings. It must be **git-ignored in the target project** — it's working state,
-not source. Create it (and its `.gitignore` entry) as the first step. Full layout, file templates,
-and the date/commit stamping rules are in `references/workspace.md` — read it before writing any
-file there.
+## Boundaries
+
+- This skill reads the project and writes only inside `.craftsman/`, plus one line in `.gitignore`.
+  It does not change the project's code. `craft-fix` does that.
+- Only a re-check by this skill can mark a finding `fixed`. A claim that something was fixed is not
+  evidence that it was.
+- Every finding cites what was seen. If the answer lives outside the repo (a dashboard, a hosting
+  setting), record the gap and the check a person must make, and never state the answer.
+- Never copy a secret's value into any file or message, not even partly masked. Cite the file, the
+  line and the variable name. Do not open `.env` files to look.
+- Audit the stack the project has. Recommend a tool only where something is missing.
+
+**Ask the user first** before: auditing when the checkout is behind or has diverged from what ships;
+taking over a workspace another run has claimed; reading repos or folders outside this project;
+deleting or overwriting an existing `.craftsman/`. **No need to ask** to read or search the project,
+run `git fetch`, write inside `.craftsman/`, add the ignore line, or run the project's own lint,
+typecheck and test scripts.
+
+A missing tool, a failed command or an absent file does not stop the audit. Work around it, record
+what could not be checked, and continue.
 
 ## The audit loop
 
-Run these in order. Each step writes its output into `.craftsman/` so the next session can resume.
+**After a context compaction, or when resuming an earlier session:** load this skill again, read
+`.craftsman/master-tracker.md` to see where the run stopped, and re-read the reference for the
+current step before writing any file. Do not write findings from memory of the format.
 
-0. **Re-run pre-flight (if `.craftsman/` already exists).** A second audit is a *diff*, not a rewrite.
-   Before touching anything, check for an existing `.craftsman/` at the project root. If one exists, run
-   the staleness check (compare each artifact's stamp to current `HEAD`, regenerate only what actually
-   changed) and switch into finding-by-finding diff mode for every re-run audit — including the
-   remediation-diff review and "not seen ≠ fixed" guards, so neither a skipped audit nor a risky fix
-   masquerades as a verified resolution. → `references/rerun.md`. If
-   there's no `.craftsman/`, skip this step and run fresh. On a re-run: skip step 1; steps 2–5 run
-   only where the staleness check marked artifacts stale; step 6 runs in diff mode; steps 7–8 ALWAYS
-   re-execute (grades and climb sequence are never carried stale).
+Post one line in chat after discovery ("single Next.js app, early stage"), after applicability
+("8 domains apply, 8 audits to run"), and as each domain audit returns ("security done: 4
+findings, 2 critical, 3 audits left").
 
-   **Concurrency marker (mandatory — every run, fresh or re-run).** Claim the workspace by writing
-   `.craftsman/.run-in-progress` with today's date and a session label; delete it only on
-   **successful** completion of step 8, never on a mid-run abort. If the marker already exists, warn
-   the user and **ask before proceeding** — approving past it is stale-run recovery, never
-   permission for concurrent writers. While it is active, `craft-fix` refuses to run. Full spec →
-   `references/workspace.md` § Concurrency marker.
+**0. Look for an earlier audit.** If `.craftsman/` exists, this is a re-run. Read
+`references/rerun.md` before going further. It decides what is stale, how findings are compared, and
+when one may close. Steps 2 to 5 then run only for what is stale, step 6 compares instead of
+rewriting, and steps 7 and 8 always run, so grades are never carried over. If the user only wants to
+know whether certain fixes held, use its targeted verification mode.
 
-1. **Set up the workspace.** Before creating anything, tell the user in chat (2-3 sentences) what's
-   about to happen: what will be audited, that results will live in a gitignored `.craftsman/`
-   workspace (they can ask to have it committed instead if they want it tracked), the rough duration
-   (a full multi-domain audit runs tens of minutes), and that they'll get a prioritized top-5-10 with
-   a readiness grade at the end. Then create `.craftsman/`, add it to the project's `.gitignore`, drop
-   the `README.md` that explains what the folder is. → `references/workspace.md`
+**1. Set up the workspace.** → `references/workspace.md`
 
-2. **Discover what the project actually is.**
+- **If the user asked for no changes:** do steps 2 and 3 in chat only. Say what the project is, which
+  domains apply, and the few most serious things already visible. Call it a preview, not an audit, and
+  ask permission to create the workspace for the full run.
+- **Fresh run:** tell the user in two or three sentences what will be audited, that results go in a
+  git-ignored `.craftsman/` folder (they can choose to commit it), and that they will get a grade and
+  a short ordered list. Create the folder, add the ignore entry, confirm the ignore works, and write
+  the `README.md`.
+- **Re-run:** confirm `.craftsman` is still ignored and restore the entry if it is gone, unless the
+  user chose to commit the folder.
+- **Every run:** claim the workspace by writing `.craftsman/.run-in-progress`. If the marker is
+  already there, ask before taking over.
 
-   **Confirm the shipping target before reading code.** Auditing a stale branch produces findings
-   that are true of the tree and false of production — the fastest way to destroy trust in the
-   report. Compare `HEAD` against the default remote branch
-   (`git rev-list --left-right --count origin/HEAD...HEAD`); if it is behind or diverged, STOP and
-   ask which tree to audit, preferring any deploy branch or production commit the project names. No
-   remote at all is common and is **not** an error — record "shipping target unknown — audited the
-   working checkout" and continue. Record the answer in `.craftsman/discovery.md`. →
-   `references/discovery.md`
+**2. Discover what the project is.** → `references/discovery.md`, `references/quality.md`
 
-   Evidence-based, never guessed: read `package.json`, lockfiles, framework/build configs, the
-   directory layout, CI config, env templates. Determine shape (monorepo vs single app vs marketing
-   site vs multiple apps), package manager, frameworks, hosting, and the stack already in place.
-   Also make a **maturity read** (pre- / partially- / post-Tier-1, from evidence: tests, CI,
-   validated env, auth **and** per-resource authz) — it sets which register the audit uses, so a
-   hardened codebase isn't audited as if it had no auth. Collect **quality tooling evidence** too
-   (`eslint.config.*`, `biome.json`, `.husky/pre-commit`, `tsconfig.json` strict flags, and the
-   `lint`/`format`/`typecheck`/`quality` scripts), recording what exists and what's absent: route
-   lint/rule-content findings to the lint plan section and CI-gate wiring findings to the infra plan
-   section. Inventory explicit repository invariants and every applicable call site, then record a
-   capability profile (browser DOM/CSS vs native UI; Postgres vs SwiftData) so incompatible
-   checklist sections are never silently transferred. Write `.craftsman/discovery.md` with
-   **citations** — what you found and where. → `references/discovery.md` · `references/quality.md`
+First confirm that this checkout is what ships: fetch, then compare with the default branch (exact
+commands in `references/discovery.md`). If it is behind or diverged, ask which tree to audit. No
+remote is common and is not an error.
 
-3. **Classify which domains apply.** Not every project needs every surface — craft-observability on a
-   static marketing site is noise. Mark each of the ten domains **applies / partial / N-A** with a
-   capability-backed reason, into `.craftsman/applicability.md`. Every `partial` row names the
-   checklist sections that run and the incompatible sections skipped. This makes the tracker honest
-   ("5 of 10 apply") and saves wasted audits. → `references/discovery.md` (applicability section)
+Then read the evidence and write `.craftsman/discovery.md` with a file citation for each claim: the
+shape, the stack, the maturity level, the quality tooling, the capabilities, and the project's own
+stated rules (invariants).
 
-   **Write the tracker skeleton now.** Immediately after applicability is determined, write
-   `.craftsman/master-tracker.md` as a SKELETON: the file header plus the "Audit status" table with
-   every applicable (scope, domain) row marked ❔ Unaudited and grades as "—". This is what makes a
-   dead or interrupted session resumable — the tracker exists from this point forward, not just at
-   the end.
+**3. Decide which domains apply.** → `references/discovery.md`, "Classifying which domains apply"
 
-4. **Emit the audit plan as a tracked todo list.** For the applicable domains, generate a `plan.md`
-   at the **scope-aware path** and surface the steps as an actual todo list (your native task
-   tooling) so a long audit executes in steps and nothing is skipped. The path is always
-   `.craftsman/audits/<scope>/<domain>/plan.md`, where `<scope>` is `root` for a single app or the
-   workspace-relative path in a monorepo (`apps/web`, `packages/ui`). → `references/workspace.md`
+Mark every craft domain applies, partial or N-A in `.craftsman/applicability.md`, with evidence. Then
+write the skeleton of `.craftsman/master-tracker.md`, one ❔ Unaudited row for each (scope, domain)
+pair that applies. From here on, an interrupted run can be resumed.
 
-   **Context budget split:** write the plan from **discovery context only** — the subagent loads its
-   own domain checklist as its first act, rather than the orchestrator loading all ten up front and
-   exhausting context. Copy every applicable discovery invariant into the plan as an all-call-site
-   coverage checkbox. → `references/delegation.md`
+Tell the user how many (scope, domain) audits this means. Above 8, offer a first round of security,
+db, backend and infra only; with no one to ask, run them all.
 
-5. **Adversarial plan review (skip for ≤ 3 scope/domain pairs).** After all `plan.md` files are
-   written (step 4), before launching subagent audits (step 6): run a review agent (or Codex
-   async) with `discovery.md` + all `plan.md` files as input. Its job: find wrong stack
-   identifications, missing applicable domains, and checklist items that don't apply given discovery.
-   Apply corrections to the plans before subagents run. Yield: typically high — a wrong plan
-   multiplied across 10 subagent audits is expensive to fix after the fact.
+**4. Leave the plans to the audits.** Each audit writes its own `plan.md` as it starts: the lines of
+`discovery.md` that concern its domain (capabilities, and each invariant the domain owns as an item
+covering all call sites), then the domain's checklist. Writing every plan here first delays all the
+audits and repeats what `discovery.md` already says. Mirror the pairs in your task list.
+→ `references/workspace.md`, `references/delegation.md`
 
-   **False-negative guard:** if a review run claims an implementation is missing, verify with grep
-   before accepting the claim — reviewers looking at partial context produce false negatives. The
-   same guard applies to the tree itself: verify that the tree you are grepping is the tree that
-   ships (step 2's shipping-target check) — a stale checkout makes already-shipped fixes look
-   missing.
+**5. Have discovery reviewed** when there are more than 3 pairs, because a wrong stack or a missed
+domain is repeated in every audit that follows. Run one review subagent with `discovery.md` and
+`applicability.md`. It looks for a misidentified stack, a domain wrongly marked N-A or left out, and an
+invariant given to the wrong domain. Do not wait for it: copy the worker brief and the format file that
+step 6 needs, then start the review and step 6's workers together, in one message. When the review
+answers, confirm by search any claim that something is missing before you accept it, and correct
+`discovery.md` and `applicability.md`. A correction that changes what a started worker should check
+goes to that worker with the other follow-ups (`references/delegation.md`, "When a worker returns"). A
+domain the review adds gets its worker then; one it removes is marked N-A and its findings are dropped;
+either way update the tracker rows. Only a misidentified stack restarts the
+workers. Where the session prompts for each subagent call, wait for the review first: it is cheaper than
+approving workers twice.
 
-6. **Run each applicable surface by loading its craft skill.** Load `craft-ux` / `craft-frontend` /
-   `craft-backend` / `craft-db` / `craft-security` / `craft-infra` / `craft-observability` /
-   `craft-testing` / `craft-lint` / `craft-ai`, audit per
-   its protocol, and record findings in the matching `findings.md` (same scope-aware path as the plan)
-   using the **canonical findings.md emission format** in `references/workspace.md` (heading grammar +
-   required fields + fingerprint). No alternate shapes. In a monorepo, never blend two scopes'
-   findings under one dir — the per-scope split plus the fingerprint keeps records unambiguous;
-   ID labels are display-only and may repeat across scopes. The domain skill owns the verdict; you own
-   where it's written.
+**6. Run the domain audits.** → `references/delegation.md`
 
-   **Watch the context budget — delegate when the audit is large.** More than 3 substantial
-   `(scope, domain)` audits: give each pair its own subagent, which loads that one craft skill and
-   writes *only* its own `findings.md`. The subagent prompt **MUST** carry the verbatim heading
-   grammar and required field list from `references/workspace.md` → "Canonical findings.md emission
-   format (mandatory)" — copy, do not paraphrase. Write capability is a precondition, not an
-   assumption; there is a fenced-block fallback when a worker cannot write, and transport corruption
-   is never repaired by hand. Small audits (≤ 3 pairs) stay inline — conditional, not a mandate. →
-   `references/delegation.md`
+- **3 pairs or fewer:** run them inline. Load the domain skill, work through its checklist, write
+  `findings.md`.
+- **More than 3 pairs:** give each pair to its own subagent, all at once (with the review of step
+  5) where the session does not prompt per call and otherwise in waves of 4. Copy the brief and the format into the workspace with one command and send each worker
+  a few lines that point at them (`references/delegation.md`): do not type the brief out. A subagent costs tokens and starts cold, but it keeps a large audit
+  from filling this conversation.
+- As each audit returns, update its tracker row: findings count, last run,
+  grade. The tracker should never lag behind what is on disk.
+- If an audit reports something "seen outside this domain", check that the owning domain's audit
+  covers it. If that audit has already run without it, send it back with the file and line.
 
-   **Update the tracker after each domain audit, before starting the next.** After EACH domain audit
-   completes, update that row in `.craftsman/master-tracker.md` — findings count, Last run date,
-   mechanical grade — before launching the next audit. This is what makes a dead or interrupted
-   session resumable: the tracker never lags more than one audit behind reality.
+**7. Validate, merge and rank.** → `references/synthesis.md`
 
-7. **Synthesize then prioritize into a climb sequence.** Collapse all findings into the master
-   tracker's ordered "do-these-first" list, tiered for the persona. → `references/prioritization.md`
+Read `references/synthesis.md` and run its stages in order. The findings gate
+(`references/findings-gate.md`) runs on every file. Duplicates are merged and recorded in
+`dedup-map.md`, which then goes through the synthesis gate. A file that fails goes back to its audit;
+do not reshape bad output yourself. When a finding says something is missing altogether, take the
+suggested default from `references/recommended-stack.md`. The step ends with an ordered list in hand:
+🔴 (Tier 1 before Tier 2), then 🟡 Tier 1, 🟡 Tier 2, 🟢. → `references/prioritization.md`
 
-   **Synthesis protocol — read `references/synthesis.md` and run its four stages in order** before
-   writing the tracker. It holds the full procedure; the shape of it is:
+**8. Finish the tracker and tell the user.** → `references/templates.md`, "`master-tracker.md`"
 
-   a. **Collect and validate** every `audits/<scope>/<domain>/findings.md` — work through the
-      written Findings gate checklist (`references/workspace.md`) on every file and record the
-      result; the Synthesis gate checklist (`references/synthesis.md`) is the second gate before
-      the tracker is written. Neither can be skipped. **Path binding** is enforced here: a
-      shape-valid finding in the wrong file is a blocker, not something to re-home during
-      synthesis. Any file that fails is a blocker — never write a normalizer that accepts broken
-      variants; re-run that domain audit instead. The remediation closure check gates every
-      `open → fixed` transition.
-   b. **Flatten** into one pooled list (inline for ≤ 3 pairs, delegated above that).
-   c. **Deduplicate and reconcile** per steps 2–2c of `references/prioritization.md`, writing
-      `dedup-map.md` before the tracker.
-   d. **Rank and write:** 🔴 Tier 1 → 🟡 Tier 1 → 🔴 Tier 2 → 🟡 Tier 2 → 🟢, holding
-      `unverified-from-repo` items out of the climb sequence.
-
-   After presenting the climb sequence to the user, tell them the fix path: to start fixing, invoke
-   `craft-fix` (or say "fix the findings" / "fix `<ID>`") — it works through the climb sequence with
-   your approval, and the next re-run of this skill verifies what actually got fixed.
-
-8. **Maintain the master tracker.** The file already exists — skeleton from step 3, per-row status
-   kept current through step 6. This step **fills in the synthesis parts** only: the climb sequence,
-   cross-cutting rollups, and the overall grade. The tracker records which audits exist, their
-   status, when they last ran (date + commit), the top open findings, and a **derived readiness
-   grade** per (scope, domain) plus an overall grade (the worst applicable surface). The grade is
-   computed mechanically from open findings — never hand-set — so it stays honest. On re-runs it
-   diffs rather than overwrites: fixed findings move to ✅, new ones get IDs, and a delta report
-   leads the summary. → `references/workspace.md` (grade + tracker) · `references/rerun.md` (diff +
-   delta report)
-
-   **On successful completion of this step:** delete `.craftsman/.run-in-progress` (the concurrency
-   marker claimed after step 0). Do not delete it if the run aborts earlier.
+1. Fill in the climb sequence, the cross-cutting table, the human checks and the grades. Grades are
+   computed from the findings files, never chosen. The overall grade is the worst surface, in the
+   order 🔴 Blocked, 🟡 At risk, ❔ Unaudited or Incomplete (partly checked), ⚪ Unconfirmed, 🟢 Solid. On a re-run, add the delta.
+2. Run the tracker check in `references/synthesis.md`.
+3. Present the result as `references/prioritization.md` ("How much to surface at once") describes.
+   End with the way forward: "fix the findings" or "fix `<ID>`" starts `craft-fix`, which asks before
+   it changes anything, and re-running this audit confirms what was really fixed.
+4. Delete `.craftsman/.run-in-progress`. If the run stops before this point, leave the marker.
 
 ## Reference index
 
-| Task                                                                                  | Load                                  |
-| ------------------------------------------------------------------------------------- | ------------------------------------- |
-| **Detect project shape + classify which domains apply** (evidence-based)              | `references/discovery.md`             |
-| **Workspace layout, file templates, tracker format, readiness grade, stable finding IDs, date stamps, the Findings gate checklist** | `references/workspace.md`             |
-| **Re-running an audit: staleness detection, finding-by-finding diff, delta report** | `references/rerun.md`                  |
-| **Synthesis: validating findings files, the Synthesis gate checklist, dedup, ranking, writing the tracker** | `references/synthesis.md`      |
-| **Delegating a large audit: the ≤3/>3 threshold, context budget split, subagent prompts, write-capability fallback** | `references/delegation.md` |
-| **Persona-aware finding voice, severity, ruthless sequencing, MVP vs enterprise tiers** | `references/prioritization.md`       |
-| **What to recommend when a surface is missing** (tiered, dated, defers to existing)   | `references/recommended-stack.md`     |
-| **Quality gate detection** — linting config, CI gate, pre-commit hooks, TS strictness, `quality` script, local/CI drift | `references/quality.md` |
-| **Auditing stated claims against actual behaviour** — policy/README/success-message vs code, jurisdiction gating, the legal-conclusion boundary | `references/claim-verification.md` |
-| **Deep lint/static-quality audit** — resolved ESLint rules, typed linting, strict rule standard, migration/fix plan | `craft-lint` |
+| When | Read |
+| --- | --- |
+| Step 0, when `.craftsman/` exists: what is stale, comparing findings, reviewing fixes, targeted checks, the delta report | `references/rerun.md` |
+| Steps 1, 4 and 6, before writing any file under `audits/`: layout, marker, stamps, finding identity, the findings format | `references/workspace.md` |
+| Steps 1 to 3 and 7 to 8, before writing a file at the top of `.craftsman/`: README, discovery, applicability, dedup map, tracker and grade rules | `references/templates.md` |
+| Steps 2 and 3: what ships, evidence to read, project shape, scopes, maturity, which domains apply | `references/discovery.md` |
+| Step 2: lint, typecheck, hook and CI-gate evidence, and which domain owns each | `references/quality.md` |
+| Steps 4 and 6: inline or delegated, waves, the worker brief | `references/delegation.md` |
+| Step 6: the brief every worker reads, copied into the workspace as it is | `references/worker-brief.md` |
+| Step 7: the order of work, the synthesis gate, the tracker check | `references/synthesis.md` |
+| Step 7: the check every `findings.md` must meet | `references/findings-gate.md` |
+| Steps 7 and 8: severity, tiers, merging duplicates, ranking, what to say in chat | `references/prioritization.md` |
+| Step 7, when a finding says something is missing: a default to suggest | `references/recommended-stack.md` |
 
-For the actual domain audits, load the peer skill (`craft-ux`, `craft-backend`, etc.) — this skill
-routes to them, it does not restate them.
-
-## Standing principles (the non-negotiables)
-
-- **Meet the project where it is — never demand a rewrite.** If a working stack exists (Auth.js,
-  Postgres, Railway), audit *it* against the principles. Recommend a stack only to fill a genuine
-  gap, and say so explicitly. The obnoxious "rip it out and use my favorites" audit is worse than
-  useless.
-- **Prioritize ruthlessly.** A finding the user can't act on in order is noise. Lead with the
-  handful that prevent a breach, data loss, or embarrassment.
-- **Plain language first, jargon second.** Every finding states the real-world consequence before
-  the term of art.
-- **Evidence over assumption.** Discovery cites files; applicability gives reasons; findings cite
-  `file:line`. No "you probably don't have X" — go look.
-- **Prefer working sibling code over abstract best-practice.** When the team has already solved a
-  gap well elsewhere — another app in this monorepo, or a repo they point you at — cite that
-  concrete file as the fix template. Opt-in and gap-triggered; never auto-crawl outside the audited
-  project. See `references/discovery.md` → "Reference calibration".
-- **Don't restate the domains.** The orchestrator's authority is discovery, planning, prioritization,
-  and tracking. The craft skills hold the standards. Loading them is mandatory, not optional.
-- **Narrate the milestones.** Post a one-line chat checkpoint after discovery (e.g. "single Next.js
-  app, pre-Tier-1"), after applicability (e.g. "7 of 10 domains apply — plan coming"), and after EACH
-  domain audit (e.g. "security done — 4 findings, 2 critical · 3 domains remaining"). Silence for 30+
-  minutes is a failure of the run, not neutrality.
-
-## Audit checklist (for craft-audit)
-
-When a meta-audit of the craftsman plugin itself runs (i.e. craft-audit auditing its own
-orchestrator skill), use this checklist. Each item maps to the editing rules and design principles
-in `CLAUDE.md`.
-
-- [ ] Trigger description accurately and narrowly describes when this skill fires — no over-broad patterns; the description's boundary handoffs are stated and reciprocal; add a negative-trigger clause only where wrong-fires are likely
-- [ ] Reference index lists every file that exists in `references/` and no files that don't exist
-- [ ] Each domain skill's `## Audit checklist (for craft-audit)` section exists and surfaces the most important domain findings back to the orchestrator (if a domain skill lacks the section, that absence is itself a finding)
-- [ ] Audit loop steps 0–8 correctly direct the agent to load the right reference for each step (no orphaned references, no step that references a non-existent section)
-- [ ] quality.md is integrated into at least one audit loop step (not just listed in the reference index)
-- [ ] quality.md findings are routed per the boundary sentence: lint/rule-content → lint plan section, CI-gate wiring → infra plan section
-- [ ] Workspace template (`workspace.md`) is complete: all file templates present, `.craftsman/README.md` template orients a returning builder
-- [ ] Re-run protocol (`rerun.md`) correctly describes how to resume a partial audit, including the "not seen ≠ fixed" rule, remediation-diff review before closure, and the delta report format
-- [ ] Delegation thresholds are consistent throughout: ≤ 3 pairs = small project (inline), > 3 pairs = large project (delegate) — no approximations or conflicting numbers
-- [ ] Cross-domain boundaries: domain skills do not duplicate each other's guidance (orchestrator owns discovery/planning/tracking; domain skills own findings)
-- [ ] Discovery requires explicit-invariant all-call-site coverage and records the search basis/exclusions
-- [ ] Applicability is capability-backed; native UI/storage profiles do not inherit browser/CSS or Postgres-only checks by analogy
-- [ ] Synthesis requires `dedup-map.md` plus the written Synthesis gate checklist with its result recorded; semantic reconciliation cannot be skipped because exact keys do not match
-- [ ] Tracker separates `unverified-from-repo` human checks from eligible totals and exposes grade distance plus overdue Fix-attempt verification
+The domain audits come from the sibling skills: `craft-ux`, `craft-frontend`, `craft-backend`,
+`craft-db`, `craft-security`, `craft-infra`, `craft-observability`, `craft-testing`, `craft-lint`,
+`craft-ai` and `craft-compliance`.

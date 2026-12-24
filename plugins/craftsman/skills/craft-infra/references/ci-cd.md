@@ -1,406 +1,270 @@
 # CI/CD
 
-A pipeline that only runs on deploy has already lost — the regression shipped, the build broke in
-prod, and the rollback is now an incident. **Every merge gate must run lint, typecheck, tests, and a
-production build on the PR; deploys are automated, reversible, and never require a manual prod edit.**
-The discipline is not about CI velocity; it is about making broken code impossible to reach production
-undetected, and making recovery deterministic when something gets through anyway.
+Merge gates run on the pull request, deploys are automated, and every deploy path has a way back.
+The goal is that broken code cannot reach production unnoticed, and that recovery is a known step
+when something gets through anyway.
 
-> **Scope split.** This file owns the *pipeline structure*: required PR gates, gate ordering, deploy
-> automation, and rollback patterns. **TEST ↔ INFRA handoff:** **`craft-testing`** owns *which*
-> suites must gate merge and what "green" means (including e2e strategy); this skill owns *when/how*
-> those jobs run, secrets injection, and deploy gates. Missing e2e suite → TEST finding; e2e not
-> wired into CI → INFRA finding. How the build is made reproducible and what an immutable artifact
-> looks like belongs to `build-release.md`. How config and secrets flow into the pipeline belongs to
-> `config.md`. The release ordering around a separately applied Postgres migration is here;
-> migration mechanics and semantics — backward compatibility, zero-downtime column changes — belong to **`craft-db`** →
-> `migrations.md`. The vulnerability scanner that runs as a required gate is referenced here (it
-> blocks merge), but triage thresholds and suppression rules are in **`craft-security`** →
-> `supply-chain.md`. Post-deploy error-rate gates and deploy markers belong to
-> **`craft-observability`** → `slo-alerts.md`.
-
----
+Which suites must gate merge belongs to `craft-testing`; how the jobs run, what secrets they see and
+how they deploy belongs here. Scanner triage belongs to `craft-security` → `supply-chain.md`.
 
 ## Contents
 
 - [Required gates before merge](#required-gates-before-merge)
-- [Gate ordering: fail fast, fail cheap](#gate-ordering-fail-fast-fail-cheap)
-- [Where migrations fit in the release sequence](#where-migrations-fit-in-the-release-sequence)
-- [Deploy automation and the no-manual-edit rule](#deploy-automation-and-the-no-manual-edit-rule)
+- [Sample: starter workflow](#sample-starter-workflow)
+- [A required check must do substantive work](#a-required-check-must-do-substantive-work)
+- [Hosts that deploy on their own](#hosts-that-deploy-on-their-own)
+- [Harden the workflow itself](#harden-the-workflow-itself)
+- [Pipeline secrets and cloud identity](#pipeline-secrets-and-cloud-identity)
+- [Sample: OIDC deploy job](#sample-oidc-deploy-job)
+- [Deploy automation](#deploy-automation)
+- [Sample: deploy job](#sample-deploy-job)
+- [Migrations in the release sequence](#migrations-in-the-release-sequence)
 - [Rollback: one step per deploy path](#rollback-one-step-per-deploy-path)
-- [Roll back first, diagnose after](#roll-back-first-diagnose-after)
 - [Post-deploy verification](#post-deploy-verification)
-- [CI secrets injection](#ci-secrets-injection)
 - [Quick-reject checklist](#quick-reject-checklist)
-
----
 
 ## Required gates before merge
 
-A PR that cannot clear all four of these does not merge. They run in CI, not locally, and the branch
-protection rule marks them **required** so a failed or skipped run blocks the merge button — not a
-convention that breaks when someone forgets.
+Run these on every push to a pull request and mark them required in branch protection or a ruleset,
+so a failed run blocks the merge button:
 
-1. **Lint.** Catches formatting, import-order, and cheap style bugs before a human reads the diff.
-   One run of the repo's existing linter (ESLint, Biome, Ruff, golangci-lint — discover from config
-   files). Fail on any error, not just warnings.
-2. **Typecheck.** A separate, full-project type-check run (`tsc --noEmit`, `pyright`, `mypy`, the
-   Go compiler). Do not rely on the build step to surface type errors — build tools often skip or
-   cache them.
-3. **Tests.** The full unit + integration suite. If the suite is slow, split fast and slow into
-   separate jobs (fast runs first, slow runs in parallel with the build) — don't skip tests to hit
-   a speed target. Cover the deployment path where the cost is a few minutes; discover the test
-   runner and parallelism already in place before adding a second one.
-4. **Production build.** A real `--production` / `NODE_ENV=production` build that exercises the
-   bundler, tree-shaking, and any build-time env-var injection. This catches dead imports, missing
-   env references, and size regressions the typecheck never sees.
+1. **Lint**, with the repo's existing linter, failing on errors.
+2. **Typecheck** as its own full-project run (`tsc --noEmit`, `pyright`, `mypy`, the compiler).
+   Build tools often skip or cache type errors.
+3. **Tests**, unit and integration. Split slow suites into parallel jobs rather than skipping them.
+4. **Production build**, which catches missing variables and dead imports that typecheck misses.
 
-Additionally, as a required check (not advisory):
+A dependency scan belongs in the same required set (`craft-security` owns that finding). Order for
+fast failure: lint and typecheck first, then tests, build and scan in parallel. Cache installs by
+lockfile hash. When a suite is sharded across a matrix, require one final job that runs
+`if: always()`, `needs` the shards and fails unless all of them succeeded.
 
-5. **Dependency vulnerability scan.** One scanner per repo (e.g. `npm audit --audit-level=high`,
-   Snyk, osv-scanner — whichever is already wired). Exit non-zero on critical/high findings so the
-   gate actually blocks. Triage thresholds and suppression rules: **`craft-security`** →
-   `supply-chain.md`.
+## Sample: starter workflow
 
-None of these gates runs on a schedule instead of a PR — that is too late. They run on *every push
-to a PR branch*, and the status is required before merge.
-
-### A required check must do substantive work
-
-Required-job names are not evidence that their checks ran. Audit the workflow's trigger filters,
-job-level and step-level `if:` conditions, `needs`, matrix exclusions, `continue-on-error`, and every
-secret/environment-dependent branch. A gate is **vacuously green** when its required check reports
-success or skipped while every substantive lint/typecheck/test/build/scan step was bypassed.
-
-For each required gate, trace both a normal trusted PR and the restricted context it claims to support
-(for example a fork PR without secrets). The gate must either run its substantive command, or execute
-an explicit failing/preflight step that blocks merge and explains the unavailable prerequisite. Never
-guard an entire required job with `if: secrets.X`; separate secret-dependent deploy/integration work
-into a non-gating job, or make the required gate fail closed when its required environment is absent.
-Record the triggering condition and observed execution path; workflow YAML that merely names a command
-is not proof it runs.
-
----
-
-## Gate ordering: fail fast, fail cheap
-
-Order jobs so the cheapest failure signal arrives first. A slow test suite that runs before a
-five-second type error wastes everyone's time.
-
-```
-[PR push]
-    │
-    ├─ lint          (seconds; fails fast relative to test suite)
-    ├─ typecheck     (seconds–low minutes)
-    │
-    ▼ (only if both pass)
-    ├─ tests         (parallel shards if slow)
-    ├─ prod build    (parallel with tests)
-    ├─ dep scan      (parallel with tests; required check)
-    │
-    ▼ (all required checks green)
-  [merge allowed]
-```
-
-Practical rules:
-- **Lint and typecheck run unconditionally and in parallel with each other.** They are the cheapest
-  signal; failing them immediately surfaces the error without waiting for a test runner to spin up.
-- **Tests, build, and scan run in parallel** after lint and typecheck pass. They are all independent
-  of each other; running them serially multiplies wall-clock time for no reason.
-- **Never let the build gate be the only type-error catcher.** Build tools (Webpack, esbuild, Vite,
-  Turbopack) frequently skip or isolate type checking. A separate `tsc --noEmit` job is not
-  redundant — it is the actual type gate.
-- **Cache aggressively at the layer boundary.** Cache the dependency install (restore by lockfile
-  hash), the compiler cache (`tsconfig.tsbuildinfo` — only emitted with `--incremental`; add that
-  flag to the typecheck job if caching is desired; `.mypy_cache` for Python), and the build cache
-  where the platform supports it. Discover what caching the CI system already provides before
-  adding a custom layer.
-
----
-
-## Where migrations fit in the release sequence
-
-For standard backward-compatible schema changes, apply the migration **after the new artifact is
-verified and before traffic switches to the new code.** Running it before verification risks schema
-drift against a rolled-back deploy; running it after traffic switches creates a window where new
-code runs against an old schema. For Postgres, invocation is a separate human-run `db:migrate`
-command or a manually dispatched workflow, on `DATABASE_URL_DIRECT` with the migration role,
-staging first. It is never an automatic deploy, build, boot, or `quality:ci` step.
-
-```
-[Build artifact verified]
-    │
-    ├─ apply migrations ← separate manual command or workflow_dispatch for Postgres
-    │                      (new schema, old code still serving)
-    │                      migrations MUST be backward-compatible with the OLD code
-    │
-    ├─ deploy new code   ← traffic swaps; new code now serves against new schema
-    │
-    ├─ health/readiness  ← probe confirms the new instance is ready
-    │
-    ▼ (rollback if probe fails — old schema is still compatible with old code)
-  [traffic live on new code]
-```
-
-This ordering requires migrations to be **backward-compatible**: the new schema must work with the
-old code during the overlap window. That means column additions before column removals, additive
-changes first, destructive removals deferred to a later deploy. The migration semantics —
-expand/contract, zero-downtime techniques, column rename patterns — live in **`craft-db`** →
-`migrations.md`. The release ordering is shown here; Postgres migration execution remains separate.
-
-**Caveats for multi-phase and online migrations:**
-
-- **Expand/contract patterns span multiple deploys.** Phase 1: additive schema change deployed with
-  old + new code tolerating it. Phase 2: async backfill (may run as a background job or a
-  separately gated migration deploy). Phase 3: cleanup (drop old column/constraint) deployed only
-  after old code is fully retired. Each phase has its own insertion point in its own deploy — there
-  is no single universal "one safe point" across all three.
-- **A failed migration does not necessarily leave the old schema intact.** This is only true for
-  transactional migrations on databases that support DDL transactions (PostgreSQL has transactional
-  DDL for *most* operations — but some, e.g. `CREATE INDEX CONCURRENTLY`, cannot run in a transaction
-  block and can leave an artifact like an invalid index on failure; MySQL/MariaDB has no
-  transactional DDL at all). Non-transactional or multi-statement migrations may leave
-  the schema in a partially applied state. Know your database's behavior and design accordingly —
-  idempotent, individually re-runnable migration steps reduce partial-failure risk.
-- **Separately gated migration deploys** — where a migration is deliberately deployed alone (no
-  code change) and validated before the dependent code ships — are the right tool for high-risk or
-  long-running schema changes. The pipeline structure is the same; the payload is migration-only.
-
-Do not edit production schema with ad hoc SQL. For Postgres, run the repo's reviewed `db:migrate`
-command or manually dispatched workflow; retain its log and verify success before the dependent
-code deploys. A failed migration leaves the old code serving (or a partially applied state that
-must be diagnosed and resolved, not silently ignored). The deploy should check that its required
-schema version is present, failing closed if the migration has not been applied.
-
----
-
-## Deploy automation and the no-manual-edit rule
-
-**Manual production edits are the failure mode, not the workflow.** They are untracked, unreviewable,
-and unrollbackable. Code and configuration changes travel through the deployment pipeline. Postgres
-schema changes use the separate, reviewed `db:migrate` path described above, with an apply log.
-
-- **Code deploys trigger from the pipeline**, not from a developer SSH session or a platform dashboard
-  button pressed ad hoc. A commit to the deploy branch (e.g. `main`) triggers the pipeline, which
-  runs gates, then deploys.
-- **The deploy step uses the artifact the build step produced** — the same binary, image, or bundle
-  that passed the gates. Never rebuild in the deploy step; you would be deploying something that
-  did not run the tests.
-- **Environment configuration flows through validated env schemas** (`config.md`), not edited
-  in-place in the running container or function. Config changes that need a redeploy are applied by
-  updating the config source and redeploying — not by patching the live process.
-- **Discover the deploy mechanism** in the repo before proposing one: check for a `Dockerfile`,
-  `fly.toml`, `vercel.json`, `render.yaml`, Terraform resources, a `deploy` step in existing CI
-  config, and a platform CLI in `devDependencies`. Extend the existing mechanism; don't layer a
-  second one over it.
-
-Structural pattern (platform-agnostic):
-
-The example below uses GitHub Actions syntax; adapt `needs:` / `if:` to your CI system's dependency and branch-filter syntax — discover what is already in `.github/workflows/`, `.circleci/`, or equivalent first.
+A project with no CI needs one small workflow before anything more elaborate:
 
 ```yaml
-# GitHub Actions — structure only, not a prescription for this exact platform
+# GitHub Actions, Node app with npm scripts. Action SHAs verified 2026-12.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
 jobs:
-  lint:
-    # ... lint job
-
-  typecheck:
-    # ... typecheck job
-
-  tests:
-    # ... test job
-
-  build:
-    # ... production build job (uploads artifact on success)
-
-  scan:
-    # ... dependency vulnerability scan job
-
-  deploy:
-    needs: [lint, typecheck, tests, build, scan]   # only runs if every gate job succeeded
-    if: github.ref == 'refs/heads/main'
+  verify:
+    runs-on: ubuntu-latest
     steps:
-      - name: Download build artifact
-        # restore the artifact that passed the gates — do not rebuild
-
-      - name: Verify required schema version
-        # Postgres migration is applied separately through db:migrate or workflow_dispatch
-
-      - name: Deploy artifact
-        # platform CLI / API (fly deploy, vercel deploy, ecs update-service, ...)
-
-      - name: Verify health
-        # GET /health/live and protected /health/ready; fail and trigger rollback if unhealthy
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
 ```
 
-The ordering is verified artifact → separately applied Postgres migration when needed → schema
-version check → artifact deploy → health check. The commands vary by platform; never let an
-automatic deploy implicitly run the Postgres migration.
+## A required check must do substantive work
 
----
+A job name is not evidence that its check ran. Read the trigger filters, job and step `if:`,
+`needs`, matrix exclusions, `continue-on-error` and every branch that depends on a secret. A gate is
+**vacuously green** when it reports success or skipped while the real command did not run or its
+failure was swallowed.
+
+- **Pipes swallow exit codes.** With no `shell:` key, a Linux step runs `bash -e`, so
+  `terraform plan | tee plan.txt` reports the result of `tee`. `shell: bash` adds `pipefail`.
+- **Skipped jobs count as success** for required checks. Do not guard a whole required job on the
+  presence of a secret; move secret-dependent work into a separate non-gating job, or fail with a
+  message that names the missing prerequisite.
+
+Trace one trusted pull request and one restricted one (a fork without secrets). Record which command
+ran in each.
+
+## Hosts that deploy on their own
+
+A platform Git integration can release `main` whatever CI says, so check what holds the release:
+
+| Host | What makes it wait for CI |
+| --- | --- |
+| Vercel | Deployment Checks that require the GitHub jobs. By default the latest successful production build is promoted. |
+| Render | `autoDeployTrigger: checksPass` in `render.yaml`, or the matching service setting. |
+| Railway | The "Wait for CI" service setting; the workflow needs a push trigger on the deploy branch. |
+| Others (Netlify, Cloudflare, app builders) | Find the host's own setting. If there is none, deploy from CI, or protect the branch so red code cannot be merged. |
+
+Dashboard settings are not visible in the repo: they go in the one `unconfirmed-dashboard-settings`
+finding (craft-audit `workspace.md`), and what the repo's docs state as set goes to the reply.
+
+**Lovable and similar builders that sync a branch.** Add a build-and-typecheck workflow first. Warn
+before requiring pull requests on the synced branch: Lovable's rejected pushes go to a
+`lovable-sync` branch, and the synced branch stops updating until someone merges it.
+
+## Harden the workflow itself
+
+A workflow holds deploy credentials, so a hijacked action or a hostile pull request is a breach.
+
+- **Lock what runs.** Commit GitHub's workflow lockfile (`.github/workflows/actions.lock`, generated
+  with `gh actions-lock`, covers actions used by actions), or pin each third-party `uses:` to a full
+  commit SHA. A tag such as `@v4` can be moved to new code. Reusable workflow calls are outside the
+  lockfile: pin those by SHA.
+- **Least privilege.** Put `permissions: contents: read` at the top and raise it per job.
+- **No untrusted code next to secrets.** A `pull_request_target` or `workflow_run` job must not check
+  out, fetch or execute pull-request code. Current `actions/checkout` refuses many fork checkouts
+  under these events, but not a `run:` step that fetches the code with `git` or `gh`.
+- **No untrusted text inside `run:`.** A pull-request title or branch name in `${{ }}` becomes part
+  of the script. Assign it to a step variable and quote the variable.
+- **Self-hosted runners** must not run pull requests from a public repository.
+- A workflow linter such as zizmor catches most of these.
+
+(Verified 2026-12 against GitHub's secure-use reference; recheck when these features change.)
+
+## Pipeline secrets and cloud identity
+
+Keep credentials in the CI secret store, referenced by name, each with the narrowest scope that does
+the job. A masked value can still leak through files, artifacts and commands that transform it.
+
+**Environments** separate production from the rest, with limits that decide whether they protect
+anything:
+
+- `environment: production` **adds** that environment's secrets. Repository and organization secrets
+  stay readable, so keep production credentials only in the environment.
+- Add a deployment branch rule limiting the environment to `main`. Without one, a workflow on any
+  branch can name the environment.
+- Private repositories need GitHub Pro, Team or Enterprise for environment secrets. Required
+  reviewers work only on public repositories for Free, Pro and Team. Where these are unavailable,
+  keep deploy secrets out of any workflow a pull request can trigger, and treat everyone with write
+  access as able to read them.
+
+**Prefer OIDC to stored cloud keys.** The job exchanges a short-lived token for cloud credentials.
+
+GCP (`google-github-actions/auth`, v3) and Azure (`azure/login` with a federated credential) follow
+the same shape. The cloud trust policy's `sub` condition must name the repository **and** the
+environment or branch, or any branch can assume the role. Repositories created, renamed or
+transferred after 2026-07-15 use a form that includes numeric ids
+(`repo:ORG@ORG-ID/REPO@REPO-ID:environment:production`); copy the form the repository actually uses.
+
+## Sample: OIDC deploy job
+
+```yaml
+# GitHub Actions + AWS. Action SHA verified 2026-12.
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write      # on this job only
+      contents: read
+    steps:
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/deploy
+          aws-region: us-east-1
+```
+
+## Deploy automation
+
+Code and configuration reach production through the pipeline, not SSH sessions or dashboard edits,
+which leave nothing to review or roll back. Extend the mechanism the repo already has.
+
+- When CI produces the artifact, deploy that artifact; a rebuild in the deploy step ships something
+  that did not run the gates. A platform that builds from Git itself is normal (see
+  `build-release.md`); hold its release on CI as above.
+- A production approval the team requires is enforced and recorded by the deploy workflow (a
+  protected environment with required reviewers; plan limits above). One that exists only in chat or
+  a runbook does not count.
+- Serialize production deploys with a `concurrency` group so two runs cannot interleave.
+
+## Sample: deploy job
+
+```yaml
+# GitHub Actions + Fly.io. The build job ran after the gates and pushed this tag
+# (fly deploy --build-only --push --image-label sha-<commit>). SHAs verified 2026-12.
+jobs:
+  deploy:
+    needs: [build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa # master
+      - run: fly deploy --image registry.fly.io/my-app:sha-${{ github.sha }}
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+```
+
+## Migrations in the release sequence
+
+Schema changes reach production through the reviewed migration runner, not ad hoc SQL. Whatever
+triggers it, a migration:
+
+- runs once per release (not on every instance at boot);
+- runs only after that release's artifact has built and cleared the gates, even when the migration
+  is dispatched separately;
+- finishes before new code receives traffic;
+- works with the code still running, so additions ship before removals and rollback stays safe
+  (expand/contract: `craft-db` → `migrations.md`);
+- stops the release when it fails.
+
+An automatic step in the deploy job or the platform's pre-deploy hook is fine when all five hold. A
+failed migration can leave a partial schema (MySQL has no transactional DDL;
+`CREATE INDEX CONCURRENTLY` can leave an invalid index), so check the state before retrying.
+
+**For a project that adopted `craft-db`'s `postgres-standard.md`:** a human or a manually dispatched
+job runs `db:migrate` on `DATABASE_URL_DIRECT` with the migration role, staging first. It does not
+run from a platform build, app boot or ordinary quality CI. When migrations are applied separately
+like this, the deploy checks for the schema version it needs and stops if it is missing.
 
 ## Rollback: one step per deploy path
 
-Every deploy path must have a documented, tested, **one-step** rollback. "We could rebuild from the
-last commit" is not a rollback plan — that is a 10-minute deploy under incident conditions. Document
-the rollback command next to the deploy command.
+Write the rollback step next to the deploy step and try it once. Roll back first and diagnose
+afterwards: a fix pushed onto a broken release leaves users broken while you debug. Keep a place to
+tell users what is happening (a hosted status page is enough).
 
-| Deploy mechanism | Rollback |
+| Deploy path | Rollback, and what bites afterwards (verified 2026-12) |
 | --- | --- |
-| Vercel | `vercel rollback` or promote the previous deployment from the dashboard — instant, no rebuild |
-| Fly.io | `fly deploy --image <previous-image-tag>` — redeploys the pinned image |
-| Render | "Redeploy" a prior deploy from the dashboard (select the deploy, click Redeploy), or re-push the prior git commit to the deploy branch; CLI: `render deploys create <service-id> [--image <image>]` — verify current CLI syntax at render.com/docs before scripting rollback, as CLI flags change between releases |
-| Docker / ECS / Cloud Run | Re-deploy the previous image tag; the registry must retain prior tags |
-| Terraform / Pulumi | Revert the IaC commit and re-apply; if state must be restored after a failed mid-apply, use `terraform state` manipulation with care — the state file must be reconciled against actual cloud resources to avoid drift |
-| CDK | Revert the IaC commit and re-deploy via `cdk deploy`; or use CloudFormation's native stack rollback — CDK has no independent state file |
-| Serverless (Lambda, Vercel Functions) | Re-deploy a prior function version; document the version-pin mechanism per platform |
+| Vercel | `vercel rollback` or Instant Rollback. New pushes then stay off production until a deployment is promoted (`vercel promote`). Hobby can go back one only. |
+| Render | Deploys page → **Rollback**. This turns autodeploy off; turn it back on after the fix. |
+| Railway | Deployments → the earlier deploy → Rollback. Limited by the plan's retention. |
+| Fly.io | `fly releases --image`, then `fly deploy --image <ref>`. Config and secrets are not reverted. |
+| Cloudflare Workers | `wrangler rollback`. Restores code and config, not KV, D1 or R2 data. |
+| Netlify | Publish an earlier deploy, then lock auto publishing, or the next push replaces it. |
+| App builders and other hosts | Find the host's own restore action, write it down, try it once. |
+| Containers (ECS, Cloud Run, Kubernetes) | Point at the previous image digest or revision. |
+| Terraform, Pulumi | Revert the IaC commit and re-apply. Do not restore an old state file: the cloud does not change, and the tool forgets or misreads live resources. |
+| CDK | Revert the commit and `cdk deploy`. |
 
-The DB side is the hard constraint. Because migrations run before the new code deploys, a code
-rollback (redeploy the old artifact) is only safe if the migration was backward-compatible with
-the old code. A destructive migration — dropping a column the old code reads, renaming without an
-alias — makes code rollback unsafe. Design migrations so code rollback is always safe; defer schema
-cleanup to a later deploy. See **`craft-db`** → `migrations.md`.
-
----
-
-## Roll back first, diagnose after
-
-When production breaks right after a deploy, the correct order is: **roll back first, diagnose after.** The vibe-coded-MVP instinct under pressure is to hotfix forward on top of the broken deploy — patch the bug, push again, hope — which compounds the incident instead of stopping it. Every minute spent debugging on a known-broken deploy is a minute of continued user-facing failure that a rollback would have already ended.
-
-This only works if you know the platform's actual rollback mechanism **before** you need it, under pressure — see the table in "Rollback: one step per deploy path" above. Practice or at least read the exact command for your deploy path ahead of an incident; the middle of an outage is not the time to be discovering whether it's `vercel rollback` or a dashboard button.
-
-**Put up a status page.** Even a free hosted one (a static status page, Instatus, Statuspage.io's free tier) beats an inbox or support channel getting flooded with "is it down?" messages while you're rolling back — it gives users somewhere to look instead of somewhere to escalate.
-
----
+Code rollback is only safe if the migration that shipped with the release still works with the old
+code.
 
 ## Post-deploy verification
 
-Automation that can deploy can also verify. After every production deploy, before declaring it
-complete:
+The pipeline or platform checks the release before calling it done:
 
-1. **Hit the health and readiness endpoints** programmatically from the pipeline. A `200` from
-   `/health/live` and protected `/health/ready` for Postgres (or the repo's equivalent) confirms the new instance started, connected
-   to its dependencies, and is ready to serve. A failed probe should halt the pipeline and trigger
-   rollback before traffic fully ramps — zero-downtime platforms with a readiness check do this
-   natively. Health and readiness probe design: `craft-infra` → `runtime-health.md`.
-2. **Emit a deploy marker.** Record the deploy event — timestamp, commit SHA, environment — to the
-   observability backend so error-rate and latency dashboards show a vertical annotation at the
-   deploy boundary. A deploy-correlated error spike becomes visible in seconds, not during
-   a post-incident retrospective. Marker format and dashboard wiring: **`craft-observability`** →
-   `slo-alerts.md`.
-3. **Gate on an error-rate window for high-risk deploys.** On platforms that support canary /
-   weighted traffic split, hold at partial traffic and gate on an error-rate window — thresholds
-   and automated-rollback wiring: **craft-observability** → `slo-alerts.md`.
-
-None of these steps requires manual human action during a normal deploy. They are automated checks in
-the post-deploy job. Human intervention is the exception (an alert fires), not the workflow.
-
----
-
-## CI secrets injection
-
-Secrets used inside the pipeline — API keys, deploy tokens, signing credentials — must never appear in workflow YAML or source files. Wire them through the platform's encrypted secret store and reference them by name.
-
-### GitHub Actions encrypted secrets
-
-Store secrets at **Settings → Secrets and variables → Actions** in the repository (or organization). Reference them in workflow steps as `${{ secrets.MY_SECRET }}`:
-
-```yaml
-jobs:
-  deploy:
-    steps:
-      - name: Deploy to production
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: fly deploy --remote-only
-```
-
-**Environment-level secrets** isolate values to a specific deployment target (e.g. `staging` vs `production`). Create an environment in **Settings → Environments**, attach secrets to it, and require the job to declare `environment: production`. This prevents a staging workflow step from reading a production secret:
-
-```yaml
-jobs:
-  deploy-prod:
-    environment: production        # only secrets scoped to this environment are readable
-    steps:
-      - run: fly deploy --remote-only
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-```
-
-### OIDC / Workload Identity — no stored credentials
-
-The recommended approach for deploying to cloud providers (AWS, GCP, Azure) is **OIDC token exchange**: GitHub acts as an identity provider, your cloud account trusts it, and the workflow receives a short-lived credential at runtime — no long-lived API key or service-account JSON stored in GitHub Secrets.
-
-Why this matters: a stored credential is a secret that can be leaked, rotated late, and used from anywhere. A workload identity token is scoped to the specific repository, branch, and job; it expires in minutes.
-
-**AWS (via `aws-actions/configure-aws-credentials`):**
-
-```yaml
-permissions:
-  id-token: write   # required to request the OIDC JWT
-  contents: read
-
-jobs:
-  deploy:
-    steps:
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: arn:aws:iam::123456789012:role/GitHubActionsDeployRole
-          aws-region: us-east-1
-      # subsequent steps have AWS credentials from the assumed role — no key stored anywhere
-```
-
-Set up the IAM OIDC provider (`token.actions.githubusercontent.com`) and a role with a trust policy scoped to your repository. See the [GitHub OIDC for AWS docs](https://docs.github.com/en/actions/security-for-github-actions/security-hardening-your-deployments/configuring-openid-connect-in-amazon-web-services) for the exact IAM trust-policy shape.
-
-**GCP (via `google-github-actions/auth`):**
-
-```yaml
-permissions:
-  id-token: write
-  contents: read
-
-jobs:
-  deploy:
-    steps:
-      - uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: projects/123/locations/global/workloadIdentityPools/my-pool/providers/my-provider
-          service_account: deploy-sa@my-project.iam.gserviceaccount.com
-```
-
-**Azure (via `azure/login` with OIDC):** configure a federated credential on the app registration and use `azure/login@v2` with `client-id`, `tenant-id`, and `subscription-id` — no client secret required.
-
-### General rules for pipeline secrets
-
-- **Minimum scope.** Each secret should have the narrowest permission needed: a deploy token that can push one image, not a root key. Use environment-level secrets to restrict production credentials to the production job only.
-- **Rotation.** Treat pipeline secrets like production secrets: document their expiry, own their rotation. OIDC tokens rotate automatically; stored credentials do not.
-- **Audit.** GitHub logs when a secret is used in a workflow step (masked in logs). Review `Security → Audit log` for unusual access.
-- **Never echo secrets.** A `run: echo ${{ secrets.FOO }}` step is masked in logs but the value can leak through downstream commands or artifact uploads. Avoid it.
-
-The schema that *declares which vars are required* is in `config.md`. This section owns the *pipeline injection mechanism*.
-
----
+1. One real URL returns the expected content and one critical path succeeds. A long-lived service
+   also waits for its health and readiness probes (`runtime-health.md`). A failure halts the
+   rollout before traffic ramps and rolls back.
+2. The deploy step emits a marker (commit SHA, environment, time), so a spike lines up with a
+   release.
+3. Add an automatic error-rate gate only when traffic is high enough for a baseline and the platform
+   can hold or shift traffic. The marker tooling and the window's thresholds are in
+   `craft-observability` → `slo-alerts.md`, "Deploy markers and the post-deploy window".
 
 ## Quick-reject checklist
 
 | Pattern | Fix |
 | --- | --- |
-| CI pipeline only runs on merge/deploy, not on PR branches | Add a PR push trigger; all five gates must run on every PR push |
-| Missing a required gate (no lint, no typecheck, or no prod build job) | Add the missing job and mark it required in branch protection |
-| Gates are advisory (run but do not block merge) | Set branch protection required checks; a non-blocking gate is decorative |
-| Required gate is green/skipped because `if: secrets.*`, event filters, matrix rules, or `needs` bypass every substantive step | Trace trusted and restricted contexts; run the command or fail closed with a visible prerequisite error — never certify a skipped gate as green |
-| Build step used as the only typecheck | Add a standalone `tsc --noEmit` (or equivalent) job — build tools skip or cache type errors |
-| Tests and build run serially after lint/typecheck | Parallelize tests, build, and scan — they are independent of each other |
-| No dependency vulnerability scan in the pipeline | Wire one scanner as a required check (`craft-security` → `supply-chain.md`) |
-| Scanner runs but exits 0 on critical/high findings | Pass the severity-threshold flag so it exits non-zero on critical/high |
-| Migrations run after traffic switches to new code | Migrations run before the deploy swap; they must be backward-compatible with the old code |
-| Postgres migration run automatically in build, boot, ordinary CI, or deploy | Use a separately reviewed `db:migrate` command or `workflow_dispatch` on `DATABASE_URL_DIRECT`, staging first |
-| Production schema changed with ad hoc SQL instead of the registered runner | Run the repo's reviewed migration chain and retain its apply log |
-| Deploy step rebuilds from source (not from the gated artifact) | Download and deploy the artifact the build job produced |
-| No rollback command documented next to the deploy command | Document the one-step rollback command per deploy mechanism |
-| Code rollback fails because migration was destructive | Enforce backward-compatible schema changes; defer drops to a later deploy (`craft-db` → `migrations.md`) |
-| Team hotfixes forward on a broken deploy instead of rolling back first | Roll back immediately using the documented one-step command; diagnose against the reverted, stable state |
-| No status page during an incident; users flood support/inbox | Stand up a free hosted status page (Instatus, Statuspage.io free tier, or a static page) before launch |
-| Manual prod edits (SSH, dashboard config edits, hot-patching) | All changes travel through the pipeline; config changes redeploy via `config.md` |
-| No health/readiness probe check after deploy | Hit `/health/live` and protected `/health/ready` from the post-deploy job; fail and rollback if unhealthy (`craft-infra` → `runtime-health.md`) |
-| No deploy marker emitted to observability backend | Emit commit SHA + timestamp on every deploy (`craft-observability` → `slo-alerts.md`) |
+| Checks run only on deploy, or are advisory | Run on pull requests and mark required |
+| Green or skipped gate whose command did not run | Fix the trigger, `if:` or pipe; fail closed |
+| Third-party action on a tag, no lockfile | Lockfile or full commit SHA |
+| No `permissions:` block | Read-only at the top, raise per job |
+| `pull_request_target` or `workflow_run` running PR code | Use `pull_request`, without secrets |
+| Stored long-lived cloud key | OIDC with a scoped trust policy |
+| Deploy step rebuilds what CI already built | Deploy the gated artifact |
+| Manual production edits | Route through the pipeline |
+| No written rollback | Add it beside the deploy step |
+| No check of the released app | One URL and one critical path, automated |

@@ -1,323 +1,226 @@
-# Discovery & Applicability — what is this project, and which surfaces apply?
+# Discovery and applicability
 
-The audit is only as good as this step. Everything downstream — which domains run, what the plans
-say, how findings are scoped — depends on an **evidence-based** read of the project. Guessing here
-poisons the whole audit: you'll run craft-db on a static site, or skip observability on a payments
-API. Read the artifacts, write down what you found *with citations*, then classify.
+What is this project, and which craft domains apply? Every later step depends on this read. A wrong
+stack or a missed surface is repeated in every plan built on it. Read the files, write what you found
+with citations, then classify.
 
-> **Pairs with:** `workspace.md` — discovery writes `.craftsman/discovery.md` and
-> `.craftsman/applicability.md` using the templates there. `prioritization.md` consumes the
-> applicability call to scope the climb sequence.
-
----
+Results go in `.craftsman/discovery.md` and `.craftsman/applicability.md` (formats in `templates.md`).
 
 ## Contents
 
-- [Principle — cite, don't assume](#principle--cite-dont-assume)
-- [Shipping-target provenance](#shipping-target-provenance--is-head-what-actually-ships)
-- [What to read (the evidence)](#what-to-read-the-evidence)
-- [Determining project shape](#determining-project-shape)
-- [Detecting the existing stack](#detecting-the-existing-stack)
-- [Codebase-invariant sweep](#codebase-invariant-sweep)
+- [Cite what you saw](#cite-what-you-saw)
+- [Is this checkout what ships?](#is-this-checkout-what-ships)
+- [What to read](#what-to-read)
+- [Project shape and scopes](#project-shape-and-scopes)
+- [The existing stack](#the-existing-stack)
+- [The project's own rules (invariants)](#the-projects-own-rules-invariants)
 - [Capability profile](#capability-profile)
-- [The maturity read — which register does this project need?](#the-maturity-read--which-register-does-this-project-need)
-- [Reference calibration (opt-in) — what does this team's own "good" look like?](#reference-calibration-opt-in--what-does-this-teams-own-good-look-like)
+- [The maturity read](#the-maturity-read)
+- [Borrowing from the team's own good code](#borrowing-from-the-teams-own-good-code)
 - [Classifying which domains apply](#classifying-which-domains-apply)
-- [Writing it down](#writing-it-down)
-- [Quick-reject checklist](#quick-reject-checklist)
+- [Unknowns](#unknowns)
 
 ---
 
-## Principle — cite, don't assume
+## Cite what you saw
 
-Every claim in `discovery.md` must trace to a file you actually read. "Uses Next.js App Router" is
-worthless; "`next.config.mjs` + `app/` directory present, `package.json` `next@15.2`" is evidence.
-The whole point of writing discovery down is that the *next* session (or the user) can trust it
-without re-deriving it — and can tell when it's gone stale.
+Every claim names the file that proves it: not "uses Next.js App Router" but "`next.config.mjs` and
+`app/` present, `next@15.2` in `package.json`". The next session relies on this file without checking
+it again. If the repo cannot answer, say so ("no CI config found, deployment process unknown") and
+list it under Unknowns.
 
-If something can't be determined from the repo, say so explicitly ("no CI config found —
-deployment process unknown") rather than inventing a plausible answer. An unknown is itself a
-finding.
+## Is this checkout what ships?
 
----
+An audit of a stale branch reports problems that production does not have. In one real run, 27
+commits behind the default branch, three of nine audits reported fixes that had already shipped as
+missing.
 
-## Shipping-target provenance — is HEAD what actually ships?
+1. Refresh first: `git fetch --quiet origin`. This updates only git's record of the remote, never the
+   user's files. If it fails (offline, no access), record "remote not refreshed, shipping target
+   unconfirmed", tell the user, and do not describe the checkout as current.
+2. Find the default branch: `git rev-parse --abbrev-ref origin/HEAD`, otherwise `origin/main`,
+   otherwise `origin/master`. If CI, the deploy config or the project's docs name a deploy branch or a
+   production commit, use that instead.
+3. Compare: `git rev-list --left-right --count <base>...HEAD`. The left number is how many commits the
+   checkout is behind; the right is how many it has that `<base>` does not.
 
-Auditing whatever `HEAD` happens to be checked out risks hunting phantoms: a real run 27 commits
-behind `origin/main` had three of nine domain audits report already-shipped fixes as missing.
+| Result | Do |
+| --- | --- |
+| `0 0` | Continue. |
+| Ahead only | Continue, and tell the user you are auditing work that has not been merged. |
+| Behind or diverged | Ask which tree to audit, because the answer changes what is true. |
+| No remote, or no git | Not an error. Record "unknown — audited the working checkout" and continue. |
 
-- Check: `git rev-parse --abbrev-ref origin/HEAD` (fall back to `origin/main`/`origin/master` if
-  unset) for the default branch, then `git rev-list --left-right --count origin/HEAD...HEAD` for
-  behind/ahead counts.
-- Behind or diverged → **stop and ask** which tree the user wants audited; never silently pick.
-- A named deploy branch or production commit (CI config, deploy config, or the project's own docs)
-  beats the default branch — prefer it when the project states one.
-- No remote, or no git at all → **not an error**; many audited projects are local-only. Record
-  "shipping target unknown — audited the working checkout" and continue.
-- Record the outcome (which tree, and why) in `.craftsman/discovery.md`.
-- Optional: `git worktree add --detach <path> origin/main` audits production from a dirty checkout
-  and isolates parallel subagents on a stable tree while the user keeps editing. Offer it, don't
-  require it.
+Also run `git status --porcelain`. If there are uncommitted changes, list the files under "Shipping
+target", so the next run knows what this one saw.
 
----
+If the user wants production audited from a busy checkout, offer `git worktree add --detach <path>
+<base>`, which gives the audit a stable tree while they keep working.
 
-## What to read (the evidence)
+## What to read
 
-Read these in roughly this order; stop when the picture is clear:
+Read in this order and stop when the picture is clear. Skip what the stack does not have.
 
-- **`package.json` + lockfile** — dependencies (frameworks, ORM, auth lib, test runner), scripts
-  (`dev`/`build`/`start`/`test`/`lint`), package manager (lockfile name: `pnpm-lock.yaml`,
-  `package-lock.json`, `yarn.lock`, `bun.lockb`), and workspaces field.
-- **Monorepo markers** — `pnpm-workspace.yaml`, `turbo.json`, `nx.json`, `lerna.json`, a root
-  `apps/` + `packages/` layout.
-- **Framework/build config** — `next.config.*`, `vite.config.*`, `astro.config.*`, `remix.config.*`,
-  `svelte.config.*`, `nuxt.config.*`, `tsconfig.json` (path aliases reveal structure). For Next.js
-  projects, **record the exact major version** — file conventions changed in v16 (`proxy.ts` replaced
-  `middleware.ts`). Never flag a file as wrongly named before confirming the major version it targets.
-- **Backend/runtime** — server entry (`server.ts`, `app/api/`, `src/routes`), framework (Express,
-  Fastify, Hono, NestJS), serverless config (`vercel.json`, `netlify.toml`, `wrangler.toml`).
-- **Data layer** — ORM/query config (`drizzle.config.*`, `prisma/schema.prisma`, `knexfile`),
-  migration directories, a `db/` or `schema/` folder. **If multiple DB client packages appear in
-  `package.json` (e.g. both `@neondatabase/serverless` and `pg`), read the actual db instantiation
-  file** (`apps/*/src/lib/db.ts`, `src/db/index.ts`, the server entry) to confirm which driver is
-  actually in use — the most prominent package-name is not always the active connection layer.
-- **Infra/deploy** — `Dockerfile`, `docker-compose.yml`, `.github/workflows/`, `fly.toml`,
-  `railway.json`, Terraform/Pulumi, `k8s/`.
-- **Config & secrets posture** — `.env.example` / `.env.template`, a validated-env module
-  (`env.ts`/`env.mjs`, `@t3-oss/env`), what's committed vs ignored (`.gitignore`).
-- **Observability** — Sentry/OTel deps, `instrumentation.ts`, logging libs, a `monitoring/` dir.
-- **Quality tooling** — `eslint.config.js` / `.eslintrc.*`, `biome.json`, `prettier.config.*` /
-  `.prettierrc.*`, `.husky/pre-commit` — read to understand formatter/linter configuration and
-  pre-commit quality gates. Also check `tsconfig.json` for `"strict": true` / `"strictNullChecks"`
-  and `package.json` → `scripts` for `lint`, `lint:fix`, `format`, `typecheck`, `check`, `quality`.
-  Record what exists and what is absent — a missing enforcement layer is itself a finding.
-  → `references/quality.md`
-- **LLM / AI surface** — deps like `openai`, `@ai-sdk/*`, `@anthropic-ai/*`, `langchain`,
-  `llamaindex`, or call sites to model APIs. Presence is evidence for `craft-ai`; absence is an
-  honest N-A, not a gap.
-- **Repo-native context docs** — root and applicable-scope `CLAUDE.md`, `AGENTS.md`, `README.md`,
-  and `docs/` files clearly relevant to discovery already in hand. These encode hard-won facts an
-  audit can't derive from source alone — vestigial columns never to filter on, invariants with
-  multiple writers, known migration drift, which surfaces are payment-gated. **Treat every claim as
-  one to re-verify, not ground truth**: cite the doc, then check the code. Don't recursively crawl
-  `docs/` or follow outside-project references — same opt-in boundary as "Reference calibration"
-  below. Watch for **documentation contradicting code**: one run's `CLAUDE.md` recorded the business
-  had moved to Ancaster, Ontario and flagged "Montreal" in older docs as stale — the UX audit then
-  found "Montreal" hardcoded in five places on the live site. The correction was written down and
-  never reached the code.
-- **Native/mobile signals** — `Package.swift`, `.xcodeproj`, `.xcworkspace`, `*.swift`,
-  `SwiftUI`, `UIKit`, `SwiftData`, Core Data, Android/Compose, Flutter, React Native, or other
-  platform-native entry points. A rendered interface is not automatically a browser DOM/CSS surface.
+- **JavaScript or TypeScript manifest and lockfile:** `package.json` (dependencies, scripts,
+  workspaces) and `pnpm-lock.yaml`, `package-lock.json`, `yarn.lock` or `bun.lock` (older Bun
+  projects: `bun.lockb`). More than one lockfile is a finding: ask which package manager is real.
+- **Python:** `pyproject.toml`, `requirements*.txt`, `uv.lock` or `poetry.lock`, the app entry
+  (`main.py`, `app/main.py`), `alembic/versions/`, the pytest config, and `templates/` for pages
+  rendered on the server.
+- **Other languages:** the equivalent manifest, lockfile and entry point (`go.mod`, `Gemfile`,
+  `composer.json`, `Cargo.toml`, `pom.xml`).
+- **Monorepo markers:** `pnpm-workspace.yaml`, `turbo.json`, `nx.json`, `lerna.json`, a root `apps/`
+  and `packages/`.
+- **Framework and build config:** `next.config.*`, `vite.config.*`, `astro.config.*`,
+  `svelte.config.*`, `nuxt.config.*`, `tsconfig.json`. Record the exact major version. File
+  conventions change between versions: `proxy.ts` is correct in Next.js 16 and later, where it replaced
+  `middleware.ts`. Check the version before calling any file misnamed.
+- **Server:** the entry point, route folders (`app/api/`, `src/routes`), the framework, and serverless
+  config (`vercel.json`, `netlify.toml`, `wrangler.toml`).
+- **Hosted backend:** `supabase/migrations/` (row-level security policies), `supabase/functions/`,
+  `supabase/config.toml`, `firestore.rules`, `convex/`. For TanStack Start, server functions and API
+  routes in the app source. Rules set only in a dashboard cannot be seen from the repo.
+- **Data layer:** `drizzle.config.*`, `prisma/schema.prisma`, migration folders, `db/` or `schema/`. If
+  several database clients are installed, open the file that creates the connection to see which one is
+  used.
+- **Deploy:** `Dockerfile`, `docker-compose.yml`, `.github/workflows/`, `fly.toml`, `railway.json`,
+  Terraform or Pulumi, `k8s/`.
+- **Config and secrets:** `.env.example`, a validated config module (`env.ts`, `@t3-oss/env`), and what
+  `.gitignore` covers. Do not open `.env` files.
+- **Observability:** Sentry or OpenTelemetry packages, `instrumentation.ts`, logging libraries.
+- **Quality tooling:** see `quality.md`. Record what is absent as well as what exists.
+- **AI features:** `openai`, `@ai-sdk/*`, `@anthropic-ai/*`, `langchain`, `llamaindex`, or direct calls
+  to a model API.
+- **Legal exposure:**
+  - privacy, terms and cookie pages;
+  - analytics, advertising pixels and session replay, and any consent tool;
+  - fonts and scripts loaded from another company's host;
+  - email and SMS providers, billing and subscriptions;
+  - upload handlers, signup forms (especially any age or birth date field), AI features;
+  - signs of who the product serves: locales, currencies, country lists, phone and address formats,
+    tax handling, stated audience. These decide which rules can apply at all.
+- **Native apps:** `app.json` or `eas.json` (Expo), `Package.swift`, `.xcodeproj`, `*.swift`,
+  Android or Compose, Flutter.
+- **The project's own docs:** `README.md`, `CLAUDE.md`, `AGENTS.md`, and the parts of `docs/` that bear
+  on the above. They hold facts the code does not show, such as columns never to filter on. Check each
+  claim against the code before relying on it. Where they disagree, that is often a finding: one
+  project's docs recorded a move to a new city while the live site still named the old one in five
+  places.
 
----
+## Project shape and scopes
 
-## Determining project shape
-
-Classify into one of these (it drives applicability and how many audit trees you create):
-
-| Shape | Tells | Audit implication |
+| Shape | Signs | What it means for the audit |
 | --- | --- | --- |
-| **Marketing / static site** | Astro/Next static export, no server routes, no DB dep, mostly content | UX-heavy; backend/db/observability often N-A or thin |
-| **Single full-stack app** | One framework, `app/api` or a server + a DB | Most domains likely apply (ai only if LLM surface present) |
-| **SPA + separate API** | Client build (Vite/CRA) + a distinct backend service | Audit each side; frontend vs backend split is real |
-| **Monorepo (multi-app)** | workspaces + `apps/*` | One audit tree **per app**, plus shared `packages/*`; don't average them together |
-| **Library monorepo** | workspaces with multiple publishable `packages/*`, little/no `apps/*` | Prefer one `root` scope; split per-package only when surfaces diverge — see below |
-| **Library / package** | single package: `exports` field, no app entry, published to a registry | API-surface + supply-chain heavy; UX/infra often N-A |
+| **Marketing or static site** | static export, no server routes, no database | Mostly ux; backend and db usually N-A. Trackers and forms still bring in compliance |
+| **Single full-stack app** | one framework with server routes and a database | Most domains apply; ai only with an AI feature |
+| **Browser app on a hosted backend** | Vite or React client using `@supabase/supabase-js`, Firebase or Convex, with no server of its own; look in `supabase/` | The database rules are the access control, so security and db are the core of this audit. Backend applies if there are edge or server functions, otherwise partial (hosted API surface only) |
+| **Browser app plus separate API** | a client build and a distinct backend service | Audit each side |
+| **Monorepo with several apps** | workspaces and `apps/*` | One scope per app and per shared package worth auditing alone, plus `root` for shared CI, lockfile, lint and deploy config |
+| **Monorepo of libraries** | several publishable `packages/*`, few or no apps | One `root` scope by default |
+| **Library or package** | an `exports` field, no app entry | Public API and supply chain; ux and infra often N-A |
+| **Native or Expo app** | `app.json`, `.xcodeproj`, Gradle files | See "Expo and React Native" below |
 
-For a monorepo, name each app and audit them separately in `.craftsman/audits/` — a marketing site
-and a dashboard in the same repo have different bars.
+Do not average the apps of a monorepo together: a marketing site and a dashboard have different bars.
+Folder rules for scopes are in `workspace.md`, "Layout".
 
 ### Scoping a library monorepo
 
-When the repo is a monorepo of publishable libraries/packages (not multi-app):
+Use `root` for release, CI, supply chain and shared policy. Open a scope for a package only when its
+runtime, public API or security posture really differs, or when its findings would be unclear under
+`root`. One scope per package by default produces the same finding many times. With `root` alone, name
+the package in Technical and `resource`. Record in `discovery.md` why you chose the scopes.
 
-1. Prefer **one `root` scope** for shared release, CI/quality gates, supply-chain, and workspace-wide
-   policy findings.
-2. Split **per-package scopes** (`packages/<name>`) only when packages have meaningfully different
-   surfaces (different runtimes, public APIs, security postures) or when package-specific findings
-   would otherwise be ambiguous under root.
-3. Do **not** invent a scope per package by default when they share one release train and one quality
-   bar — that multiplies near-identical findings without signal.
-4. When both are needed: root holds workspace-wide findings; package scopes hold package-specific
-   ones. Fingerprints always use the scope path that owns the resource. When only `root` is used,
-   package paths appear in Technical/resource fields (and in the fingerprint `resource=`) rather
-   than as separate scopes.
-5. Cite evidence (workspace config, package.json `exports`, `apps/` absence) in `discovery.md` for
-   the scoping choice.
+## The existing stack
 
----
+Record what is already chosen, or "none", for:
 
-## Detecting the existing stack
+- **Auth:** Clerk, Auth.js/NextAuth, Better Auth, Lucia, Supabase Auth, WorkOS, custom.
+- **Database and access:** engine, host, and ORM or raw queries.
+- **Hosting:** Vercel, Netlify, Cloudflare, Fly, Railway, Render, a container.
+- **Observability, validation, AI:** the library or provider.
 
-Record what's **already chosen** so the audit meets the project where it is (and so
-`recommended-stack.md` only fills genuine gaps, never second-guesses a working choice):
+The audit judges what is there. "None" matters most: it is where the gravest findings and the
+suggestions in `recommended-stack.md` come from.
 
-- **Auth:** Clerk, Auth.js/NextAuth, Lucia, Supabase Auth, WorkOS, custom JWT, or **none**.
-- **DB + access:** Postgres/MySQL/SQLite/Mongo; Supabase/Neon/PlanetScale/RDS; Drizzle/Prisma/raw.
-- **Hosting/runtime:** Vercel, Netlify, Cloudflare, Fly, Railway, Render, a container, bare Node.
-- **Observability:** Sentry, OTel, a logging lib, Grafana/Prometheus — or nothing.
-- **Validation:** Zod/Valibot/Yup at the boundary — or unvalidated input.
-- **LLM / AI:** OpenAI / Anthropic / Vercel AI SDK / LangChain / LlamaIndex / similar deps, or
-  direct model API call sites — or none. Presence is evidence for `craft-ai`.
+## The project's own rules (invariants)
 
-"None"/"nothing" is the most important value to record — it's where the recommendation engine and the
-highest-severity findings come from.
+Projects write their safety rules down: "always filter by org", "never call this outside a
+transaction". Search source, types, tests and the docs already read for `must`, `always`, `never`, `do
+not`, `only if` and `invariant`. Keep rules about correctness and safety: tenant scoping, paid-through
+dates, authorization, idempotency, date boundaries, transactions, feature flags. Leave out style.
 
----
-
-## Codebase-invariant sweep
-
-Treat explicit repository warning language as an auditable contract, not background reading. During
-discovery, inventory concrete, repository-local invariants from `must`, `always`, `never`, `do not`,
-`only if`, `wrong if`, `invariant`, and similar directives in source, types, constants, helpers,
-tests, and repo-native docs already in scope. Focus on correctness/safety contracts—tenant scoping,
-paid-through dates, authorization, idempotency, date boundaries, transaction wrappers, and feature
-flags—not vague style preferences.
-
-For every candidate, record the source citation, normalized rule, search strategy, every applicable
-call site inspected, excluded call sites with a reason, and owning domain. Copy each applicable rule
-into the affected domain `plan.md` as a checkbox: **"Inventory all matching call sites; inspect each;
-record coverage or emit a finding."** A sampled inspection is never adoption evidence. When the
-candidate set is large, derive a bounded search from the helper/type/API and record why it covers the
-call sites; if coverage cannot be established, emit one explicit finding rather than claiming it.
-
----
+For each rule, record the source, the rule in one line, how you found the call sites, which are
+covered or excluded and why, and the domain that owns it. It then goes into that domain's plan as an
+item covering **every** call site, because the one that was missed is the defect. If there are too many
+to list, search on the helper, type or API that they share and say why that finds them all. If
+coverage cannot be shown, report that as a finding rather than claiming it.
 
 ## Capability profile
 
-Record the capabilities that make a checklist section transferable, with file evidence: for example
+List what the project has that makes a checklist section relevant, with a file for each:
 `browser-dom-css`, `native-ui-swiftui`, `native-ui-uikit`, `android-compose`, `react-native`,
-`sql-postgres`, `sqlite`, `swiftdata`, `core-data`, `document-store`, `server-routes`,
-`background-jobs`, `ci`, and `managed-deploy`.
+`sql-postgres`, `sqlite`, `swiftdata`, `core-data`, `document-store`, `hosted-backend`,
+`server-routes`, `background-jobs`, `ci`, `managed-deploy`.
 
-For every `partial` domain, name the compatible checklist sections and the incompatible sections
-skipped. Translate the underlying principle only when the platform supplies an equivalent mechanism;
-otherwise record **N-A for this capability**, not a generic gap. This prevents browser/CSS and
-Postgres-specific rules from being applied by analogy to SwiftUI/SwiftData.
+A checklist section runs only where its capability exists or the platform has a real equivalent.
+Otherwise it is N-A for this project, not a gap. Do not apply browser CSS or Postgres rules to a
+SwiftUI app by analogy.
 
----
+## The maturity read
 
-## The maturity read — which register does this project need?
-
-The skill's default voice is pitched at the fragile-MVP persona (`SKILL.md`). But the *same* audit run
-against a mature, hardened codebase needs a different register — hunting for absent fundamentals that
-are demonstrably present produces a useless report. So before planning, make a quick **evidence-based**
-maturity call and write it into `discovery.md`. Classify into one:
-
-| Maturity | Evidence (cite the files) |
+| Level | Evidence |
 | --- | --- |
-| **pre-Tier-1** | No real auth, unvalidated input, no CI, few/no tests, secrets in client, no error tracking. The MVP case the persona assumes. |
-| **partially Tier-1** | Some fundamentals wired (auth exists) but gaps (no per-resource authz, validation only on some routes, thin tests). |
-| **post-Tier-1** | Real auth **and** per-resource authz, validation at the boundary, a real DB with constraints/per-resource authz enforced (DB-layer RLS or application-layer tenant scoping), CI, a meaningful test suite, error tracking — all evidenced. |
+| **pre-Tier-1** | No real auth, unvalidated input, no CI, few or no tests, secrets in the client, no error tracking |
+| **partially Tier-1** | Some of these exist with gaps: auth but no check on each record, validation on some routes, thin tests |
+| **post-Tier-1** | Auth **and** authorization on every record (database policies or scoped queries), validation at the boundary, constraints in the database, CI, a real test suite, error tracking |
 
-Read concrete signals, don't guess: presence of a test runner **and** real test files (not just the
-dep), a CI workflow that runs them, a validated-env module, an auth lib **plus** authorization checks
-in routes (auth installed ≠ authz enforced), migration history, tenant-scoping helpers or RLS policies. **Auth being installed
-is not the same as authz being enforced** — verify before crediting it.
+Cite the files behind the level. Installed is not the same as enforced: a login library does not show
+that routes check ownership, and a test runner does not show that there are tests. The level sets the
+tone and what to lead with (`prioritization.md`). It never excuses a check.
 
-This call sets the register `prioritization.md` uses ("Register for mature codebases"). It is a
-*register* signal, **not** a license to skip verification — a post-Tier-1 label still requires citing
-the files that earned it, and you still confirm the fundamentals actually hold.
+**Products sold to businesses or teams:** also note whether single sign-on, roles beyond owner and
+member, and audit logs exist. This is background, not a finding. Lacking an enterprise feature is a
+product decision, though it can bear on the severity of a related defect.
 
-**Enterprise-awareness register (B2B/multi-tenant SaaS only).** When the project is, or is clearly
-aiming to be, a B2B/multi-tenant SaaS, note in discovery whether SSO/SAML, RBAC beyond owner/member,
-and audit logs exist — each with a citation or "absent, no evidence found." Record this as **register
-information** ("enterprise buyers will ask for these"), not as a finding or a defect: the absence of
-an enterprise feature is a product decision, not an audit gap, and "meet the project where it is"
-still applies. This context may inform severity judgment on a *related* security finding (e.g. a
-missing-authz bug is worse if the product already sells to multiple orgs) — nothing more; it never
-generates a finding on its own.
+## Borrowing from the team's own good code
 
----
+When a finding exists and the team has already solved the same thing well, the best fix is "copy what
+`apps/web/lib/auth.ts` does". Look for such code only after you have the finding, and cite the file in
+its Fix line.
 
-## Reference calibration (opt-in) — what does this team's own "good" look like?
-
-The craft skills supply *generic, stack-agnostic* standards. But a mature author/org usually has prior
-art that defines their *real* bar — and a gap in the audited project is often already solved, well, in
-code right next door. Calibrating to that beats abstract best-practice: the fix stops being "you should
-have observability" and becomes "copy the ~30-line Sentry interceptor your sibling app already ships."
-
-This is **opt-in and gap-triggered**, with a hard boundary on what you may read without permission:
-
-- **Inside the audited project (low risk — do this freely):** the *other* apps/packages in the same
-  monorepo are fair game as exemplars. If `apps/web` solves a thing `apps/admin` doesn't, cite it.
-- **Outside the audited project (requires explicit user authorization — ask first):** sibling repos in
-  the same parent directory or git org, and any in-repo reference codebases the project itself points
-  at (e.g. `.private/*-ref`, "studied during development" in `CLAUDE.md`/README). **Do not** auto-crawl
-  the parent directory, scan sibling repos, or read `.private/*` references by default — surface that
-  these candidates exist and ask before reading them. (They may be private, unrelated, or out of scope.)
-- **Gap-triggered, not a diff:** only reach for a reference *after* a concrete finding exists, to source
-  a proven fix. Never diff every file against a sibling — that's noise, not calibration.
-- **Use it in the Fix, not as a new finding source:** when a reference solves a gap, cite the concrete
-  file as a copy-template in that finding's Fix line. This extends `recommended-stack.md`'s "defer to
-  what already works" from *this project* to *what this team has proven elsewhere*.
-
-If you do this, record which references you consulted (and that the user authorized any outside-project
-reads) in `discovery.md` so the calibration is auditable.
-
----
+- **Inside this project,** including other apps in the monorepo: look freely.
+- **Outside it,** such as sibling repos or a private reference folder the docs mention: say that it
+  exists and ask before reading. It may be private or unrelated. Record the permission in
+  `discovery.md`.
 
 ## Classifying which domains apply
 
-For each of the ten, mark **applies / partial / N-A** with a reason and capability profile.
-`partial` is a promise to list which checklist sections run and which are incompatible. Heuristics:
+Give every craft domain a verdict, the evidence, and a reason. `partial` names the checklist sections
+that run and those that are skipped. When unsure, choose applies. N-A needs a concrete reason.
 
-| Domain | Applies when | Often N-A / partial when |
+| Domain | Applies when | Partial or N-A when |
 | --- | --- | --- |
-| **craft-ux** | Any rendered UI with a matching UI capability | Pure API/library (N-A); SwiftUI/UIKit/Compose (partial unless a native-equivalent review path is available; browser DOM/CSS rules are N-A) |
-| **craft-frontend** | A client app with state/data-fetching/forms | Static content site (partial), API-only (N-A) |
-| **craft-backend** | Any server routes / API | Static site with no server (N-A) |
-| **craft-db** | A persistent datastore | No DB / external-only data (N-A); read-only content (partial); SwiftData/Core Data/document stores (partial unless the rule is storage-engine neutral; Postgres/RLS/migration syntax rules are N-A) |
-| **craft-security** | Auth, user data, any input, any deploy | Almost always applies — rarely N-A |
-| **craft-infra** | Anything deployed | Local-only prototype (partial) |
-| **craft-observability** | Production traffic, real users, money/data at stake | Static marketing site (partial — error tracking only); throwaway demo (N-A) |
-| **craft-testing** | Any code with logic worth protecting — auth, mutations, money, business rules | Pure static content with no logic (partial — a smoke test); throwaway demo (N-A) |
-| **craft-lint** | Any project with a configured static-analysis tool | Docs-only repos with no executable code (N-A); non-JS projects (partial only for their actual linter/formatter; ESLint-specific rules are N-A) |
-| **craft-ai** | Any LLM integration — chat/agent/RAG, model API calls, tool-use, prompt pipelines (OpenAI/Anthropic/Vercel AI SDK/LangChain/etc.) | No model calls, no LLM SDK, no AI features (N-A) |
+| **craft-ux** | There is a rendered interface | API or library: N-A. Expo/React Native, SwiftUI, UIKit, Compose: partial (states, tokens, component contracts and accessibility intent apply; browser DOM, CSS and viewport rules do not) |
+| **craft-frontend** | A client app with state, data fetching or forms | Static content site: partial. API only: N-A |
+| **craft-backend** | Any server routes, API, or edge or server functions | Browser app on a hosted backend with no functions: partial (hosted API surface only). Static site: N-A |
+| **craft-db** | A persistent datastore, hosted ones included | Read-only content: partial. SwiftData, Core Data, document stores: partial (engine-neutral rules only; Postgres, row-level security and SQL migration rules are N-A). No datastore: N-A |
+| **craft-security** | Auth, user data, any input, or any deploy | Almost never N-A |
+| **craft-infra** | Anything deployed | Local-only prototype: partial |
+| **craft-observability** | Real users, or money or data at stake | Static site: partial (error tracking only). Throwaway demo: N-A |
+| **craft-testing** | Logic worth protecting: auth, changes to data, money, business rules | Static content: partial (a smoke test). Throwaway demo: N-A |
+| **craft-lint** | JavaScript or TypeScript code | Biome instead of ESLint: partial (audit `biome.json`). No JS/TS code, or docs only: N-A. Missing or unenforced ruff, flake8 or mypy is then an infra finding (`quality.md`) |
+| **craft-ai** | Any call to a language model: chat, agents, retrieval, generation | No model calls: N-A |
+| **craft-compliance** | Any product with end users: it collects personal data, runs analytics or trackers, sends email or SMS, takes payments, hosts user uploads, or has an AI feature | Internal tool, or an API with no end-user interface: partial (data rights and messaging sections only). Library, command-line tool, docs repo: N-A |
 
-`craft-security` should almost never be N-A — if the project takes any input or ships anywhere, it
-applies. Bias toward "applies" when unsure; mark N-A only with a concrete reason.
+**Expo and React Native:** frontend, security, testing and observability apply, and compliance as
+above. Infra is partial (`eas.json`, `app.json`, store builds and over-the-air updates in place of web
+deploys). Anything prefixed `EXPO_PUBLIC_` ships inside the app in plain text, so treat it as public.
 
----
+## Unknowns
 
-## Writing it down
-
-Produce two files (templates in `workspace.md`):
-
-- `.craftsman/discovery.md` — shape, **maturity read** (pre/partial/post-Tier-1, with the files that
-  earned it), package manager, frameworks, existing stack, each with a file citation; a "generated at
-  \<date\> / \<commit SHA\>" header; an explicit "unknowns" section; the invariant inventory and
-  coverage method; and the capability profile. If reference calibration was used, note which
-  references were consulted and that any outside-project reads were user-authorized.
-- `.craftsman/applicability.md` — the ten-row applies/partial/N-A table with reasons, capability
-  evidence, compatible/incompatible checklist sections, and a count the master tracker can quote.
-
-**Usual suspects for the unknowns section.** Some production-critical config never lives in the
-repo — pose these as **questions for the human**, not findings: env-var scoping per deployment tier
-(does preview hit the production DB?), branch-protection required checks, WAF/bot rules, deployment
-protection, secret values. Absence of evidence in the repo is not evidence of absence in production —
-a confidently-wrong 🔴 costs more credibility than an honest "I can't see this from here." (One run
-asserted 🔴 "preview deployments run against the production database" when the repo only showed that
-nothing *established* separation.) Findings of this kind carry **Confidence: unverified-from-repo**
-(see `workspace.md`) and must describe the repo gap plus the human check needed — never assert the
-external condition is true.
-
----
-
-## Quick-reject checklist
-
-| Smell in your discovery sweep | Fix |
-| --- | --- |
-| A claim with no file citation | Go read the file or mark it an unknown |
-| Assumed `localhost:3000` / a framework not in `package.json` | Verify from config; never assume |
-| DB client claimed from `package.json` when multiple drivers present | Read the actual db.ts/db/index.ts to confirm which driver is instantiated |
-| Monorepo audited as one undifferentiated app | Split into per-app audit trees |
-| Every domain marked "applies" with no reasons | Justify each; some are genuinely N-A |
-| `craft-security` marked N-A on anything that takes input or deploys | Re-classify — it applies |
-| No "unknowns" section | Add one; missing CI/deploy info is itself a finding |
-| No maturity read — hardened repo audited at MVP register | Add the pre/partial/post-Tier-1 call with file evidence; shift the register (`prioritization.md`) |
-| "post-Tier-1" claimed because an auth lib is installed | Verify authz is actually *enforced* in routes — installed ≠ enforced |
-| A documented invariant was read but only one caller was sampled | Inventory every applicable call site and record coverage or an explicit gap |
-| Browser/CSS or Postgres guidance applied to SwiftUI/SwiftData by analogy | Record capabilities; run only equivalent sections and mark the rest N-A |
-| Auto-read sibling repos / `.private/*-ref` without asking | Stop — outside-project references need explicit user authorization; inside-monorepo apps are fine |
-| File-naming convention flagged without checking framework major version | Read `package.json` → exact semver first. Example: `proxy.ts` is **correct** for Next.js ≥ 16 — not dead code or a misnamed `middleware.ts`. |
+Some critical settings never live in the repo: which database a preview deployment uses, required
+branch checks, firewall rules, deployed secret values, vendor agreements. Write these as questions for
+the user. A gap in the repo is not proof of a gap in production. One run asserted that previews wrote
+to the production database when the repo only failed to show that they did not, and a confident wrong
+🔴 costs the whole report its credibility. If a finding depends on such a setting, mark it
+`unverified-from-repo` (`workspace.md`).

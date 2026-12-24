@@ -1,117 +1,150 @@
 ---
 name: craft-lint
 description: >-
-  The Craftsman standard for linting and static quality gates — ESLint version policy, resolved-rule
-  extraction, typed TypeScript linting, React/Next/a11y/security rule hardening, zero-warning CI
-  gates, pre-commit alignment, and migration from weak default configs to an enterprise-grade lint
-  setup. Use this WHENEVER the work touches ESLint, lint rules, lint failures, lint config
-  migration, quality scripts, pre-commit linting, or "standardize linting". Scope is **JS/TS ESLint
-  surfaces** — with no ESLint surface (Python/Ruff, Biome-only, Go), mark the domain N-A rather than
-  forcing a migration. Whole-project readiness → craft-audit.
+  Craftsman standard for linting and static quality gates: ESLint version and flat config, typed
+  TypeScript linting, TypeScript strict mode, React, Next, accessibility and security rules,
+  zero-warning CI and pre-commit gates. Use when work touches ESLint, lint rules or failures, lint
+  config migration, turning on strict mode, quality scripts, pre-commit linting, "standardize
+  linting" or "should we use Biome or Oxlint". Gives the full standard for JavaScript and TypeScript
+  on ESLint, judges Biome, Oxlint and other linters on the same outcomes without forcing a migration,
+  and does not apply to code with no JavaScript or TypeScript, such as Python-only. Whole-project
+  readiness → craft-audit.
 ---
 
 # Lint Craft
 
-This skill owns linting as a first-class code-quality surface **for JS/TS ESLint**. Version choice
-matters, but the real standard is the resolved rule contract: typed linting, runtime-risk rules as
-errors, context-specific React/Next/a11y/security rules, and a zero-warning gate that developers and
-CI both run.
+Judge a lint setup by what it enforces on real source files and by where it blocks, not by what the
+config appears to say. An `extends` chain or a later block can switch a rule off without anyone
+noticing. Three outcomes make a gate worth having:
 
-**Applicability.** If discovery finds **no JS/TS ESLint surface** — e.g. Python-only with Ruff,
-Biome-only (no ESLint), Go with `golangci-lint`, Rust with clippy — mark the domain **N-A** or
-**partial** with a one-line reason (what linter *is* present). Do **not** demand ESLint 10 flat config
-on a non-ESLint stack. This skill does not expand into a multi-linter catalog; honest N-A is correct.
+1. Correctness rules are on, and runtime-risk rules fail the run.
+2. Rules that fight the formatter are off.
+3. The gate runs in CI and on changed files.
 
-## Operating principle — discover before you build
+ESLint is the worked example. Read only the reference sections your applicable checklist items point
+to.
 
-Do not judge a lint setup from config prose alone. First confirm ESLint is in scope (see
-applicability). Then fetch the **resolved ESLint rules** for real source files with
-`eslint --print-config` wherever possible, and compare those resolved rules against the standard for
-that project's context.
+## Which projects this covers
 
-If `--print-config` fails, record the failure and fall back to direct config-file inspection. A failed
-resolved-config extraction is itself a finding: the team cannot reliably reason about what linting is
-actually enforcing.
+| Project | Verdict |
+| --- | --- |
+| JavaScript or TypeScript on ESLint | Full checklist |
+| JavaScript or TypeScript on Biome, Oxlint or another linter only | Partial: judge the three outcomes; ESLint-only items are N-A for that reason |
+| JavaScript or TypeScript with no linter | Applies; the missing linter is a finding |
+| A Deno function folder checked by `deno lint` and `deno check` | Satisfied for that folder; do not demand ESLint there |
+| No JavaScript or TypeScript (Python-only, Go, Rust, docs) | N-A, with one line naming the linter present |
 
-## Workflow
+Do not propose moving to ESLint because a project uses another linter. A missing or unenforced Python,
+Go or Rust linter goes to infrastructure: in an audit, name it under "Seen outside this domain".
 
-1. **Discover**
-   - Read package manager files, `package.json`, ESLint configs, TS configs, formatter configs, CI,
-     husky/lint-staged, and workspace layout.
-   - Identify project contexts: TypeScript library, Node/API/worker, Next app, React UI, JS-only app,
-     docs/content-only package.
-   - Identify ESLint major/version and plugin versions.
+## Audit or change
 
-2. **Extract resolved rules** (mandatory; do it by hand with the project's own ESLint)
-   - Read `references/resolved-rule-extraction.md` and follow it. In short: for each package that has
-     ESLint, run the project's already-installed ESLint binary
-     (`./node_modules/.bin/eslint --print-config <representative-file>`, from that package's
-     directory) and read the `rules` object from the JSON it prints.
-   - Never fetch ESLint from a registry to run this. Use the version the project installed; if none
-     is installed, that is a finding (record `no-eslint-bin`) and you fall back to reading the
-     config files.
-   - Classify each rule in the standard list as error / warn / off / missing, per package, and write
-     the evidence under `.craftsman/lint-audit/` in the target repo (the file layout is in the
-     reference).
+**Audit.** Leave the project as it is. Reading, searching, running the installed ESLint with
+`--print-config`, and running the project's own lint and typecheck scripts need no approval (read a
+script first: one with `--fix` rewrites files). Install nothing, and do not fetch a linter from a
+registry to run a check, because the installed version is the one that gates the code. In an audit,
+write only inside `.craftsman/audits/<scope>/lint/`.
 
-3. **Compare to the standard**
-   - Read `references/standard.md`.
-   - Compare each resolved package to the context-appropriate preset, not a blind universal list.
-   - Separate "not applicable" from "missing." A backend package does not need jsx-a11y; a UI app does.
-
-4. **Recommend or implement**
-   - If the user asks for an audit: write findings with evidence, risk, and an ordered migration plan.
-   - If the user asks to fix: implement the smallest config/package/script changes that move the repo
-     toward the standard without destabilizing unrelated surfaces.
-   - Prefer ESLint 10 flat config for active JS/TS projects. Keep ESLint 8 only as a temporary
-     exception when a concrete dependency blocker appears. Do not target ESLint 9 as the standard.
-
-5. **Verify**
-   - Run `eslint --print-config <representative-file>` after changes.
-   - Run the repo lint command with `--max-warnings 0` where feasible.
-   - Run typecheck if typed linting was added.
-   - Record any blocked verification exactly.
-
-## What Good Looks Like
-
-- Version & config policy (ESLint 10 flat config, migration sequence, when ESLint 8 is an acceptable exception) → `references/standard.md` § Version Policy, § Migration Sequence
-- Context presets — which packages get which rule sets (base, typechecked TS, node, React, Next, a11y, security, tests, architecture) → `references/standard.md` § Presets
-- The rule contract — which rules must be errors vs. acceptable warnings, by context (base, TypeScript typechecked, React/Next/UI, security/architecture, tests) → `references/standard.md` § Required Rule Contract
-- Known anti-patterns to flag on sight (stale `.eslintignore`, `next lint` as the only gate, permanent warnings on risk rules, formatter/linter conflicts) → `references/standard.md` § Anti-Patterns
+**Change.** Make the smallest config, package and script edits that reach the outcomes, using the
+project's package manager. Ask before running `--fix` across the whole repository, because it rewrites
+files the task did not name. Then re-run `--print-config`, the lint command with `--max-warnings 0`,
+and the typecheck if typed rules were added; record exactly what could not run.
 
 ## Reference index
 
-- `references/standard.md` — version policy, context presets, rule contract, migration sequence.
-- `references/resolved-rule-extraction.md` — the by-hand `--print-config` procedure: which commands, what to read, the 30 standard rules, status codes and failure handling.
+- `references/standard.md`: versions and compatibility traps, TypeScript strictness, presets, rule
+  contract, a tested starting config, adoption on existing code, the gate, anti-patterns, other
+  linters. Read the sections an item names, and § Versions before proposing any change.
+- `references/resolved-rule-extraction.md`: how to run `--print-config`, read its output, the
+  standard rule list, and what to do when it cannot run. Read for a project on ESLint.
+
+## Severity in this domain
+
+- 🔴 Rare: a disabled or missing rule has already let through a break that users hit (a conditional
+  hook that crashes a screen, an un-awaited payment write), cited by file and line. If the domain
+  that owns that code is in the run, name it under "Seen outside this domain" and keep the gate
+  finding 🟡.
+- 🟡 The gate does not protect: no linter, a broken lint command, promise or hooks rules not failing,
+  production TypeScript linted without types, strict mode off, files left unlinted.
+- 🟢 Hygiene. These count without a live violation, because the mistake would ship unseen: no
+  accessibility plugin where the app has screens, no security plugin where it has sign-in, API or
+  database code, a linter major past end of life. Type-import style, unused-disable reporting and
+  pre-commit alignment need a live case in the repo.
 
 ## Audit checklist (for craft-audit)
 
-When `craft-audit` plans a linting audit for a scope, it turns this checklist into the
-`plan.md` todo list — the checklist is owned by this skill, not improvised by the orchestrator. Tailor
-to what discovery found: skip a step that genuinely doesn't apply with a one-line reason; never
-silently drop one. Emit findings using craft-audit `workspace.md` → "Canonical findings.md emission
-format" (authority). Heading grammar (variables required — do not hardcode NNN/severity/status):
+When `craft-audit` plans a linting audit for a scope, these items become the `plan.md` todo list. Skip
+an item that does not apply with a one-line reason (with no plan, list it in the reply under "Skipped
+checks"). The slug by an item is its `class`. Emit findings in the format of craft-audit
+`workspace.md` → "Canonical findings.md emission format" (authority):
 
 `## <scopeLabel>-LINT-<NNN> · severity <🔴|🟡|🟢> · status <open|fixed|wontfix (reason)|regressed|fixed (merged into <ID>)>`
 
-Example only: `## <scopeLabel>-LINT-001 · severity 🔴 · status open`
+Example only: `## <scopeLabel>-LINT-001 · severity 🟡 · status open`
 
 Required fields under each heading, in order, with these exact labels:
 `**What breaks (plain language):**` · `**Technical:**` · `**Fix:**` · `**Fingerprint:**` ·
 `**Last-checked:**` (optional `**Confidence:**` — `verified | inferred | unverified-from-repo`, absent
-means `verified` — then optional `**Fix-attempt:**` only from craft-fix).
-Assign sequential NNN per (scope, domain); judge severity with craft-audit `prioritization.md`.
-Forbidden: `###` headings; `## ID · 🔴 · open` shorthand; severity/status as body bullets.
+means `verified` — then optional `**Deployment-state:**` when the fix only counts once it is live,
+then optional `**Fix-attempt:**`, written by whoever implements the fix (craft-fix or a person), never by an audit).
+Number NNN sequentially per scope and domain. Do not use `###` headings, the
+`## ID · 🔴 · open` shorthand, or severity and status as body bullets.
 
-- [ ] **Applicability first:** if no JS/TS ESLint surface (Python/Ruff, Biome-only, Go, etc.), mark
-      domain N-A or partial with a one-line reason and stop — do not force ESLint 10. → SKILL.md
-      Applicability
-- [ ] Inventory ESLint/package/plugin versions, config files, lint scripts, formatter config, TS strictness, CI lint gates, and pre-commit/lint-staged setup. → `references/standard.md` § Version Policy
-- [ ] Run resolved-rule extraction by hand with the project's installed ESLint (`--print-config` on a representative file per package) and classify the 30 standard rules, or document why it cannot run. → `references/resolved-rule-extraction.md`
-- [ ] Compare resolved rules to context presets: base, typechecked TS, node, React, Next, a11y, security, tests, architecture. → `references/standard.md` § Presets
-- [ ] Flag syntax-only TypeScript linting as insufficient for production TypeScript. → `references/standard.md` § Required Rule Contract (TypeScript Typechecked)
-- [ ] Flag `next lint`, missing config, build-skipped linting, warnings-as-steady-state, stale `.eslintignore`, and unused-disable comments that do not fail. → `references/standard.md` § Anti-Patterns
-- [ ] Identify rules currently warn/off/missing that should be errors for runtime quality. → `references/standard.md` § Required Rule Contract
-- [ ] Propose the smallest migration to ESLint 10 flat config, with ESLint 8 exception only for named blockers. → `references/standard.md` § Migration Sequence
-- [ ] Verify with `--print-config`, lint, and typecheck where feasible. → `references/resolved-rule-extraction.md`
+A finding needs a consequence for a user or the owner at the project's stage, shown in the repo; a
+departure from the preferred setup alone is not one (the 🟢 list above says which gaps count). One finding per defect: rules that are not
+failing for one cause (no typed config, say) are one finding that lists them, several missing presets
+are one finding unless their levels differ, and the same violation in many places is one finding with the first five locations
+and a count. A serious problem that belongs to another domain gets no finding here; name it in the
+reply, never in `findings.md`, under "Seen outside this domain" with file, line and consequence.
 
+Reading rule: open a reference only for an item that applies. Read its opening (down to the Contents list), the sections the item names, its Quick-reject checklist if it has one, and any other section whose heading names something this project has; list the headings with `grep -n '^##' <file>`. A pointer with no § means the whole file. Samples and walkthroughs elsewhere are for building and fixing.
+
+- [ ] **Applicability.** Decide the verdict from the table above, using `package.json`, config files
+      and source extensions (`no-linter`). → `references/standard.md § Other linters`, only when the linter is not ESLint
+- [ ] **Inventory and versions.** Installed versions of the linter, `typescript`, `typescript-eslint`
+      and the framework; config files; lint and typecheck scripts; formatter config; CI steps;
+      pre-commit (`.husky/`, `lefthook.yml`, `.pre-commit-config.yaml`, lint-staged). Check the
+      TypeScript and ESLint majors first: they decide which fixes work (`unsupported-lint-version`).
+      → `references/standard.md § Versions`
+- [ ] **Resolved rules.** For each package and context, `--print-config` on a representative file. If
+      ESLint is not installed, read the config files, mark conclusions about presets `inferred`, and
+      note the blocked check in `plan.md` or the reply; an uninstalled checkout is not a finding. N-A without
+      ESLint. → `references/resolved-rule-extraction.md § Run it, § Read the output, § Standard rules, § Record`; without ESLint installed,
+      only `references/resolved-rule-extraction.md § When it cannot run`
+- [ ] **Coverage.** All first-party source is linted: component files (`.tsx`, `.vue`, `.svelte`,
+      `.astro`) and function folders (`supabase/functions/`, `convex/`, Firebase `functions/`), which
+      often sit outside the config or `tsconfig.json`. Check ignore patterns and config `files`
+      globs: flat config skips, without an error, any extension no `files` glob matches (`unlinted-source`). `deno lint` with `deno check` covers a Deno function folder. On a hosted backend, SQL migrations, access rules and dashboard settings are N-A here.
+      → `references/resolved-rule-extraction.md § Run it, § Read the output`
+- [ ] **Typed linting.** Production TypeScript is linted with type information. On TypeScript 7 without
+      a working setup, report it as blocked by TypeScript 7, not as neglect (`no-typed-linting`). N-A
+      without TypeScript.
+      → `references/standard.md § Versions, § Rule contract`
+- [ ] **Rules that should fail.** Rules the package's context requires that resolve to warn, off or
+      missing (`rule-not-failing`, `missing-lint-presets`). `warn` is accepted when the lint script
+      runs with `--max-warnings 0`. In a hook alone the flag does not count, because a hook can be
+      skipped: list those rules in the gate finding. Promise, hooks and `any` rules count without
+      a hit, and so does every rule the config turns off by name: list each one. Any other absent rule (`eqeqeq`, `curly`) counts only with a cited line it would catch or
+      guard; otherwise it is setup advice. → `references/standard.md § Presets, § Rule contract`
+- [ ] **TypeScript strictness.** Strict mode is on and a script type-checks (`no-strict-mode`,
+      `no-typecheck-script`). N-A without TypeScript.
+      → `references/standard.md § TypeScript strictness`
+- [ ] **Gate.** The lint command works, calls the linter directly and fails on warnings
+      (`lint-gate-cannot-fail`).
+      This skill owns what the lint and typecheck scripts contain, including
+      `|| true`, a loosened `--max-warnings`, and `ignoreBuildErrors` or `ignoreDuringBuilds` in the build config. A pre-commit hook that runs a weaker command than the script is also
+      reported here. Whether CI runs them and
+      blocks a merge or a deploy, and a workflow step that swallows the exit code, are `craft-infra`'s
+      findings (`no-ci-quality-gate`, `ci-gate-bypassed`): do not report CI wiring here. Run alone, the required
+      check is a dashboard setting (`workspace.md`, `unconfirmed-dashboard-settings`).
+      → `references/standard.md § Gate`
+- [ ] **Anti-patterns.** `next lint`, legacy config files that are no longer read, unused disable
+      comments that do not fail, formatter conflicts (`stale-lint-config`, `unused-disable-not-failing`,
+      `formatter-conflict`). → `references/standard.md § Anti-patterns, § Versions`
+- [ ] **Live violations.** Search the source (or read the lint script's output) for what the missing
+      rules would catch: `any`, `@ts-ignore`, `eslint-disable`, un-awaited calls. Use it to size each
+      finding and cite up to five; every kind of hit goes in a finding (`@ts-ignore` with `any`).
+- [ ] **Migration plan.** The smallest ordered change that reaches the outcomes without a wall of new
+      errors. It goes in the Fix line of the main finding, not in one of its own. →
+      `references/standard.md § Adopting on existing code`
+- [ ] **After a change only:** `--print-config`, lint and typecheck confirm it. N-A in an audit.

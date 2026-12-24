@@ -1,191 +1,118 @@
-# Scanner fixtures — make "test each check" mechanical
+# Scanner fixtures
 
-`token-audit.md` states the scanner's standing contract: _every violation the prose names must have
-a check that fires on its example._ These fixtures turn that promise into something you can run.
-They are kept as fenced code blocks at the bottom of this file (see **Fixtures**); you write them
-out to a scratch directory to run the self-test.
+Known-good and known-bad lines for the scanner in `../token-audit.md` → Building the scanner. They
+prove two things a regex review misses: that each check still fires, and that the exemptions work on
+the scanner's real output. Run this whenever you edit a check.
 
-- **`positives.tsx`** — one labelled line per check (1a, 1b, 1c, 2, 3, 4, 5, 6, 7, 9). Each line
-  **must** be caught by its check.
-- **`negatives.tsx`** — the correct, token-routed equivalent of each. **No** check may fire here; a
-  hit is a false positive (the check over-matches and will cry wolf).
-- **`cross-layer.tokens.ts`** / **`cross-layer.base.css`** — fixtures for check 8 (cross-layer
-  leaks), which targets the token module and base stylesheet directly rather than the JSX surface.
+## Self-test
 
-## Self-test (run when you edit any check)
-
-First write the four fixtures out to a scratch directory (each fenced block below, under the file
-name in its heading, with the content unchanged). This sketch does it for you from this README:
+The block builds a tiny project in a scratch directory, copies the scanner out of `token-audit.md`,
+turns every group on, and compares the result. Give it the path of this skill's `references` folder.
 
 ```bash
+REFS=/path/to/craft-ux/references
 SCRATCH="$(mktemp -d)"
 awk -v dir="$SCRATCH" '
-/^## /                 { name = "" }
-/^### `[^`]+`$/        { name = $2; gsub(/`/, "", name); next }
-/^```/                 { if (infence) { infence = 0; close(out) }
-                         else if (name != "") { infence = 1; out = dir "/" name }
-                         next }
-infence                { print > out }
-' path/to/this/README.md
-cd "$SCRATCH"
+  /^### `[^`]+`$/ { name = $2; gsub(/`/, "", name); next }
+  /^```/          { if (open) { open = 0; close(out) }
+                    else if (name != "") { out = dir "/" name; sub(/\/[^\/]*$/, "", name)
+                      system("mkdir -p \"" dir "/" name "\""); open = 1; name = "" }
+                    next }
+  open            { print > out }' "$REFS/scanner-fixtures/README.md"
+awk '/^#!\/bin\/bash/ { on = 1 } on && /^```/ { exit } on' "$REFS/token-audit.md" |
+  sed -E 's/^(LAYOUT|PATTERNS|ROLES)=0/\1=1/' > "$SCRATCH/scan.sh"
+cd "$SCRATCH" && bash scan.sh > out.txt
+for id in 1a 1b 1c 1d 1e 2 3a 3b 4 5 6 7a 7b 8a 8b 9; do
+  grep -q "^\[$id\]" out.txt && echo "$id fires" || echo "$id BROKEN: no hit on its positive"
+done
+grep -q 'gap-\[var' out.txt || echo "3b BROKEN: arbitrary spacing missed"
+grep -E 'negatives\.tsx|/ui/|border-border|bg-background' out.txt && echo "BROKEN: false positive above"
+grep -qE 'positives\.tsx:[0-9]+:' out.txt || echo "BROKEN: no line numbers"
 ```
 
-Then point each check at the fixtures instead of the repo. A check is healthy when it returns
-**≥ 1 hit** against `positives.tsx` and **0 hits** against `negatives.tsx`. Sketch, run from the
-scratch directory:
+Healthy output is sixteen "fires" lines and nothing else.
 
-```bash
-
-# Example: check 1a (named palette classes) must hit positives, miss negatives.
-CPREFIX='(text|bg|border(-[trblxyse])?|ring|ring-offset|outline|divide|fill|stroke|decoration|accent|caret|placeholder|shadow|from|via|to)'
-PAL='(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)'
-
-pos=$(rg -c "${CPREFIX}-${PAL}-[0-9]+" positives.tsx || echo 0)
-neg=$(rg -c "${CPREFIX}-${PAL}-[0-9]+" negatives.tsx || echo 0)
-[ "$pos" -ge 1 ] && [ "${neg:-0}" -eq 0 ] && echo "1a OK" || echo "1a BROKEN (pos=$pos neg=$neg)"
-```
-
-Repeat per check, copying each regex verbatim from `token-audit.md` → Building the Scanner. For
-check 8, run its two `rg` lines against `cross-layer.tokens.ts` (the `@keyframes` line must hit) and
-`cross-layer.base.css` (the `@apply shadow-…` line must hit; the bare `@keyframes` there must not).
-
-When you **add a category** to the prose, add (1) its check in `token-audit.md`, and (2) a
-positive + negative line here in the same change. A category without a fixture line is unverified.
-
-## Using these in a real repo
-
-Run the self-test from a scratch directory outside the project, as its own step, pointed only at the
-fixtures. The fixtures exist to test the *checks*, not to be swept alongside real code; if you do
-keep copies inside a repo, **add them to the scanner's `EXEMPT` list** so production sweeps skip
-them.
+When you add a check, add one line to `positives.tsx` that it must catch and one to `negatives.tsx`
+that it must not, in the same change, and add its id to the loop. Keep these files out of a real
+project's tree; the scanner would report them.
 
 ## Fixtures
 
-### `positives.tsx`
+### `src/components/positives.tsx`
 
 ```tsx
-// Scanner fixtures — KNOWN POSITIVES.
-// Every line below MUST be caught by the matching token-audit.md check. If a check stops firing
-// on its line here, the check regressed (or a prefix/palette list drifted) — fix the check.
-// Self-test: see README.md in this directory. One line per check, labelled with its check id.
-// NOTE: in a real repo, add this fixtures dir to the scanner's EXEMPT list so it never fails CI;
-// it is meant to be run against explicitly, not swept with production code.
-
-export function Positives() {
-  return (
-    <>
-      {/* 1a — hardcoded named palette class (category a) */}
-      <span className="text-red-500" />
-      <span className="border-l-blue-600" />
-
-      {/* 1b — arbitrary color / inset shadow literal (category a) */}
-      <span className="bg-[#1a1a2e]" />
-      <span className="shadow-[inset_0_1px_0_rgba(0,0,0,.12)]" />
-
-      {/* 1c — raw blur / glass elevation (category e) */}
-      <span className="backdrop-blur-md" />
-      <span className="blur-[6px]" />
-
-      {/* 2 — inline style with a raw color literal (category b) */}
-      <span style={{ color: '#ffffff' }} />
-
-      {/* 3 — raw layout spacing on a generic <div> (category c) */}
-      <div className="flex gap-4" />
-      <div className="space-y-px" />
-
-      {/* 4 — hand-rolled muted secondary text (category h) */}
-      <p className="text-sm text-muted-foreground" />
-
-      {/* 5 — hand-rolled error text (category h) */}
-      <p className="text-xs mt-1 text-destructive" />
-
-      {/* 6 — raw font-family utility (category d) */}
-      <code className="font-mono" />
-
-      {/* 7 — inline transition timing (category f) */}
-      <button className="transition-all" />
-      <button className="duration-300 ease-in-out" />
-
-      {/* 9 — hand-rolled spinner in domain code (category h) */}
-      <svg className="animate-spin" />
-    </>
-  )
-}
+export const Positives = () => (<>
+  <span className="text-red-500" />                              {/* 1a */}
+  <span className="border-l-mauve-600" />                        {/* 1a */}
+  <span className="bg-[#1a1a2e]" />                              {/* 1b */}
+  <span className="shadow-[inset_0_1px_0_rgba(0,0,0,.12)]" />    {/* 1b */}
+  <span className="backdrop-blur-md" />                          {/* 1c */}
+  <span className="bg-white" />                                  {/* 1d */}
+  <path fill="#ff0000" />                                        {/* 1e */}
+  <Chart colors={["#8884d8"]} />                                 {/* 1e */}
+  <span style={{
+    color: 'oklch(0.5 0.1 20)' }} />                             {/* 2, across lines */}
+  <div className="flex gap-[13px]" />                            {/* 3a */}
+  <div className="flex gap-4" />                                 {/* 3b */}
+  <div className="flex gap-[var(--section-gap)]" />              {/* 3b */}
+  <p className="text-sm text-muted-foreground" />                {/* 4 */}
+  <p className="text-xs mt-1 text-destructive" />                {/* 5 */}
+  <code className="font-mono" />                                 {/* 6 */}
+  <button className="transition-all" />                          {/* 7a */}
+  <button className="duration-300 ease-in-out" />                {/* 7b */}
+  <svg className="animate-spin" />                               {/* 9 */}
+</>)
 ```
 
-### `negatives.tsx`
+### `src/components/negatives.tsx`
 
 ```tsx
-// Scanner fixtures — KNOWN NEGATIVES.
-// Every line below is CORRECT, token-routed code. No token-audit.md check may fire on this file.
-// A hit here is a FALSE POSITIVE — the check over-matches and will cry wolf in real repos
-// (exactly the failure the shipped greps are tuned to avoid). One line per check id.
-
-export function Negatives() {
-  return (
-    <>
-      {/* 1a — semantic color tokens, not palette classes */}
-      <span className="text-destructive" />
-      <span className="border-l border-border" />
-
-      {/* 1b — bracket value that is a CSS variable, not a literal */}
-      <span className="bg-[var(--surface)]" />
-      <span className="shadow-[var(--shadow-card)]" />
-
-      {/* 1c — token-driven glass component, no raw blur utility */}
-      <span className="glass-panel" />
-
-      {/* 2 — inline style routed through a variable */}
-      <span style={{ color: 'var(--fg)' }} />
-
-      {/* 3 — spacing via a layout primitive, not raw utilities on a div */}
-      <Stack gap="md" />
-
-      {/* 4 — shared muted-text component */}
-      <MutedText>secondary</MutedText>
-
-      {/* 5 — shared form-error component */}
-      <FormError>required</FormError>
-
-      {/* 6 — typography token component, not a raw font utility */}
-      <Text variant="code" />
-
-      {/* 7 — explicit-property transition; no all-properties shorthand, no numeric ms utility */}
-      <button className="transition-colors" />
-
-      {/* 9 — shared spinner component, not an inline spin utility */}
-      <Spinner />
-    </>
-  )
-}
+export const Negatives = () => (<>
+  <span className="text-destructive border-l border-border" />
+  <span className="bg-[var(--surface)] bg-[hsl(var(--card))]" />
+  <span className="shadow-[var(--shadow-card)] shadow-[inset_0_1px_0_var(--edge)]" />
+  <span className="glass-panel" />
+  <span style={{ color: 'var(--fg)', background: 'hsl(var(--card))' }} />
+  <a href="#main-content">Skip to content</a>
+  <Stack gap="md" />
+  <MutedText>secondary</MutedText>
+  <FormError>required</FormError>
+  <Text variant="code" />
+  <button className="transition-colors" />
+  <Spinner />
+</>)
 ```
 
-### `cross-layer.tokens.ts`
+### `src/components/ui/button.tsx`
+
+Library code that defines the system. The scanner must not report it.
+
+```tsx
+export const Button = () => <button className="transition-all bg-white text-red-500" />
+```
+
+### `src/lib/design-tokens.ts`
 
 ```ts
-// Scanner fixture for check 8 (category g) — cross-layer leak in the TOKEN MODULE.
-// KNOWN POSITIVE: `@keyframes` belongs in the base stylesheet, not the token module.
-// Check 8 runs `rg '@keyframes' "$THEME_MODULE"` — point it at this file; it MUST fire.
-
-export const spin = `
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-`
+export const spin = `@keyframes spin { to { transform: rotate(360deg); } }` // 8a
 ```
 
-### `cross-layer.base.css`
+### `src/app/globals.css`
+
+The `@layer base` block is the one shadcn's install guide adds. Only `.card` is a leak.
 
 ```css
-/* Scanner fixture for check 8 (category g) — cross-layer leak in the BASE STYLESHEET.
-   KNOWN POSITIVE: composing token-layer utilities via @apply in the base stylesheet smuggles
-   component styling into the system-definition layer. Check 8 runs
-   `rg '@apply\s+[^;]*(shadow-|bg-|text-|border-)' "$BASE_STYLESHEET"` — it MUST fire on the line below.
-   (A bare @keyframes here is the CORRECT home for keyframes and must NOT be flagged by check 8.) */
-
-@keyframes spin { to { transform: rotate(360deg); } } /* correct home — no hit expected */
-
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.dark { --background: oklch(0.145 0 0); }
 .card {
-  @apply shadow-lg bg-card text-foreground; /* leak — KNOWN POSITIVE */
+  @apply shadow-lg bg-card text-foreground; /* 8b */
 }
 ```
