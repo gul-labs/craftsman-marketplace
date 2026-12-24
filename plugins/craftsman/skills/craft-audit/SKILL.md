@@ -169,7 +169,8 @@ suggested default from `references/recommended-stack.md`. The step ends with an 
 1. Run the counts command on the final files and write every Audit status row and grade from it.
    Then fill in the climb sequence, the cross-cutting table and the human checks. Grades are
    computed from the findings files, never chosen. The overall grade is the worst surface, in the
-   order 🔴 Blocked, 🟡 At risk, ❔ Unaudited or Incomplete (partly checked), ⚪ Unconfirmed, 🟢 Solid. On a re-run, add the delta.
+   order 🔴 Blocked, 🟡 At risk, ❔ Unaudited or Incomplete (partly checked), ⚪ Unconfirmed, 🟢 Solid; an open
+   eligible 🔴 or 🟡 in an ❔ Incomplete area still makes the whole 🔴 or 🟡. On a re-run, add the delta.
 2. Run the tracker check in `references/synthesis.md`.
 3. Present the result as `references/prioritization.md` ("How much to surface at once") describes.
    End with the way forward: "fix the findings" or "fix `<ID>`" starts `craft-fix`, which asks before

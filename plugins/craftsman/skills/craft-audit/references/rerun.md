@@ -31,10 +31,13 @@ the finding stays `open`. Otherwise the user is told a hole is closed when nobod
    each row that reads ❔ Unaudited from what is on disk, because a delegated run that stopped early
    leaves its rows unfilled (the counts command in `synthesis.md` lists every file):
    - no `findings.md`, or one that fails the findings gate: a first run (item 3 keeps the file);
-   - a `findings.md` that passes the gate and has a coverage comment: queue only what it did not reach
-     ("An audit that stopped halfway", below);
+   - a `findings.md` that passes the gate and has a coverage comment: it goes through Part 1 like any
+     audited file, and what it did not reach is queued with whatever Part 1 finds stale, once for the
+     pair ("An audit that stopped halfway", below);
    - one with no coverage comment whose `plan.md` is missing or has an item neither ticked nor
-     skipped with a reason: the audit did not finish, so a first run;
+     skipped with a reason: the audit did not finish, so a first run. Compliance's accessibility item
+     skipped because the ux findings did not exist yet counts as unfinished once they do: send
+     compliance that item (`delegation.md`, "When a worker returns", item 4);
    - any other `findings.md`: audited. It goes through Part 1 like the rest, and step 8 fills its row.
 
    The stopped run's "Seen outside this domain" lines were in its workers' replies and are gone. Say
@@ -193,8 +196,9 @@ not re-checked, and leave "Last full run" alone.
 **Targeted verification** ("did my fixes hold"): re-check only the findings with Fix-attempt lines, or
 the ones the user names, by looking directly at each resource. This takes minutes. Take the copy, do
 Part 1.5, and set the status as in Part 2. Report closed ones as "verified fixed (targeted)". Then
-run the findings gate on each file you changed and refresh those pairs' rows and grades from the
-counts command (`synthesis.md`, "Counts for the tracker"), not by adjusting the old numbers.
+run the findings gate on each file you changed and write the tracker again as step 8 of the
+audit loop does (rows and grades from the counts command in `synthesis.md`, then the climb sequence and
+the overall grade), so that a closed finding leaves the list and the headline.
 
 - **Never change the file's `Generated` line in a targeted check.** It says that the whole domain was
   audited at that commit. Moving it would hide every other change since then from the next run.
