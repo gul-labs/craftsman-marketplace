@@ -113,7 +113,7 @@ as both error handlers are attached. For adopters it is required.
 **postgres.js 4.x** rewrote this layer (4.0.0 is from October 2026). Do not report the 3.4.x defects
 against it without a reproduction.
 
-**Version unknown** (no lockfile, or a range that allows 3.4): judge as 3.4.x and mark `inferred`.
+**Version unknown** (no lockfile, and a range that allows 3.4): judge as 3.4.x and mark `inferred`.
 
 **Severity on 3.4.x:** 🔴 with observed hangs, stuck slots or mixed-up results; 🟡 when the app runs
 concurrent traffic through it. Fix by upgrading and testing with T7, or by moving to `pg` with

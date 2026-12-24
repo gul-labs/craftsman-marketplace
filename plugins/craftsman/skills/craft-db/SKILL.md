@@ -146,7 +146,7 @@ severity or status bullets.
   dashboard (code uses a table no migration creates; `unverified-from-repo`, with the query to run);
   a command the client uses that has no policy (it fails or silently changes nothing; report it even if
   a bypass hides it); `auth.uid()` not wrapped in `(select …)`; RLS switched on in one
-  migration and its policies in a later one, which blocks the app in between
+  transaction and its policies in a later one, which blocks the app in between
   (`schema-not-in-migrations`, `rls-missing-policy`, `rls-per-row-auth-call`, `rls-policies-split`)
   → same section · `references/access-patterns.md § Writes: updates and deletes`
 - [ ] **Scoped queries** (server-owned). Tenant table reads and writes (jobs, scripts, vector

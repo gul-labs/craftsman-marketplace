@@ -82,7 +82,7 @@ definer`, `create view`, `grant`. Drizzle projects may declare policies in the s
 | Policies, grants or tables that exist only in the dashboard | A rebuilt or staging database comes up without them |
 | `auth.uid()` without `(select …)`, or a policy column with no index led by it | The policy runs or scans for every row, so lists slow down as the table grows. 🟡 on a list that grows, else 🟢; no finding when no query runs through the policy |
 | A `security definer` function without a safe `search_path`. Safe is `set search_path = ''` with every table, view and type in the body written with its schema, or trusted schemas with `pg_temp` written last | A caller may redirect the names inside it. An empty path alone is not enough: Postgres still looks for a bare table name among the caller's temporary tables first. 🟢 when no exposure follows |
-| RLS switched on in one migration, policies in a later one | The app is blocked in between. Ship both together |
+| RLS switched on in one transaction, policies in a later one (usual for two migration files, but Drizzle applies all pending files in one) | The app is blocked in between. Ship both together |
 | RLS on, but no policy for a command the client runs | Broken rather than exposed. Inserts fail; updates and deletes report success and change nothing. Compare with the client's `.insert`, `.update`, `.upsert` and `.delete` calls. An update also needs a select policy |
 
 An update policy with only `using` is not a hole: Postgres applies the same expression to the new row.
@@ -98,9 +98,10 @@ incomplete, mark the finding `unverified-from-repo` and give the user this query
 -- Supabase / Postgres 15+: what each client role can reach
 select c.oid::regclass as object, c.relkind, c.relrowsecurity as rls_on,
        (select count(*) from pg_policy p where p.polrelid = c.oid) as policies,
-       has_table_privilege('anon', c.oid, 'select') as anon_read,
-       has_table_privilege('anon', c.oid, 'insert,update,delete') as anon_write,
-       has_table_privilege('authenticated', c.oid, 'select') as user_read
+       (select string_agg(r || ' ' || op, ', ' order by r, op)
+        from unnest(array['anon', 'authenticated']) r,
+             unnest(array['select', 'insert', 'update', 'delete']) op
+        where has_table_privilege(r, c.oid, op)) as client_grants
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
 order by 1;
@@ -368,8 +369,8 @@ RETURNING id;
 - **Scope every write by tenant,** exactly like reads. An id alone matches any customer's row.
 - **Check the row count.** Zero means not found or not theirs: answer 404. More than one on an id lookup
   is a bug to raise as a server error.
-- **`supabase-js` reports success when RLS filtered the row out.** Add `.select()` to a write and check
-  that a row came back.
+- **`supabase-js` reports success when RLS filtered the row out.** Add `.select('id')` to an
+  update or delete and check that a row came back. A refused insert already returns an error.
 - **A soft delete is an update** with `deleted_at IS NULL` in the condition, so a repeat does nothing.
 - **Writes to more than one table** go in a transaction: `integrity.md`.
 

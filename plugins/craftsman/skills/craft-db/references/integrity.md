@@ -178,7 +178,7 @@ That number is a Craftsman starting default, so time it on a copy of your data.
 NULL; otherwise they match again every time and the loop never ends:
 
 ```sql
--- Postgres. Repeat until it updates 0 rows, with a short pause between batches.
+-- Postgres. Repeat until the inner SELECT finds no rows, with a short pause between batches.
 UPDATE t SET new_col = lower(old_col)
 WHERE  id IN (SELECT id FROM t
               WHERE new_col IS NULL AND old_col IS NOT NULL
@@ -260,6 +260,7 @@ CREATE TABLE audit_events (
   changed_fields  TEXT[] NOT NULL DEFAULT '{}', -- names, not values
   request_id      TEXT
 );
+REVOKE ALL ON audit_events FROM app_runtime;          -- default grants may have given it more
 GRANT INSERT, SELECT ON audit_events TO app_runtime;  -- no UPDATE, no DELETE
 ```
 
@@ -336,4 +337,4 @@ is `craft-backend`.
 | Add, backfill and constrain a large table in one migration | Three stages |
 | Backfill predicate that can match the same row forever | Exclude rows whose result stays NULL |
 | `NOT VALID` with no later `VALIDATE` | Add the validate migration |
-| Audit rows the app can update or delete | Grant INSERT and SELECT only |
+| Audit rows the app can update or delete | `REVOKE UPDATE, DELETE, TRUNCATE` from the app's role; granting INSERT and SELECT removes nothing. A role that owns the table can grant them back to itself, so have another role own it where the log must hold up as evidence |
