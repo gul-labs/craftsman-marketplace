@@ -19,8 +19,8 @@
 //
 // Limit: it does not detect content deliberately packed inside another field's free text, where a
 // reader would see it as part of that field. Nor a label spelled with look-alike characters, split by
-// other words, quoted in code together with its value, or written through a renderer feature this script
-// does not model. And a finding whose Deployment-state is left out altogether cannot be told from one
+// other words, quoted in code together with its value, split between a code span and the text beside it
+// (`Deployment` state: pending), or written through a renderer feature this script does not model. And a finding whose Deployment-state is left out altogether cannot be told from one
 // that never needed it.
 //
 // Checks implemented (all six from the spec):

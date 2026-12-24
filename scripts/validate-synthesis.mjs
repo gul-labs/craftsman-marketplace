@@ -11,7 +11,8 @@
 // Limit: it does not detect content deliberately packed inside another field's free text, where a
 // reader would see it as part of that field (a sentence in a Purpose cell that describes another app).
 // Nor a scope, section name or readiness claim spelled with look-alike characters or written through a
-// renderer feature this script does not model. And a finding whose Deployment-state is left out
+// renderer feature this script does not model, nor a section name written as text on the line after a
+// heading that holds only a number. And a finding whose Deployment-state is left out
 // altogether cannot be told from one that never needed it.
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
