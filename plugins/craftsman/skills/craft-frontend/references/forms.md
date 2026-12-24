@@ -89,16 +89,18 @@ export function RenameForm({ name }: { name: string }) {
   })
   return (
     <form action={formAction}>
-      <label htmlFor="name">Project name</label>
-      <input id="name" name="name" defaultValue={state.values.name}
-        aria-invalid={Boolean(state.error)} aria-describedby="name-error" />
-      <select key={state.values.plan} name="plan" defaultValue={state.values.plan}>
-        <option value="free">free</option>
-        <option value="pro">pro</option>
-      </select>
-      <input type="checkbox" name="news" defaultChecked={state.values.news} />
-      <p id="name-error" role="alert">{state.error}</p>
-      <button disabled={isPending}>Save</button>
+      <fieldset disabled={isPending}>
+        <label htmlFor="name">Project name</label>
+        <input id="name" name="name" defaultValue={state.values.name}
+          aria-invalid={Boolean(state.error)} aria-describedby="name-error" />
+        <select key={state.values.plan} name="plan" defaultValue={state.values.plan}>
+          <option value="free">free</option>
+          <option value="pro">pro</option>
+        </select>
+        <input type="checkbox" name="news" defaultChecked={state.values.news} />
+        <p id="name-error" role="alert">{state.error}</p>
+        <button>Save</button>
+      </fieldset>
     </form>
   )
 }
@@ -106,6 +108,8 @@ export function RenameForm({ name }: { name: string }) {
 
 The `key` on `<select>` matters: React applies a select's `defaultValue` only when it mounts, so
 without it the reset puts back the option it mounted with and the user's choice is lost.
+The `fieldset` locks every field while the save runs: the reset would silently erase anything typed in
+the meantime.
 
 ## Long forms
 

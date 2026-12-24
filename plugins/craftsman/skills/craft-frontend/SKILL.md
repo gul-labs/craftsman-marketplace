@@ -13,24 +13,24 @@ description: >-
 
 # Frontend Craft
 
-The standard for the application layer of a frontend: where data comes from, where state lives,
-what runs on the server and what ships to the device. Discover the framework, data library, form
-library and router from the repo and extend them. A second pattern beside an established one costs
-more than the gap it closes.
+The application layer of a frontend: where data comes from, where state lives, what runs on the
+server, what ships to the device. Discover the framework, data library, form library and router from
+the repo and extend them. A second pattern beside an established one costs more than the gap it closes.
 
-**Building:** add the smallest piece that closes the gap, then run the app and exercise the success,
+**Building:** add the smallest piece that closes the gap, then run the app through its success,
 error and empty paths.
 
-**Auditing:** work from the checklist below, read-only: trace the code and change no product
-code. Run a project script only with its dependencies installed and after reading what it runs; ask
-before anything that resets data, deploys or calls a paid or external service. If the user says the
-code is not theirs, ask before running anything from it.
+**Auditing:** work from the checklist below: trace the code and change no product code. Run a project
+script only with its dependencies installed and after reading what it runs; ask before anything that
+resets data, deploys or calls a paid or external service. If the user says the code, or a change under
+review (a contributor's pull request or branch), is not theirs, ask before running anything from it,
+config files included.
 
-Open a reference only when a checklist item or build step needs it.
+Open a reference only when an item or build step needs it.
 
 ## Applicability
 
-The examples are React. Judge the principle, not the API name; propose no framework move.
+The examples are React. Judge the principle, not the API; propose no framework move.
 
 | Stack | What changes |
 | --- | --- |
@@ -46,9 +46,9 @@ The examples are React. Judge the principle, not the API name; propose no framew
 **App talking straight to Supabase, Firebase or Convex.** The vendor SDK is the typed client, so
 judge its error contract: supabase-js returns `{ data, error }` and throws only after `.throwOnError()`, so an unread
 `error` renders as an empty screen. Convex queries and Firestore listeners are already live caches:
-query keys and invalidation are N-A. State, async states, forms, boundaries, performance and consent
-checks transfer. Server-side rules live in `supabase/migrations/`, `supabase/functions/`, Firebase
-rules files or `convex/`, or only in a dashboard; they belong to security and database audits. One
+query keys and invalidation are N-A. The other checks transfer. Server-side rules live in
+`supabase/migrations/`, `supabase/functions/`, Firebase rules files or `convex/`, or only in a
+dashboard; security and database audits own them. One
 frontend item reads them: the Forms check on blank or junk values (read the table's constraints and any
 server code that stores the form; if the repo does not show what is stored, list the form under
 "Skipped checks" instead).
@@ -62,8 +62,8 @@ server code that stores the form; if the repo does not show what is stored, list
   (a model provider key or model output: `craft-ai`).
 - **Tests and test design** → `craft-testing`. **Field performance data, session-replay masking** →
   `craft-observability`.
-- **Legal reading** of consent, third-party requests or a claim → `craft-compliance`. The
-  mechanism is ours.
+- **Legal reading** of consent, third-party requests or a claim → `craft-compliance`; the
+  mechanism: ours.
 - **An action that failed but looks done:** a client ignoring the failed response is ours. A server
   answering success → `craft-backend`; code that handles the failure while the screen says nothing or
   the wrong thing → `craft-ux`, except a form's server error the user never sees, logged or not, which is ours
@@ -84,10 +84,10 @@ Apply these unless the user overrides them.
   data and nothing caches it, TanStack Query is the default; one fetch on one screen needs a status
   check and cleanup, not a library.
 - **State starts local.** Lift to the nearest common parent, then Context, then a store, each only
-  when a concrete need forces it. View state someone would bookmark goes in the URL.
+  on a concrete need. View state someone would bookmark goes in the URL.
 - **Every async UI reaches loading, error and empty**, at the fetch that owns it, so one failed
   widget does not blank the page.
-- **Independent requests run in parallel.** Each sequential hop is a round trip the user waits for.
+- **Independent requests run in parallel.** Each sequential hop is another wait.
 - **One schema per form shape** drives both the type and the runtime check, and the server parses
   again.
 - **Measure before optimizing** with Lighthouse, a bundle analyzer or the React DevTools profiler.
@@ -171,7 +171,7 @@ severity or status bullets in the body.
   (`personal-data-in-storage`). → `references/state.md § Where each kind lives, § How far to lift,
   § Browser storage, § Context re-renders`
 - [ ] **View state in the URL.** Filters, tab, page, sort or selected id held only in component
-  state, so refresh, back and shared links lose it (`state-not-in-url`).
+  state, so refresh, back and shared links lose it (`state-not-in-url`). N-A with no such views.
   → `references/state.md § URL state`
 - [ ] **Fetch correctness.** A response used without reading its status (`res.ok`, supabase
   `error`): on a read it is `missing-async-states`, on a write `unchecked-response`. Untrusted
@@ -188,13 +188,13 @@ severity or status bullets in the body.
 - [ ] **Caching.** A result-affecting variable, above all user or tenant id, missing from a query or
   server cache key (`cache-key-incomplete`); a `QueryClient` shared across requests on a server
   (`shared-server-cache`); a query refetching on every mount or focus for data that rarely changes
-  (`needless-refetch`). → `references/data-fetching.md § Query keys,
+  (`needless-refetch`). N-A with no cache. → `references/data-fetching.md § Query keys,
   § Staleness and invalidation, § Server prefetch and server caching`
 - [ ] **Async states.** Each fetch reaches pending, error and empty, and none renders blank: errors not
   swallowed, a failure not rendered as "no results", one slow query not blanking the page, requests
   the SDK runs on load (auth-code exchange) included (`missing-async-states`; ours alone when
-  `craft-ux` also runs). Offline, the library's pause-and-resume is correct with a
-  visible notice and a gap without one. →
+  `craft-ux` also runs). Offline, the library's pause-and-resume is correct with a visible
+  notice, a gap without one. →
   `references/data-fetching.md § Three states at the fetch, § Passing a promise to use(),
   § Suspense and pagination`
 - [ ] **After a write.** Fresh data on success, and a failure not lost (one the code handles while the
@@ -240,9 +240,8 @@ severity or status bullets in the body.
 - [ ] **Consent-gated scripts.** Find each analytics, ad and replay script or SDK `init` and trace
   what must be true before it runs; also whether the Global Privacy Control signal is honoured.
   A tracker running before the consent state is read (`tracking-before-consent`; in an audit
-  `craft-compliance` writes it: owner table). An unconditional load
-  is a verified finding unless the SDK's configured mode sends nothing before opt-in; confirm in the
-  Network tab when the app runs.
-  → `references/architecture.md § Consent before tracking`
+  `craft-compliance` writes it: owner table). An unconditional load is a verified
+  finding unless the SDK's mode sends nothing before opt-in; confirm in the Network tab when the app
+  runs. N-A with no such scripts. → `references/architecture.md § Consent before tracking`
 - [ ] **Test cache isolation.** Only with component tests that use TanStack Query: a fresh
   `QueryClient` per test with retries off (`shared-test-cache`). → `references/testing.md`

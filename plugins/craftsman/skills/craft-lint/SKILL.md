@@ -43,9 +43,11 @@ Go or Rust linter goes to infrastructure: in an audit, name it under "Seen outsi
 installed ESLint with `--print-config` and the project's own lint and typecheck scripts, after reading
 what they run: an ESLint config is JavaScript that runs when ESLint loads it, and a script with `--fix`
 rewrites files, so do not run that one. Ask before anything that resets data, deploys or calls a paid
-or external service. If the user says the code is not theirs, ask before running anything from it,
-ESLint with its config included. Install nothing, and do not fetch a linter from a registry to run a
-check, because the installed version is the one that gates the code. In an audit, write only inside `.craftsman/audits/<scope>/lint/`.
+or external service. If the user says the code, or a change under review (a contributor's pull request or
+branch), is not theirs, ask before running anything from it, ESLint and its config files included.
+Install nothing, and do not fetch a linter from a registry to run a check, because the installed
+version is the one that gates the code. In an audit, write only inside
+`.craftsman/audits/<scope>/lint/`.
 
 **Change.** Make the smallest config, package and script edits that reach the outcomes, using the
 project's package manager. Ask before running `--fix` across the whole repository, because it rewrites
