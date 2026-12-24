@@ -34,6 +34,8 @@ jobs:
       # as a written gate). It stays here so the worked example keeps passing those rules.
       - name: Validate the example audit's findings files
         run: node scripts/validate-findings.mjs "$GITHUB_WORKSPACE/plugins/craftsman/examples/craftsman-output/.craftsman"
+      - name: Validate the example audit's synthesis evidence
+        run: node scripts/validate-synthesis.mjs "$GITHUB_WORKSPACE/plugins/craftsman/examples/craftsman-output/.craftsman"
 
   taxcraft-evals:
     runs-on: ubuntu-latest

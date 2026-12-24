@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Read-only synthesis validator for a Craftsman workspace.
-// Requires the durable deduplication-map artifact before a master tracker can claim synthesis.
-// Maintainer/CI tool only — never shipped in the plugin. The shipped skill carries these same
-// rules as the written "Synthesis gate" in
-// plugins/craftsman/skills/craft-audit/references/synthesis.md; keep the two in step.
+// Checks two things: the deduplication map behind the tracker's totals, and that every grade in
+// the tracker is the one its findings files give. Maintainer/CI tool only — never shipped in the
+// plugin. The shipped skill carries these same rules in writing, in
+// plugins/craftsman/skills/craft-audit/references/synthesis.md ("Synthesis gate" and "Tracker
+// check") and templates.md ("Grade rules"); keep them in step.
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -41,17 +42,135 @@ function findingsFiles(workspace) {
   return out;
 }
 
-function eligibleOpenFindings(file) {
+// Every finding that is still open, with what grading and counting need to know about it.
+function openFindings(file) {
   const lines = readFileSync(file, "utf8").split("\n");
   const headings = [];
   for (let i = 0; i < lines.length; i++) {
     if (/^## .+ · severity [🔴🟡🟢] · status /u.test(lines[i])) headings.push(i);
   }
-  return headings.filter((start, index) => {
+  const out = [];
+  headings.forEach((start, index) => {
+    const m = lines[start].match(/^## (\S+) · severity ([🔴🟡🟢]) · status (open|regressed)$/u);
+    if (!m) return;
     const end = headings[index + 1] ?? lines.length;
-    return /^## .+ · severity [🔴🟡🟢] · status (open|regressed)$/u.test(lines[start]) &&
-      !lines.slice(start, end).some((line) => line.trim() === "**Confidence:** unverified-from-repo");
-  }).length;
+    const eligible = !lines.slice(start, end).some((line) => line.trim() === "**Confidence:** unverified-from-repo");
+    out.push({ id: m[1], severity: m[2], eligible });
+  });
+  return out;
+}
+
+// Worst first. Mirrors "Grade rules" in templates.md.
+const GRADES = [
+  { mark: "🔴", name: "Blocked" },
+  { mark: "🟡", name: "At risk" },
+  { mark: "❔", name: "Unaudited" },
+  { mark: "❔", name: "Incomplete" },
+  { mark: "⚪", name: "Unconfirmed" },
+  { mark: "🟢", name: "Solid" },
+];
+
+function gradeOf(open) {
+  if (open === null) return "❔";
+  if (open.some((f) => f.eligible && f.severity === "🔴")) return "🔴";
+  if (open.some((f) => f.eligible && f.severity === "🟡")) return "🟡";
+  if (open.some((f) => !f.eligible && f.severity !== "🟢")) return "⚪";
+  return "🟢";
+}
+
+function sectionOf(text, heading) {
+  const start = text.split("\n").findIndex((line) => line.startsWith(`## ${heading}`));
+  if (start === -1) return null;
+  const rest = text.split("\n").slice(start + 1);
+  const end = rest.findIndex((line) => line.startsWith("## "));
+  return (end === -1 ? rest : rest.slice(0, end)).join("\n");
+}
+
+// Table rows of a section, as { <header>: <cell> } objects.
+function tableRows(section) {
+  const lines = (section ?? "").split("\n").filter((line) => /^\s*\|/.test(line));
+  const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+  if (lines.length < 2) return [];
+  const header = cells(lines[0]);
+  return lines.slice(2).map((line) => Object.fromEntries(cells(line).map((cell, i) => [header[i] ?? `col${i}`, cell])));
+}
+
+function checkTracker(workspace, distinct) {
+  const path = join(workspace, "master-tracker.md");
+  if (!existsSync(path)) {
+    fail("missing master-tracker.md");
+    return;
+  }
+  const tracker = readFileSync(path, "utf8");
+  const byPair = new Map();
+  const partialPairs = new Set();
+  for (const file of findingsFiles(workspace)) {
+    const parts = relative(join(workspace, "audits"), file).split(sep);
+    const pair = `${parts.slice(0, -2).join("/")} ${parts.at(-2)}`;
+    byPair.set(pair, openFindings(file));
+    if (/^<!-- coverage:/m.test(readFileSync(file, "utf8"))) partialPairs.add(pair);
+  }
+
+  const statusRows = tableRows(sectionOf(tracker, "Audit status"));
+  if (statusRows.length === 0) fail("master-tracker.md has no Audit status table");
+  const seen = new Set();
+  const grades = [];
+  for (const row of statusRows) {
+    const pair = `${row.Scope} ${row.Domain}`;
+    seen.add(pair);
+    if (/^N-A/i.test(row.Applies ?? "")) continue;
+    const open = byPair.get(pair) ?? null;
+    // A findings file with a coverage note was only partly checked: no readiness grade, though
+    // what it did find still counts towards the overall one.
+    const partial = partialPairs.has(pair);
+    const found = gradeOf(open);
+    const want = partial ? "❔" : found;
+    const wantName = partial ? "Incomplete" : GRADES.find((grade) => grade.mark === found).name;
+    grades.push(wantName);
+    if (partial && (found === "🔴" || found === "🟡")) grades.push(GRADES.find((grade) => grade.mark === found).name);
+    const gradeCell = Object.entries(row).find(([key]) => key.startsWith("Grade"))?.[1] ?? "";
+    if (!gradeCell.startsWith(`${want} ${wantName}`)) {
+      fail(`master-tracker.md: ${pair} is graded "${gradeCell}", but its findings give ${want} ${wantName}`);
+    }
+    if (open === null) continue;
+    const eligible = open.filter((f) => f.eligible);
+    const human = open.length - eligible.length;
+    if (row["Eligible findings"] !== String(eligible.length)) {
+      fail(`master-tracker.md: ${pair} shows ${row["Eligible findings"]} eligible finding(s), the file has ${eligible.length}`);
+    }
+    if (row["Human checks"] !== String(human)) {
+      fail(`master-tracker.md: ${pair} shows ${row["Human checks"]} human check(s), the file has ${human}`);
+    }
+    const counts = ["🔴", "🟡", "🟢"].map((mark) => eligible.filter((f) => f.severity === mark).length).join(" / ");
+    const countCell = Object.entries(row).find(([key]) => key.startsWith("Open"))?.[1];
+    if (countCell !== counts) fail(`master-tracker.md: ${pair} shows open counts "${countCell}", the file has "${counts}"`);
+  }
+  for (const pair of byPair.keys()) {
+    if (!seen.has(pair)) fail(`master-tracker.md: ${pair} has findings but no Audit status row`);
+  }
+
+  const overall = GRADES.find((grade) => grades.includes(grade.name));
+  const headline = tracker.match(/\*\*Overall readiness: ([^*]+)\*\*/)?.[1].trim();
+  if (!headline) fail("master-tracker.md has no **Overall readiness: ...** line");
+  else if (overall && headline !== `${overall.mark} ${overall.name}`) {
+    fail(`master-tracker.md: overall readiness is "${headline}", but the worst surface is ${overall.mark} ${overall.name}`);
+  }
+
+  const all = [...byPair.values()].flat();
+  const climb = tableRows(sectionOf(tracker, "Climb sequence")).map((row) => row.ID);
+  if (climb.length !== distinct) {
+    fail(`master-tracker.md: climb sequence has ${climb.length} row(s), dedup-map.md records ${distinct} distinct eligible defects`);
+  }
+  if (new Set(climb).size !== climb.length) fail("master-tracker.md: the climb sequence lists an ID twice");
+  for (const id of climb) {
+    const finding = all.find((f) => f.id === id);
+    if (!finding) fail(`master-tracker.md: climb sequence lists ${id}, which is not an open finding`);
+    else if (!finding.eligible) fail(`master-tracker.md: ${id} is unverified-from-repo and belongs under Human verification required`);
+  }
+  const human = tableRows(sectionOf(tracker, "Human verification required")).map((row) => row.ID);
+  for (const f of all) {
+    if (!f.eligible && !human.includes(f.id)) fail(`master-tracker.md: ${f.id} is missing from Human verification required`);
+  }
 }
 
 const input = process.argv[2];
@@ -71,7 +190,7 @@ if (!summary) {
 } else {
   const raw = Number(summary[1]);
   const semantic = Number(summary[3]);
-  const actualRaw = findingsFiles(workspace).reduce((total, file) => total + eligibleOpenFindings(file), 0);
+  const actualRaw = findingsFiles(workspace).reduce((total, file) => total + openFindings(file).filter((f) => f.eligible).length, 0);
   if (raw !== actualRaw) fail(`dedup-map raw eligible count ${raw} does not match workspace count ${actualRaw}`);
   if (!map.includes("## Semantic reconciliation")) fail("dedup-map.md is missing the Semantic reconciliation section");
   if (!map.includes("## Attestation")) fail("dedup-map.md is missing the Attestation section");
@@ -83,7 +202,8 @@ if (!summary) {
     const rows = semanticSection.split("\n").filter((line) => /^\|/.test(line) && !/^\|\s*-/.test(line)).slice(1);
     if (rows.length < semantic) fail(`dedup-map records ${semantic} semantic candidates but only ${rows.length} decision row(s)`);
   }
+  checkTracker(workspace, Number(summary[4]));
 }
 
 if (process.exitCode) process.exit(process.exitCode);
-console.log(`OK: synthesis deduplication evidence validated for ${relative(process.cwd(), workspace) || "."}`);
+console.log(`OK: synthesis evidence and tracker grades validated for ${relative(process.cwd(), workspace) || "."}`);

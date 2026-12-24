@@ -4,10 +4,10 @@
 // Maintainer/CI tool only — never shipped in the plugin (the Claude plugin directory accepts
 // no executables). The shipped skill carries these same rules as a written checklist Claude
 // applies by reading the files; keep the two in step.
-// Authoritative spec: plugins/craftsman/skills/craft-audit/references/workspace.md —
-//   - "Canonical findings.md emission format (mandatory)" (heading grammar, required labels,
+// Authoritative spec, both under plugins/craftsman/skills/craft-audit/references/ —
+//   - workspace.md, "Canonical findings.md emission format" (heading grammar, required labels,
 //     optional Confidence/Deployment-state/Fix-attempt trailing labels, forbidden shapes)
-//   - "Findings gate (mandatory, cannot be skipped)" (the written checklist this script mirrors)
+//   - findings-gate.md (the written checklist this script mirrors)
 // This script is read-only: it never rewrites, normalizes, or repairs a findings.md file.
 //
 // Checks implemented (all six from the spec):
@@ -19,8 +19,7 @@
 //      optional repeatable Fix-attempt lines, in that order after Last-checked.
 //   3. No `###` (or otherwise non-canonical) finding-shaped headings anywhere in the file.
 //   4. No body bullets `- **Severity:**` / `- **Status:**` (those live in the heading only).
-//   5. An empty findings file (header stamp only, zero findings) is valid if it has the file
-//      header stamp and no malformed headings.
+//   5. Every file carries the header stamp. A file with the stamp and zero findings is valid.
 //   6. Path binding: for `audits/<scope>/<domain>/findings.md`, every finding's Fingerprint
 //      `scope=`/`domain=` match the directory path, and the heading's scopeLabel/DOMAINCODE match
 //      too (scopeLabel = scope.replaceAll('/', '-'), DOMAINCODE from the domain-code table below,
@@ -37,8 +36,8 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 // ---------------------------------------------------------------------------
-// Domain-code table — sourced verbatim from workspace.md's ID label table
-// ("| ux | `UX` | security | `SEC` | ..." around line 132-138).
+// Domain-code table — mirrors the table under "Finding identity" in workspace.md. The
+// regexes below derive from it.
 // ---------------------------------------------------------------------------
 const DOMAIN_CODES = {
   ux: "UX",
@@ -51,6 +50,7 @@ const DOMAIN_CODES = {
   testing: "TEST",
   lint: "LINT",
   ai: "AI",
+  compliance: "COMP",
 };
 const DOMAIN_CODE_ALTERNATION = Object.values(DOMAIN_CODES).join("|");
 
@@ -85,7 +85,7 @@ const DEPLOYMENT_STATE_RE = /^(active|not-applicable|unverified-from-repo|pendin
 const FP_RE = /`scope=([^·`]+)\s*·\s*domain=([^·`]+)\s*·\s*class=([^·`]+)\s*·\s*resource=([^`]+)`/;
 const LAST_CHECKED_RE = /^\d{4}-\d{2}-\d{2} · ([0-9a-f]{4,40}|none \(no git\))$/;
 
-// File header stamp (check 5): "> Generated: <date> · commit <sha|...> · driven by <domain>-craft · scope: <path>"
+// File header stamp (check 5): "> Generated: <date> · commit <sha|...> · driven by craft-<domain> · scope: <path>"
 const HEADER_STAMP_RE = /^> Generated: .+ · commit .+ · driven by .+ · scope: .+$/m;
 
 const SEVERITY_ORDER = ["🔴", "🟡", "🟢"];
@@ -457,11 +457,11 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
 
   const blocks = splitFindingBlocks(lines);
 
-  // check 5: empty findings file must have the header stamp
+  // check 5: header stamp, on every file (staleness on a re-run is measured from it)
+  if (!HEADER_STAMP_RE.test(content)) {
+    addError(1, `findings file is missing the file header stamp ("> Generated: ... · commit ... · driven by craft-<domain> · scope: ...")`);
+  }
   if (blocks.length === 0) {
-    if (!HEADER_STAMP_RE.test(content)) {
-      addError(1, `empty findings file is missing the file header stamp ("> Generated: ... scope: ...")`);
-    }
     return { rel, errors, counts: { total: 0, bySeverity: {}, byStatus: {} } };
   }
 

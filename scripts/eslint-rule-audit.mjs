@@ -76,6 +76,7 @@ const configNames = new Set([
 
 const standardRules = [
   "@typescript-eslint/no-explicit-any",
+  "@typescript-eslint/ban-ts-comment",
   "@typescript-eslint/no-floating-promises",
   "@typescript-eslint/no-misused-promises",
   "@typescript-eslint/await-thenable",
@@ -92,6 +93,8 @@ const standardRules = [
   "@typescript-eslint/no-import-type-side-effects",
   "react-hooks/rules-of-hooks",
   "react-hooks/exhaustive-deps",
+  "react-hooks/set-state-in-effect",
+  "react-hooks/purity",
   "react/jsx-no-leaked-render",
   "jsx-a11y/alt-text",
   "jsx-a11y/anchor-is-valid",
@@ -102,13 +105,18 @@ const standardRules = [
   "no-restricted-properties",
   "no-restricted-imports",
   "no-restricted-syntax",
-  "sonarjs/cognitive-complexity",
   "security/detect-eval-with-expression",
   "security/detect-object-injection",
 ];
 
+// Folder names are judged relative to the repository root, so where the checkout sits on disk
+// (say, under a folder called "dist" or "build") never changes the result.
+function relativeSegments(filePath) {
+  return path.relative(targetRoot, filePath).split(path.sep);
+}
+
 function excluded(filePath) {
-  return filePath.split(path.sep).some((segment) => skip.has(segment));
+  return relativeSegments(filePath).some((segment) => skip.has(segment));
 }
 
 function walk(dir, predicate, out = []) {
@@ -198,14 +206,14 @@ function hasLintScript(dir) {
 function findRepresentativeFile(dir) {
   const files = walk(
     dir,
-    (filePath, name) =>
-      /\.(tsx|ts|jsx|js|mjs|cjs)$/.test(name) &&
-      !/\.d\.ts$/.test(name) &&
-      !/eslint|prettier|postcss|tailwind|next\.config|vite\.config/i.test(filePath),
+    (_filePath, name) =>
+      /\.(tsx|ts|mts|cts|jsx|js|mjs|cjs|vue|svelte|astro)$/.test(name) &&
+      !/\.d\.[mc]?ts$/.test(name) &&
+      !/eslint|prettier|postcss|tailwind|next\.config|vite\.config/i.test(name),
   );
   const sourceDirs = new Set(["src", "app", "apps", "packages", "lib", "server", "worker"]);
   const sourceLike = files.filter((filePath) =>
-    filePath.split(path.sep).some((segment) => sourceDirs.has(segment)),
+    relativeSegments(filePath).some((segment) => sourceDirs.has(segment)),
   );
   return sourceLike[0] || files[0] || null;
 }
@@ -266,6 +274,14 @@ for (const dir of targets) {
       result.error = `${result.error} (terminated by signal: ${printed.signal})`;
     }
     result.error = result.error.slice(0, 4000);
+    results.push(result);
+    continue;
+  }
+
+  // ESLint exits 0 and prints "undefined" for a file that is ignored or matched by no config block.
+  if (["", "undefined"].includes(printed.stdout.trim())) {
+    result.status = "not-linted";
+    result.error = "ESLint printed no configuration: the file is ignored or no config block matches it.";
     results.push(result);
     continue;
   }
@@ -408,7 +424,6 @@ for (const row of rows.sort((a, b) => a.project.localeCompare(b.project))) {
       ...row.warningRules.slice(0, 3).map((rule) => `${rule} (warn)`),
       ...row.offRules.slice(0, 3).map((rule) => `${rule} (off)`),
     ]
-      .slice(0, 8)
       .map((rule) => `\`${rule}\``)
       .join("<br>") || "none";
   markdown.push(
