@@ -60,7 +60,7 @@ runs does make it, and is not a finding.
 - **Server Actions are public endpoints.** An exported function in a `"use server"` file can be called
   with a direct POST, and a check on the page around it does not cover it. Search for `"use server"`
   as well as route files. An action that takes a user or tenant id as an argument and trusts it is 🔴.
-- **Middleware or Proxy alone is not authorization.** (Where the only check there is the login, the class is `missing-authn`, the shared name
+- **Global middleware or Proxy alone is not authorization.** A guard on the route that loads the record and checks its owner is a handler-level check, as above. (Where the only check there is the login, the class is `missing-authn`, the shared name
   `craft-backend` also uses, so the two merge; `authz-check-skippable` is for a permission check
   made only there.) A matcher that skips a path also skips the
   Server Actions called from it, and the Next.js team no longer treats a Proxy bypass as a
@@ -313,8 +313,8 @@ Flag with `file:line` and the fix:
 | Table with private data in an exposed schema, RLS off | Turn it on and add owner policies in the same migration |
 | `using (true)` or "signed in" policy on private data | Compare the row's owner or tenant with the caller |
 | User-writable row holds `role`, `plan` or `credits` | Move them to a table users can't write, or grant column updates |
-| Permission checked only in middleware, Proxy or on the page (a login check only there: `missing-authn`) | Authorize the object in the handler or Server Action |
-| Query by client id with no owner or tenant filter, where no caller check and no row-level security stops it (one a handler-level caller check still stops is `craft-db`'s structural finding; one only middleware or Proxy stops is the row above) | Scope by the session's user or tenant |
+| Permission checked only in global middleware, Proxy or on the page (a login check only there: `missing-authn`; a route guard that loads the record and checks its owner is a handler-level check, not this row) | Authorize the object in the handler or Server Action |
+| Query by client id with no owner or tenant filter, where no caller check and no row-level security stops it (one a handler-level caller check still stops is `craft-db`'s structural finding; one only global middleware or Proxy stops is the row above) | Scope by the session's user or tenant |
 | Tenant id from body or header used as the authority | Use the session's tenant, or verify membership |
 | Amount, plan or role read from the request body | Look it up server-side from an id |
 | Request body spread into an update | Allow-list writable fields per role |
