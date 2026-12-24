@@ -81,7 +81,7 @@ test('notes: only the owner can read, change or delete', async () => {
   const a = await signedIn()
   const b = await signedIn()
   const anon = createClient(stack.url, stack.publishableKey, options)
-  const { data: note, error } = await a.client.from('notes').insert({ body: 'mine' }).select().single()
+  const { data: note, error } = await a.client.from('notes').insert({ body: 'mine' }).select('id').single()
   if (error) throw error
 
   for (const other of [b.client, anon]) {
@@ -93,6 +93,7 @@ test('notes: only the owner can read, change or delete', async () => {
   }
   const forged = await b.client.from('notes').insert({ body: 'x', user_id: a.id })
   expect(forged.error?.code).toBe('42501') // not a missing column or a bad value
+  expect((await anon.from('notes').insert({ body: 'x', user_id: a.id })).error?.code).toBe('42501') // signed out
 
   const after = await admin.from('notes').select('body').eq('id', note.id).single()
   expect(after).toMatchObject({ error: null, data: { body: 'mine' } })

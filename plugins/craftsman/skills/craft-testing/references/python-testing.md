@@ -43,8 +43,9 @@ def engine():
     if (not is_loopback(parts.hostname or "") or parts.query or parts.fragment
             or os.environ.get("TEST_DATABASE_DISPOSABLE") != "1"):
         raise RuntimeError("tests require an owned, disposable loopback database")
-    config = Config("alembic.ini")
-    config.set_main_option("sqlalchemy.url", url)
+    os.environ["DATABASE_URL"] = url  # every variable env.py and the app read: where env.py prefers it, the
+    config = Config("alembic.ini")    # migrations would run on that database, past the check above
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))  # a % in the password is interpolation
     command.upgrade(config, "head")
     eng = create_engine(url)
     yield eng
@@ -108,6 +109,8 @@ from freezegun import freeze_time
 @freeze_time("2026-01-15 12:00:00")
 def test_token_expires_after_one_hour():
     token = issue_token()
+    with freeze_time("2026-01-15 12:59:59"):
+        assert not is_expired(token)  # without this, a token that is always expired passes
     with freeze_time("2026-01-15 13:00:01"):
         assert is_expired(token)
 ```

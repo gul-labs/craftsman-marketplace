@@ -59,7 +59,9 @@ afterEach(() => vi.useRealTimers());
 
 it("expires a token 60 minutes after issue", () => {
   const token = issueToken();
-  vi.advanceTimersByTime(60 * 60_000 + 1);
+  vi.advanceTimersByTime(60 * 60_000 - 1);
+  expect(isExpired(token)).toBe(false); // without this, a token that is always expired passes
+  vi.advanceTimersByTime(2);
   expect(isExpired(token)).toBe(true);
 });
 ```

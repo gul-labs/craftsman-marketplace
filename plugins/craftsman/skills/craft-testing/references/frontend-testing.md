@@ -26,7 +26,9 @@ Whether the screen looks right (contrast, layout, spacing, motion) is craft-ux `
 - `queryBy*` only to assert absence. Scope with `within(row)` before adding test ids.
 - Use `const user = userEvent.setup()` and await every call. It replays focus, key and pointer
   events; `fireEvent` sends one synthetic event and suits only what `userEvent` cannot do (`scroll`,
-  custom events). With fake timers: `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })`.
+  custom events). With fake timers: `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })`, and
+  arm them with `vi.useFakeTimers({ shouldAdvanceTime: true })`: without it a click, `findBy*` and
+  `waitFor` never return under Vitest (tested on Vitest 5).
 
 ## Waiting for async UI
 
@@ -75,7 +77,9 @@ afterAll(() => server.close());
 ```tsx
 // MSW 3: drive the error state for one test
 server.use(
-  http.get('http://localhost:3000/api/users/:id', () => new HttpResponse(null, { status: 500 })),
+  // A JSON body, as a real server sends. With an empty one, a component that never checks `res.ok` still
+  // shows the error, because `res.json()` rejects: the test would not catch that bug.
+  http.get('http://localhost:3000/api/users/:id', () => HttpResponse.json({ error: 'boom' }, { status: 500 })),
 );
 render(<UserCard id="42" />, { wrapper });
 expect(await screen.findByText(/couldn't load/i)).toBeInTheDocument();

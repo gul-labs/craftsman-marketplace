@@ -34,7 +34,8 @@ Then change one thing at a time to find the cause:
 | Pin `TZ` and freeze the clock | Time |
 | Make unhandled network calls errors | Live I/O |
 
-A shuffled run prints its seed; replay it (`--sequence.seed=<n>`, Jest `--seed=<n>`) while fixing. If
+A shuffled run prints its seed; replay it (`--sequence.shuffle --sequence.seed=<n>`, Jest `--randomize --seed=<n>`) while fixing: the
+seed alone runs the files in their usual order, and the failure seems gone. If
 a test fails only after some other test, run halves of the preceding files to find the polluter. The
 polluter is the bug.
 
