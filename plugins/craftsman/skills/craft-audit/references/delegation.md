@@ -24,7 +24,8 @@ governs it.
 
 ## Waves
 
-Workers only read the project and write their own findings file, so they do not conflict. When the
+Workers only read the project and write inside their own audit folder (`findings.md`, `plan.md`), so
+they do not conflict. When the
 session runs subagents without stopping for a permission prompt on each call (auto mode, or reads and
 `.craftsman/` writes already allowed), start every domain's worker in one message: the audit then
 takes as long as its slowest domain, not the sum of the waves. Otherwise run up to 4 at a time,
@@ -63,7 +64,7 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
 1. Confirm the files exist, and run the findings gate on them (`findings-gate.md`).
 2. Update that pair's row in the tracker.
 3. Do not check "Seen outside this domain" lines yourself: the domain that owns a line answers for it.
-   When the last worker of the wave has returned, group the lines by owning domain and send each
+   When the last worker of the last wave has returned, group the lines by owning domain and send each
    owning worker its lines in one follow-up:
 
    ```
@@ -75,7 +76,8 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
 
    A domain whose worker has not started (a later wave) gets its lines in the message that starts it;
    the shared brief file stays as it is. If the owning domain is N-A, check whether that verdict was
-   right. Do not write the finding yourself. Before the merge, each line is either a finding in the
+   right: if it stands, write the line and the reason under that domain in `applicability.md`; if not,
+   the domain gets a worker and the line goes in the message that starts it. Do not write the finding yourself. Before the merge, each line is either a finding in the
    owning domain or has its reason written in that domain's `plan.md`.
 4. Compliance's accessibility item reads `craft-ux`'s findings, which do not exist while both run. In
    the same round, send compliance that one item with the path of the ux findings file.

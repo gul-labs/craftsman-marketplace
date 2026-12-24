@@ -41,8 +41,8 @@ not proof. Keyboard, focus order, sensible names and reflow stay manual.
   which keeps an outline in forced colors. In v4 `outline-none` really removes it. v4 `outline-none`
   plus a visible ring is 🟢 hardening, not a missing focus style. In an audit, report it only for a ring the
   app wrote or restyled, not for a library's stock classes.
-- An indicator the app styles has 3:1 contrast with what is next to it (1.4.11; the browser's own unmodified ring is exempt from the ratio, not from being visible and unclipped; a text field whose caret shows where focus is needs no ring ratio; for a
-  library ring, measure it in a browser or mark the finding `inferred` at 🟢), and is not clipped; the focused control is not
+- An indicator the app styles has 3:1 contrast with what is next to it (1.4.11; the browser's own unmodified ring is exempt from the ratio, not from being visible and unclipped; a text field whose caret shows where focus is needs no ring ratio; a
+  library's ring gets a contrast finding only from a browser measurement, as the stock-ring row in `review-protocol.md` says), and is not clipped; the focused control is not
   entirely hidden by a sticky header (2.4.11).
 
 ### Keyboard
