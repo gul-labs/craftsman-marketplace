@@ -315,8 +315,9 @@ The brief carries:
 6. **Restrictions:** minimal diff, surrounding style, no drive-by refactors; no commit or push, new
    dependency, migration against a real database, data deletion, production change, or writing in
    `.craftsman/`. Read what a script runs before running it; report, do not run, one that resets data,
-   deploys, or reaches a real database or a paid or external service. If the code is not the user's, say
-   so and name what they approved running; the subagent runs nothing else from it.
+   deploys, or reaches a real database or a paid or external service. If the code, or a change under review
+   (a contributor's pull request or branch), is not the user's, say so and name what they approved
+   running; the subagent runs nothing else from it.
 7. **Done and report:** files changed, test added and its result, anything unresolved, and any serious
    problem seen outside the scope (file and line). It re-checks only the fingerprint it was given.
 
