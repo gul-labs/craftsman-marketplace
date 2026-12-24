@@ -130,12 +130,13 @@ link in `plan.md`, or in the reply under "Skipped checks" when there is none.
 
 1. **Find the exact version in the lockfile** and in its git history, and compare it with the advisory.
    A range that could have matched is not proof; an install during the bad window may be.
-2. **If it was installed, treat that machine or runner as exposed.** Pause CI and deploys. If the live build
+2. **If it was installed, treat that machine or runner as exposed.** From here on, get the owner's yes before
+   each change to CI, keys, the repository or the live site. Pause CI and deploys. If the live build
    contains it, roll back to a build from before. From a clean machine, rotate every secret it could read,
    CI and cloud tokens first → `secrets.md`: revoke the old values now, expect an outage, and hold the new
    ones back until step 3 is done.
 3. **Look for what it left:** unknown workflow files, new repository secrets or tokens, and packages
-   published from your account. Remove it with the owner's yes, or it can steal the new secrets too.
+   published from your account. Remove it, or it can steal the new secrets too.
 4. **Pin a known good version,** delete caches and `node_modules`, reinstall from the lockfile on a clean
    machine or a fresh runner, then add the new secrets, rebuild and redeploy.
 
@@ -153,8 +154,9 @@ The pipeline holds deploy keys, so whoever can run code in it owns production. R
   itself: 🟡, because one added build step would.
 - **Untrusted text in a script** (`${{ github.event.pull_request.title }}` inside `run:`) lets a title
   or branch name run commands. Hand it over through an `env:` entry and quote it.
-- **Pin third-party actions to a full commit SHA.** Tags can be moved to malicious code. GitHub's own
-  `actions/*`, and a container image on a full version tag, are not findings.
+- **Pin third-party actions to a full commit SHA, or commit GitHub's workflow lockfile,** which pins them
+  for you except calls to reusable workflows (`craft-infra` → `ci-cd.md`). Tags can be moved to malicious
+  code. GitHub's own `actions/*`, and a container image on a full version tag, are not findings.
 - **`permissions:` is read-only at the top** and widened per job. Broader is 🟡 in a job that holds
   secrets, deploys or runs pull-request code, else 🟢.
 - **Replace stored deploy and publish tokens with short-lived OIDC** where the provider supports it.
@@ -189,7 +191,8 @@ Reported as exposure to resolve, never as a legal conclusion.
   unmodified AGPL library into your own server counts is a question for a lawyer.
 - **GPL and AGPL both matter when you ship the code to someone,** modified or not: a mobile or desktop app,
   a binary, a browser bundle. GPL used only on your own server is usually lower risk.
-- MIT, Apache-2.0, BSD and ISC need no action beyond keeping notices.
+- MIT, Apache-2.0, BSD and ISC ask little: ship their license text and notices with the code. Apache-2.0
+  also wants files you changed marked as changed.
 - **On a hit:** replace the package, isolate it as a separate service, or get advice.
 
 ---
@@ -210,6 +213,6 @@ Flag with `file:line` and the fix:
 | Override in a place the installed manager ignores | Move it; confirm in the lockfile |
 | New versions installed or auto-merged on release day | Set a minimum release age |
 | `pull_request_target` runs pull-request code | Use `pull_request`; keep secrets out of it |
-| Third-party action pinned by tag | Full commit SHA |
+| Third-party action pinned by tag, with no workflow lockfile covering it | Full commit SHA, or the lockfile |
 | Workflow with write permissions by default | Read-only at the top; widen per job |
 | AGPL in server code, or AGPL or GPL in shipped code, with no plan | List licenses as above; replace, isolate or get advice |

@@ -65,7 +65,7 @@ CORS on the vendor's own API is N-A.
 ## Workflow
 
 Discover, then propose the gaps worst first, then implement in the repo's existing patterns, then prove
-it: show the denied request, the header in the response, the scan result. A control nobody has seen
+it: show the denied request, the response header, the scan result. A control nobody has seen
 refuse something is not done.
 
 ## Scope boundaries
@@ -107,7 +107,7 @@ Read only the files your applicable checklist items or the current task point to
   with no row-level security, IDOR, a server secret in the browser or repo, price or role trusted from
   the client, injection, a framework with a known remote exploit, pull-request code run with secrets.
 - 🟡 **A layer is missing but something else still holds, or the team is exposed:** no login throttling,
-  no origin check behind `SameSite` cookies, no CSP on an app with logins, no scanner, incomplete
+  no CSRF check behind `SameSite` cookies, no CSP on an app with logins, no scanner, incomplete
   deletion (🔴 when the user is told it succeeded, see workspace.md), no retention limit.
 - 🟢 **Hygiene:** scattered environment reads, missing `Permissions-Policy` for a feature in use,
   no CSP on a static site with no login.
@@ -192,7 +192,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       `*` on data that isn't public; `*` with credentials is 🟢 when nothing cross-origin uses the API
       (`permissive-cors`) → `references/headers-cors.md § Check what is really sent, § Content-Security-Policy, § HSTS, § The supporting headers, § CORS: deny by default, § Strict-dynamic and report-only rollout`
 - [ ] **Framework advisories.** Take the installed framework and React versions from the lockfile and
-      compare them with the vendor's advisory page, opened today; also check the major is still
+      compare them with the vendor's advisory page, opened today; check the major is still
       supported (`vulnerable-framework`). No lockfile or an open range, page opened: judge by the range and mark
       `inferred`. An advisory check that could not run (this page, the scanner) is a skipped
       check, not a finding: record the command or page in `plan.md`, or the reply →
@@ -202,7 +202,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       release delay, or a function with no lockfile, is 🟢). A `^` or `~` range with a lockfile is not a
       finding → `references/supply-chain.md § Lock and install, § Scan in CI, § Triage, § New releases and install scripts, § A package you use was compromised`
 - [ ] **CI workflow trust.** `pull_request_target` running pull-request code (`untrusted-code-with-secrets`),
-      third-party actions (`actions/*` is exempt) not pinned to a commit SHA (`unpinned-ci-action`: a tag is 🟡 in a
+      third-party actions (`actions/*` is exempt) with no commit SHA or workflow lockfile (`unpinned-ci-action`: a tag is 🟡 in a
       job that holds secrets or deploys, else 🟢), broad `permissions` (`broad-ci-permissions`), deploy tokens
       OIDC could replace (`long-lived-deploy-token`) →
       `references/supply-chain.md § The CI pipeline`

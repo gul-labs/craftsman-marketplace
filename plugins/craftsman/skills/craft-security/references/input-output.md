@@ -48,7 +48,7 @@ finding.
 | Node | `exec(` with a template string, `eval(`, `new Function(`, `fs` paths built from input, `fetch(` on a user URL |
 | SQL in JavaScript | `sql.raw`, `sql.unsafe`, `db.raw`, `$queryRawUnsafe`, string-built `where` or `order by` |
 | Python | `text(f"…")` or `.execute(f"…")`; `pickle.loads`, `yaml.load` without `SafeLoader`, `eval`/`exec`; `subprocess` with `shell=True`; `render_template_string` or a Jinja template built from input; `\| safe` or autoescape off |
-| FastAPI | a route taking a raw `Request` or `dict` body instead of a Pydantic model: it has no validation |
+| FastAPI | a route taking a raw `Request` or `dict` body instead of a Pydantic model: FastAPI checks no fields there, so look for validation in the handler or a dependency |
 
 ---
 
@@ -111,7 +111,7 @@ A hostile site makes the user's browser send a request that carries the user's l
 - **`SameSite=None` sends the cookie everywhere**, so the origin check or token is the only defense.
 
 **Verdict:** explicit `SameSite`, an origin check or token, and no state-changing GET is a clean result.
-`Lax` or `Strict` with no origin check is 🟡. `None` with no check on a sensitive write is 🔴.
+`Lax` or `Strict` with neither check nor token is 🟡. `None` with neither on a sensitive write is 🔴.
 
 ---
 

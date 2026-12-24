@@ -113,7 +113,8 @@ Read `supabase/migrations/*.sql` in order and work out the final state of each t
   condition, so it is not a hole by itself, but `with check (true)` lets a user hand rows to someone
   else. Permissive policies for the same command combine with OR, so one loose policy undoes the other
   permissive ones; a policy created `as restrictive` still applies on top, to `using` and to `with check` alike, and
-  where one limits rows to the tenant neither a loose policy nor `with check (true)` is a leak. A restrictive
+  where one limits rows to the tenant neither a loose policy nor `with check (true)` is a leak between
+  tenants (rows private to one member still need an owner condition). A restrictive
   policy binds only the commands and roles it names (members of those roles included): one written `to
   authenticated` does nothing for `anon`. Which commands a policy reaches is wider than its name: Postgres
   also applies `select` policies to a write that reads the row (a `where` clause, `returning`, an upsert).
@@ -123,7 +124,8 @@ Read `supabase/migrations/*.sql` in order and work out the final state of each t
   also lets `anon` in (no `to` clause, `to public` or `to anon`) is then still the leak, where `anon` holds a
   grant on the table.
 - **RLS protects rows, not columns.** If users may insert or update their own `profiles` row and that row
-  holds `role`, `plan` or `credits`, they can make themselves admin or upgrade for free. Move those columns
+  holds `role`, `plan` or `credits`, they can make themselves admin or upgrade for free, unless column
+  grants, a trigger or a `with check` on the value already stop it. Move those columns
   to a table users can't write, or revoke table-wide `insert` and `update` and grant each on the safe
   columns only, so a new row gets the column defaults for the rest.
 - **No decision rests on `user_metadata`**, because users can edit it. Use `app_metadata` or a
@@ -325,7 +327,7 @@ Flag with `file:line` and the fix:
 | --- | --- |
 | Table with private data in an exposed schema, RLS off | Turn it on and add owner policies in the same migration |
 | `using (true)` or "signed in" policy on private data | Compare the row's owner or tenant with the caller |
-| User-writable row holds `role`, `plan` or `credits` | Move them to a table users can't write, or grant inserts and updates on the safe columns only |
+| Users can write `role`, `plan` or `credits` on their own row | Move them to a table users can't write, or grant inserts and updates on the safe columns only |
 | Permission checked only in global middleware, Proxy or on the page (a login check only there: `missing-authn`; a route guard that loads the record and checks its owner is a handler-level check, not this row) | Authorize the object in the handler or Server Action |
 | Query by client id with no owner or tenant filter, where no caller check and no row-level security stops it (one a handler-level caller check still stops is `craft-db`'s structural finding; one only global middleware or Proxy stops is the row above) | Scope by the session's user or tenant |
 | Tenant id from body or header used as the authority | Use the session's tenant, or verify membership |

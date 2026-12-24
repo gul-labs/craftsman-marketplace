@@ -97,8 +97,9 @@ access: it only lets origins you trust read responses in a browser.
 - **The real hole is echoing back any `Origin`, or allowing the literal `null`, together with
   `Access-Control-Allow-Credentials: true`.** When the session cookie travels cross-site, any website
   can then read a signed-in user's data: 🔴. Anyone can create a page whose origin is `null`. If the
-  app uses only bearer tokens from JavaScript, or its cookies are `SameSite`, the exposure is smaller:
-  rate it 🟡 and say why.
+  app uses only bearer tokens from JavaScript, or its cookies are `SameSite=Lax` or `Strict`, the exposure is
+  smaller: rate it 🟡 and say why. Those cookies still travel from a sibling subdomain, so it stays 🔴 where
+  strangers can run a page on one.
 - **`*` with credentials is a bug, not a leak.** Browsers reject the pair, so cross-origin sign-in
   breaks: 🟡. It is 🟢 when nothing cross-origin uses the API.
 - **`*` on public, login-free data is correct** (a public API, fonts, images). Flag it on anything else.

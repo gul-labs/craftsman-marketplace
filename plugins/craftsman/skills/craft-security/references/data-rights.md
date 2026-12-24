@@ -84,8 +84,9 @@ Reply deadlines and exceptions → `craft-compliance`.
 - **Soft delete hides, it does not erase.** A row with `deleted_at` is still personal data until a job
   removes or anonymizes it. Queries and sends that still show, email or text that account belong in the
   same deletion finding.
-- **Verify on a test account in a test environment:** delete it, then query every table that referenced
-  its id. Each row that comes back must be anonymized or on the written keep list. In a read-only audit,
+- **Verify on a test account in a test environment:** note the ids of its rows in every table, delete the
+  account, then look those rows up by their own ids, because `SET NULL` hides a kept row from a search by
+  user. Each row still there must be anonymized or on the written keep list. In a read-only audit,
   trace the handler against the schema's foreign keys and mark the finding `inferred`.
 - **On a hosted backend**, deleting the auth user does not necessarily delete its rows or files. Check
   the foreign keys to the auth table, and storage, separately.

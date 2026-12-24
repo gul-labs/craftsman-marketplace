@@ -95,11 +95,13 @@ after you change it.
 - **Docker:** `COPY . .` with no `.dockerignore` bakes a local `.env` into the image. `craft-infra`
   emits that finding, so name it under "Seen outside this domain" (run alone, report it); rotating the
   key is still this skill's work.
-- **Scan the repo and its history** with the scanner the project has (gitleaks, trufflehog), with
-  output redacted. The host's push protection does not replace this: it checks new pushes only, and can be
-  bypassed. GitHub's own secret scanning does read the whole history, on repositories that have it (verified
-  2026-12). If no scanner is installed, search for known key prefixes, list only file and line, and mark
-  the finding `inferred`.
+- **Scan the repo and its history** with the scanner the project has, keeping secret values out of the
+  output: gitleaks with `--redact`; trufflehog with `--no-verification` (by default it tries each key it
+  finds against the provider), filtered to file and line before you read it, because it prints the value.
+  The host's push protection does not replace this: it checks new pushes only, and can be bypassed. GitHub's
+  own secret scanning does read the whole history, on repositories that have it (verified 2026-12). If no
+  scanner is installed, search for known key prefixes, list only file and line, and mark the finding
+  `inferred`.
 - **Any secret found in history is treated as leaked** → the steps above.
 
 ---
