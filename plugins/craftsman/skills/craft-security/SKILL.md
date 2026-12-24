@@ -27,22 +27,23 @@ second library.
   project. With none, read the code and mark it `inferred`.
 - **Ask the user before** rotating or revoking a key, deleting or anonymizing data, running a migration
   on a real database, rewriting git history, or changing login or dashboard settings. Reading,
-  searching and running project checks you have read need none. If the code is not theirs, ask before
-  running it.
+  searching and running project checks you have read need none. If the user says the code, or
+  a change under review (a contributor's branch), is not theirs, ask before running anything from it,
+  config files included.
 - **Dashboard-only settings** never get a finding each: craft-audit `workspace.md` puts them in one
   `unconfirmed-dashboard-settings` finding, or in the reply when the repo's docs state them as set.
 
 ## Discover first
 
 - **Which path reaches the data?** Server handlers, or the browser directly (`supabase-js`, Firebase,
-  Convex)? This decides where authorization lives.
+  Convex)?
 - **Who runs login?** A managed provider or the app's own code.
 - **What is installed?** The exact framework version in the lockfile, the validation library, the
   scanner in CI. **Who sets headers?** Framework config, middleware or Proxy, the host, a CDN.
 - **What personal data is stored,** and which vendors get it?
 
 Look at `package.json` or `pyproject.toml`, the lockfile, route and action files,
-`supabase/`, `firebase.json`, `convex/`, `.github/workflows/`, and the module that loads configuration.
+`supabase/`, `firebase.json`, `convex/`, `.github/workflows/`, and the config loader.
 
 **Hosted backends.** On Supabase the rules live in `supabase/migrations/`, the server code in
 `supabase/functions/`. Authorization, secrets, dependencies, login settings and data rights all apply.
@@ -58,8 +59,8 @@ CORS on the vendor's own API is N-A.
 3. **Secrets load through one validated module** and never reach the browser, the repo, logs or errors.
    Any that did are rotated.
 4. **CORS is closed by default and CSP is explicit.**
-5. **Dependencies are locked and scanned in CI; critical and high block merge.** Ranges in the manifest are fine
-   once the lockfile pins them. The framework is on a patched release.
+5. **Dependencies are locked and scanned in CI; critical and high block merge.** The
+   framework is on a patched release.
 6. **Every store of personal data has a decided outcome** on deletion, and an end date. Orders, invoices
    and audit records are anonymized or detached, not deleted.
 
@@ -108,7 +109,7 @@ Read only the files the checklist or current task points to.
   with no row-level security, IDOR, a server secret in the browser or repo, price or role trusted from
   the client, injection, a framework with a known remote exploit, pull-request code run with secrets.
 - 🟡 **A layer is missing but something else still holds, or the team is exposed:** no login throttling,
-  no CSRF check behind `SameSite` cookies (🔴 if strangers control a subdomain), no CSP on an app with logins, no scanner, incomplete
+  no CSRF check behind `SameSite` cookies (🔴 if a stranger's subdomain can send the write), no CSP on an app with logins, no scanner, incomplete
   deletion (🔴 when the user is told it succeeded, see workspace.md), no retention limit.
 - 🟢 **Hygiene:** scattered environment reads, missing `Permissions-Policy` for a feature in use,
   no CSP on a static site with no login.

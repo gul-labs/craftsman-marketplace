@@ -49,7 +49,8 @@ access: it only lets origins you trust read responses in a browser.
   into files and use `script-src 'self'`, with headers set in the host's config. Don't make a static
   site dynamic to satisfy this check.
 - **Starting policy:** `default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';
-  frame-ancestors 'none'`, then widen per directive. Keep `connect-src` to the exact API, analytics and
+  frame-ancestors 'none'`, then widen per directive. A shared CDN's origin in `script-src` allows every
+  package it serves, so list the hash or keep the file on your own origin. Keep `connect-src` to the exact API, analytics and
   websocket origins, because it limits where an injected script can send data. Many UI libraries need
   `'unsafe-inline'` in `style-src`; that is acceptable.
 - Prefer the response header. A meta tag can't express `frame-ancestors`.

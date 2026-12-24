@@ -111,7 +111,7 @@ Read `supabase/migrations/*.sql` in order and work out the final state of each t
   and without a `to` clause it includes signed-out visitors. An `insert` policy needs a `with check`
   that ties the row to the caller. On `update`, a missing `with check` falls back to the `using`
   condition, so it is not a hole by itself, but `with check (true)` lets a user hand rows to someone
-  else. Permissive policies for the same command combine with OR, so one loose policy undoes the other
+  else, unless column grants keep them from writing the owner column. Permissive policies for the same command combine with OR, so one loose policy undoes the other
   permissive ones; a policy created `as restrictive` still applies on top, to `using` and to `with check` alike, and
   where one limits rows to the tenant neither a loose policy nor `with check (true)` is a leak between
   tenants (rows private to one member still need an owner condition). A restrictive

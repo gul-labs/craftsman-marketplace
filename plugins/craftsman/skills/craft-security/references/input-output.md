@@ -58,9 +58,10 @@ finding.
   JSON written into a `<script>` tag (escape `<`).
 - **User HTML goes through DOMPurify** with an allow-list before it is rendered.
 - **Check the protocol before a user value becomes `href`, `src` or `formAction`.** Parse with
-  `new URL(value, base)` and allow `http`, `https`, `mailto` and `tel`. `javascript:` runs on click. For a
-  form target or a script's `src` that is not enough: a stranger's `https` address would receive what the
-  user submits, or run its code in your page. Allow only exact origins you list.
+  `new URL(value, base)` and allow `http`, `https`, `mailto` and `tel`. `javascript:` runs on click. That is
+  not enough for a form target, where a stranger's `https` address receives what the user submits: allow
+  only exact origins you list. Choose a script's `src` from full URLs you list, never by origin alone,
+  because a shared CDN such as jsDelivr or unpkg serves anyone's code.
 - **`window.open()` to an untrusted URL needs `noopener`.** Links with `target="_blank"` get it
   automatically in current browsers, so don't flag them.
 - **Return chosen fields only.** A whole database row passed to a response, or as a prop to a client
@@ -111,8 +112,11 @@ A hostile site makes the user's browser send a request that carries the user's l
 - **`SameSite=None` sends the cookie everywhere**, so the origin check or token is the only defense.
 
 **Verdict:** explicit `SameSite`, an origin check or token, and no state-changing GET is a clean result.
-`Lax` or `Strict` with neither check nor token is 🟡, but 🔴 on a sensitive write where strangers can run a
-page on a sibling subdomain. `None` with neither on a sensitive write is 🔴.
+With neither check nor token the finding is 🟡, but 🔴 on a sensitive write that a stranger's page can make
+the browser send with the login: from any site with `None`, or with `Lax` when a GET makes the change; from
+a sibling subdomain strangers can use with `Lax` or `Strict`. The browser sends it when it
+needs no CORS preflight (a form post, or a `POST` the server accepts without a JSON content type) or when
+the app's CORS answer allows that page.
 
 ---
 
@@ -182,7 +186,7 @@ Flag with `file:line` and the fix:
 | --- | --- |
 | Request data used without a server-side schema | Parse at the edge with an allow-list |
 | Unsanitized user HTML rendered as HTML | Remove it, or DOMPurify with an allow-list |
-| User value in `href`, `src` or `formAction` with no protocol check | `new URL()` plus an allow-list; listed origins only for a script or form target |
+| User value in `href`, `src` or `formAction` with no protocol check | `new URL()` plus an allow-list; listed origins only for a form target, listed full URLs only for a script |
 | SQL built from strings with input | Bind values; allow-list identifiers |
 | User object reaches a Mongo query | Validate to a string; `sanitizeFilter: true`; reject `$` keys |
 | Whole row returned or handed to a client component | Select explicit fields |

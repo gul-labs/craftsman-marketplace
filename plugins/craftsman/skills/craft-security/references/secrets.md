@@ -49,20 +49,23 @@ system first, and Supabase says it will retire the old `anon` and `service_role`
 ## What may be in the browser
 
 Bundlers copy prefixed variables into the browser bundle where client code uses them: `NEXT_PUBLIC_*`,
-`VITE_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`, `PUBLIC_*` (Astro, SvelteKit 2). Two frameworks also expose by declaration, whatever the
-name: SvelteKit 3 for a variable marked `public: true` in `src/env.ts`, and Astro for an `astro:env`
-field with `context: "client"` (verified 2026-12). Anything there is public, and stays in old builds
-after you change it.
+`VITE_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`, `PUBLIC_*` (Astro, SvelteKit 2). Two frameworks also expose by
+declaration, whatever the name: SvelteKit 3 for a variable marked `public: true` in `src/env.ts`, and
+Astro for an `astro:env` field with `context: "client"` (verified 2026-12). Anything there is public, and
+stays in old builds after you change it.
 
 - **Expected in the browser, not a finding:** Stripe `pk_…`, Supabase `sb_publishable_…` or legacy
   `anon`, Clerk's publishable key, the Firebase web config, a Sentry DSN, public analytics ids. On
   Supabase and Firebase that is safe only if the access rules are right → `authz.md`.
 - **Must not be there (🔴):** Stripe `sk_…` or `rk_…`, Supabase `sb_secret_…` or legacy `service_role`,
   AI provider keys, signing secrets, database URLs.
-- **A secret behind a public prefix that no client code reads** may not have leaked: Next.js fills in only
-  the references it finds (verified 2026-12). Where a build exists, search its client files for the start
-  of the value. Absent: 🟡, rename it before a client file uses it, with no emergency rotation. Present:
-  it has leaked. With no build to search, report 🟡 as `inferred` and name that search as the check.
+- **A secret behind a public prefix that no client code reads,** now or in the git history, may not have
+  leaked: Next.js fills in only the references it finds. Where a build exists, have a script search its
+  client files for the whole value and print only yes or no; different keys can start the same way. No: 🟡,
+  rename it before a client file uses it, with no emergency rotation. Yes: it has leaked. With no build to
+  search, report 🟡 as `inferred` and name that search as the check. Two frameworks also send public values
+  while the app runs, so there make the same yes-or-no check on what the running app sends: SvelteKit at
+  `/_app/env.js`, Nuxt (`runtimeConfig.public`) in each page (verified 2026-12).
 - **Telling Supabase's legacy keys apart:** both are JWTs. Decode the middle part locally and read the
   `role` claim. Record the role, not the key.
 - **Judge by what the vendor says the key can do**, not by its name.
