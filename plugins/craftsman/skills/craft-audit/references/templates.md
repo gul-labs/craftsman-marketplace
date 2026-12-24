@@ -179,9 +179,10 @@ The tracker fills up in three stages:
 
 1. **Skeleton (step 3):** the header and the Audit status table, one row per applicable (scope,
    domain), each ❔ Unaudited.
-2. **When the audits are back (step 6):** the Audit status rows, from the counts command in
-   `synthesis.md` (inline, the one row after each audit).
-3. **Synthesis (step 8):** everything else.
+2. **Inline runs only, as each audit ends (step 6):** that row, from the counts command in
+   `synthesis.md`. A delegated run leaves the rows for step 8.
+3. **Step 8:** every Audit status row and grade from the counts command on the final files, then
+   everything else.
 
 ```markdown
 # Master Tracker

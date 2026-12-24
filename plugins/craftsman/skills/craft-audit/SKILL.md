@@ -134,7 +134,7 @@ goes to that worker with the other follow-ups (`references/delegation.md`, "When
 domain the review adds gets its worker then, and a finding an earlier worker wrote for a defect that
 domain owns is merged into the owner's in step 7 (`references/prioritization.md`, "Merging
 duplicates"), so each defect still has one finding; one it removes is marked N-A and its audit folder
-moves to `history/`, so its findings are not counted; either way update the tracker rows. Only a
+moves to `history/`, so its findings are not counted; either way add the pair's row to the tracker, or mark it N-A. Only a
 misidentified stack restarts the workers. Where the session prompts for each subagent call, wait for the review first: it is cheaper than
 approving workers twice.
 
@@ -148,8 +148,9 @@ approving workers twice.
   from filling this conversation.
 - Fill the tracker rows from the files, never from a worker's reply: the counts command in
   `references/synthesis.md` ("Counts for the tracker") prints every row's numbers. Inline, run it after
-  each audit. In a delegated run, run it once when the last worker is back: an edit per worker is slow,
-  and until then the files on disk are the record.
+  each audit. In a delegated run the rows wait for step 8, when the follow-up answers are in and every
+  file has passed the gate: an answer can add a finding or change one, an edit per worker is slow, and
+  until then the files on disk are the record.
 - What an audit reports as "seen outside this domain" goes to the domain that owns it. In a delegated
   run that domain's worker answers for each line, in one round, while you validate and pool the findings
   (`references/delegation.md`; the merge waits for the last answer, and a line that first appears in one of those answers opens no second round: it is reported as seen and not audited); inline, check it when you run that domain.
@@ -165,7 +166,8 @@ suggested default from `references/recommended-stack.md`. The step ends with an 
 
 **8. Finish the tracker and tell the user.** → `references/templates.md`, "`master-tracker.md`"
 
-1. Fill in the climb sequence, the cross-cutting table, the human checks and the grades. Grades are
+1. Run the counts command on the final files and write every Audit status row and grade from it.
+   Then fill in the climb sequence, the cross-cutting table and the human checks. Grades are
    computed from the findings files, never chosen. The overall grade is the worst surface, in the
    order 🔴 Blocked, 🟡 At risk, ❔ Unaudited or Incomplete (partly checked), ⚪ Unconfirmed, 🟢 Solid. On a re-run, add the delta.
 2. Run the tracker check in `references/synthesis.md`.

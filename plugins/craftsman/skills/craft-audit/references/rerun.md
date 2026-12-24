@@ -25,12 +25,17 @@ the finding stays `open`. Otherwise the user is told a hole is closed when nobod
 ## Before you start
 
 1. Read `master-tracker.md`. If it has no climb sequence, the last run stopped early: finish it. Pairs
-   already audited go through Part 1; ❔ Unaudited ones are first runs. A row that reads ❔ Unaudited
-   while its `findings.md` exists (the counts command in `synthesis.md` lists every file) was audited
-   by a run that stopped before filling the tracker: run the findings gate on the file, fill the row,
-   and treat the pair as audited.
+   already audited go through Part 1; ❔ Unaudited ones are first runs, unless item 2 finds their file.
 2. **Do step 1 of the audit loop now,** ignore check and marker included: the copy and the header changes
-   below are writes, and another run may own the workspace.
+   below are writes, and another run may own the workspace. Then, before scheduling anything, settle
+   each row that reads ❔ Unaudited from what is on disk, because a delegated run that stopped early
+   leaves its rows unfilled (the counts command in `synthesis.md` lists every file):
+   - no `findings.md`: a first run;
+   - a `findings.md` that fails the findings gate, or whose `plan.md` is missing or has an item neither
+     ticked nor skipped with a reason: the audit did not finish, so a first run (item 3 keeps the file);
+   - a `findings.md` with a coverage comment: queue only what it did not reach ("An audit that stopped
+     halfway", below);
+   - any other `findings.md`: audited. It goes through Part 1 like the rest, and step 8 fills its row.
 3. **Take a copy before writing.** Copy each `findings.md` and `remediation-reviews.md` you are about
    to update to `.craftsman/history/<YYYY-MM-DD-HHMM>/<scope>/<domain>/`. The workspace is git-ignored,
    so this copy is the only way back if a rewrite loses findings.
@@ -184,7 +189,8 @@ not re-checked, and leave "Last full run" alone.
 **Targeted verification** ("did my fixes hold"): re-check only the findings with Fix-attempt lines, or
 the ones the user names, by looking directly at each resource. This takes minutes. Take the copy, do
 Part 1.5, and set the status as in Part 2. Report closed ones as "verified fixed (targeted)". Then
-recompute the grades and the tracker rows for those pairs.
+run the findings gate on each file you changed and refresh those pairs' rows and grades from the
+counts command (`synthesis.md`, "Counts for the tracker"), not by adjusting the old numbers.
 
 - **Never change the file's `Generated` line in a targeted check.** It says that the whole domain was
   audited at that commit. Moving it would hide every other change since then from the next run.

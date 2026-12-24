@@ -45,8 +45,8 @@ It exists because "no duplicates" is easy to claim and hard to notice when wrong
 2. **It has the summary line:** `Raw eligible findings: <N> · Exact-key groups: <N> · Semantic
    candidates reviewed: <N> · Distinct eligible defects: <N>`, on one line, with whole numbers.
 3. **The raw number is right.** It equals the count of finding headings across all `findings.md` files
-   whose status is exactly `open` or `regressed`, leaving out findings that have the line
-   `**Confidence:** unverified-from-repo`.
+   whose status is exactly `open` or `regressed`, leaving out findings whose Confidence value is
+   `unverified-from-repo`: the sum of the `eligible` numbers the counts command below prints.
 4. **It has both sections,** `## Semantic reconciliation` and `## Attestation`.
 5. **A zero is explained.** If there is more than one raw finding and no candidate was reviewed, the
    attestation says what the search basis was, followed by the words `0 candidates after review`.
@@ -69,14 +69,20 @@ The Audit status rows are computed from the findings files, not typed from a wor
 command prints a line for each file:
 
 ```
-find .craftsman/audits -name findings.md -exec awk 'function close_finding(){ if (s=="open"||s=="regressed") { if (u) h[v]++; else e[v]++ } s="" } /^## /{ close_finding(); split($0,a," · "); v=a[2]; sub(/^severity /,"",v); s=a[3]; sub(/^status /,"",s); u=0 } /^\*\*Confidence:\*\* unverified-from-repo/{u=1} /^<!-- coverage:/{c=1} END{ close_finding(); printf "%s | eligible %d | open 🔴/🟡/🟢 %d / %d / %d | human checks 🔴/🟡/🟢 %d / %d / %d%s\n", FILENAME, e["🔴"]+e["🟡"]+e["🟢"], e["🔴"], e["🟡"], e["🟢"], h["🔴"], h["🟡"], h["🟢"], (c ? " | coverage line: ❔ Incomplete" : "") }' {} \;
+find .craftsman/audits -name findings.md -exec awk 'function close_finding(){ if (s=="open"||s=="regressed") { if (u) h[v]++; else e[v]++ } s="" } /^ ? ? ?(```|~~~)/{ fence=!fence; next } tolower($0) ~ /<!--.*coverage/{ c=1 } fence{ next } /^## /{ close_finding(); split($0,a," · "); v=a[2]; sub(/^severity /,"",v); s=a[3]; sub(/^status /,"",s); u=0 } /^[ \t]*\*\*Confidence:\*\*/{ x=$0; sub(/^[ \t]*\*\*Confidence:\*\*[ \t]*/,"",x); sub(/[ \t]+$/,"",x); if (x=="unverified-from-repo") u=1 } END{ close_finding(); printf "%s | eligible %d | open 🔴/🟡/🟢 %d / %d / %d | human checks 🔴/🟡/🟢 %d / %d / %d%s\n", FILENAME, e["🔴"]+e["🟡"]+e["🟢"], e["🔴"], e["🟡"], e["🟢"], h["🔴"], h["🟡"], h["🟢"], (c ? " | coverage comment: ❔ Incomplete" : "") }' {} \;
 ```
 
-Each line gives the file, the number of eligible findings (`open` or `regressed`, and not
-`unverified-from-repo`), those split by severity, and the open human checks by severity. "coverage
-line" means the file is ❔ Incomplete. Apply the grade rules in `templates.md` to these numbers. The
-numbers mean nothing for a file that fails the findings gate, so run the gate first. Use the command
-to fill the rows in step 6, for the tracker check below, and to see what is on disk when resuming.
+Each line gives the file, the number of eligible findings (`open` or `regressed`, with a Confidence
+value other than `unverified-from-repo`), those split by severity, and the open human checks by
+severity. Fenced code is skipped, so a quoted label or heading counts for nothing. "coverage comment"
+means the file is ❔ Incomplete: any comment that speaks of coverage counts, the older form with a word
+before `coverage:` included, and one quoted inside evidence too, because the safe reading of an odd
+one is "not finished". Apply the grade rules in `templates.md` to these numbers. The numbers mean
+nothing for a file that fails the findings gate, so run the gate first.
+
+Run it in step 8 on the final files (in an inline run, also after each audit), for the tracker check
+below, after a targeted re-check changes a status (`rerun.md`), and to see what is on disk when
+resuming.
 
 ## Tracker check
 
