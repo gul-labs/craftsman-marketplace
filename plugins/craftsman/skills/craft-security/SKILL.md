@@ -201,10 +201,10 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       releases wait before install (`no-lockfile`, `no-dependency-scan`, `no-release-delay`; a missing
       release delay, or a function with no lockfile, is 🟢). A `^` or `~` range with a lockfile is not a
       finding → `references/supply-chain.md § Lock and install, § Scan in CI, § Triage, § New releases and install scripts, § A package you use was compromised`
-- [ ] **CI workflow trust.** `pull_request_target` running pull-request code, third-party actions not
-      pinned to a commit SHA (`unpinned-ci-action`: a tag is 🟡 in a job that holds secrets or deploys,
-      else 🟢), broad `permissions` (`broad-ci-permissions`), deploy tokens that OIDC could replace
-      (`long-lived-deploy-token`); the first is `untrusted-code-with-secrets` →
+- [ ] **CI workflow trust.** `pull_request_target` running pull-request code (`untrusted-code-with-secrets`),
+      third-party actions (`actions/*` is exempt) not pinned to a commit SHA (`unpinned-ci-action`: a tag is 🟡 in a
+      job that holds secrets or deploys, else 🟢), broad `permissions` (`broad-ci-permissions`), deploy tokens
+      OIDC could replace (`long-lived-deploy-token`) →
       `references/supply-chain.md § The CI pipeline`
 - [ ] **Licenses.** List them if dependencies are installed, otherwise read the `license` fields in
       `package-lock.json`, otherwise record as skipped. Flag AGPL in server code and GPL in anything
@@ -226,6 +226,6 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       `references/data-rights.md § If data leaks, could you say whose?`
 - [ ] **Claims against code.** Compare the privacy policy (tracking options, vendor list) with the SDK
       init code, and the deletion success message with what the handler does. Leftover rows belong in the
-      deletion finding. A false claim is emitted by craft-compliance: name it under "Seen outside this
-      domain"; with no compliance run, write a false deletion message here →
+      deletion finding. A false claim is craft-compliance's: name it under "Seen outside this
+      domain". With no compliance run, write a false deletion message here and read
       `craft-compliance` → `references/claim-verification.md § The high-yield checks, § Classify the claim before you try to verify it`

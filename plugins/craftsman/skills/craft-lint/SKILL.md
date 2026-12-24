@@ -124,8 +124,13 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       missing (`rule-not-failing`, `missing-lint-presets`). `warn` is accepted when the lint script
       runs with `--max-warnings 0`. In a hook alone the flag does not count, because a hook can be
       skipped: list those rules in the gate finding. Promise, hooks and `any` rules count without
-      a hit, and so does every rule the config turns off by name: list each one. Any other absent rule (`eqeqeq`, `curly`) counts only with a cited line it would catch or
-      guard; otherwise it is setup advice. → `references/standard.md § Presets, § Rule contract`
+      a hit, and so does every rule the config turns off by name for application source: list each one. An off scoped to
+      tests, generated files or copied-in components counts only when it drops a promise, hooks or
+      focused-test rule. Any other absent rule (`eqeqeq`, `curly`) counts only with a cited line where the
+      mistake it prevents would change behaviour; otherwise it is setup advice. Name the class by the cause:
+      typed rules absent because nothing supplies type information, `no-typed-linting`; a rule turned off,
+      missing while its plugin is loaded, or at a `warn` not accepted above, `rule-not-failing`; an absent plugin or preset,
+      `missing-lint-presets`. → `references/standard.md § Presets, § Rule contract`
 - [ ] **TypeScript strictness.** Strict mode is on and a script type-checks (`no-strict-mode`,
       `no-typecheck-script`). N-A without TypeScript.
       → `references/standard.md § TypeScript strictness`

@@ -143,7 +143,10 @@ ON CONFLICT DO NOTHING RETURNING event_id;   -- no row back means already handle
 ```
 
 If a duplicate would grant credits, ship twice or charge twice, a missing unique key is 🔴. A repeat
-that only adds a second record (a chore done twice) is 🟡. The handler's
+that only adds a second record (a chore done twice) is 🟡, class `side-effect-no-idempotency`. For a direct
+client write or `rpc()` that moves no money, credits or stock, report the repeat only where it is likely: no
+pending guard, two people acting on one record, or a client that retries by itself. An insert that could
+repeat only after a lost reply is not a finding. The handler's
 own logic is `craft-backend`, and in an audit with that skill the event id's missing key is part of its
 finding too (owner table, findings format): name it under "Seen outside this domain".
 

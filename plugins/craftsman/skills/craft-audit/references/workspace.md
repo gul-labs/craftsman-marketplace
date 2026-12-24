@@ -313,7 +313,7 @@ lost work), otherwise 🟡. The domain whose code hides the failure writes it: b
 returns success on failure, frontend when the client ignores a failed response, ux when the code
 handles it but the screen says nothing or the wrong thing. Observability writes its own finding only as
 the owner table below allows. Compliance adds its own finding only when a stated promise is
-contradicted with the code working as written (a published claim, or an on-screen confirmation of a deletion, unsubscribe or cancellation; the owner table below has the split); other domains name that for compliance in the reply. An untrue confirmation of a deletion is compliance's alone (craft-security's when compliance is not in the run): ux hands it on.
+contradicted with the code working as written (a published claim, or an on-screen confirmation of a deletion, unsubscribe or cancellation; the owner table below has the split); other domains name that for compliance in the reply. An untrue confirmation of a deletion, with the code working as written, is compliance's alone (craft-security's when compliance is not in the run): ux hands it on. One shown because a failure went unchecked is the cause's owner's, as the table says.
 
 **What counts as a finding.** It needs a consequence for a user or the owner at the project's current
 stage, shown by evidence in the repo. A departure from the skill's preferred setup with no such
@@ -352,7 +352,7 @@ skill's checklist item or one of its references asks for the same defect, or cal
 | A repeated webhook or payment event handled twice | backend, the event id's missing unique key included. db keeps an event row committed before database-only writes (`non-atomic-write`) |
 | A balance, counter or stock changed by read-then-write | db |
 | A failed database write or outside call (email, text message, payment, storage, model) whose result is never checked | backend in server code, frontend in the browser. observability writes a finding only when the caller is told the truth and the failure just never reaches error tracking |
-| Personal data sent to logs or an error tracker; what the tracker's own settings collect (`sendDefaultPii`: cookies, headers, addresses) | observability. In a logged or traced model prompt, ai. What replay records is the first row's. A credential the code prints in a log line or returns in an error (API key, password, session cookie, bearer token), with or without a logger, is security's `secret-in-logs` |
+| Personal data sent to logs or an error tracker; what the tracker's own settings collect (`sendDefaultPii`: cookies, headers, addresses) | observability. A model prompt that the app's own code logs or traces is ai's; a prompt the tracker collects through its own settings stays in this row's finding. What replay records is the first row's. A credential the code prints in a log line or returns in an error (API key, password, session cookie, bearer token), with or without a logger, is security's `secret-in-logs` |
 | Lint and type checks that do not gate | lint for what the repo's scripts and build config hold: no linter, no lint script, a script that cannot fail, `ignoreBuildErrors`, `ignoreDuringBuilds`. infra for whether CI or the deploy runs those scripts and blocks on them, and for a Python, Go or Rust linter that is missing or cannot fail (lint covers JavaScript and TypeScript only) |
 
 **Settings the repo cannot show** (a dashboard, a provider console) are never one finding each. When the

@@ -29,12 +29,13 @@ file covers what any choice has to supply to ship.
 | --- | --- |
 | Normal text, placeholders included | 4.5:1 |
 | Large text (24 px and up, or 18.66 px bold and up) | 3:1 |
-| Borders and icons needed to identify a control or state, and focus indicators the app styles itself (the browser's own unmodified ring is exempt from this ratio, though hiding or clipping it is still a finding where nothing else marks the focus; a text field whose caret shows where focus is needs no ring ratio; a library's ring: measure its contrast in a browser, or mark the finding `inferred` at 🟢, and it is a finding only where nothing else marks the focus, as the stock-ring row in `review-protocol.md` says) | 3:1 against what is next to them |
+| Borders and icons needed to identify a control or state, and focus indicators the app styles itself (the browser's own unmodified ring is exempt from this ratio, though hiding or clipping it is still a finding where nothing else marks the focus; a text field whose caret shows where focus is needs no ring ratio; a library's ring: a contrast finding only where a browser measurement shows it under 3:1 and nothing else marks the focus, never from source alone, as the stock-ring row in `review-protocol.md` says) | 3:1 against what is next to them |
 
-Below the threshold is an accessibility finding. It is 🔴 when it hides text the main task needs,
+Below the threshold is an accessibility finding. It is 🔴 when text the main task needs (the main action's label, a field label, an error message) is under 3:1,
 otherwise 🟡 (a focus indicator follows its own row in `review-protocol.md`: 🔴 where a keyboard user
 cannot complete sign-in, checkout or the main action). Inactive controls and decoration are exempt. A stock library style read from source only
-is not reported at those levels: measure it in a browser, or mark it `inferred` at 🟢.
+is not reported at those levels: measure it in a browser, or mark it `inferred` at 🟢 (a stock focus
+ring: measured, or no finding).
 
 **Measure; do not judge by eye or by a lightness number.** With a running app, use the axe scan in
 `live-audit.md`. From source, resolve the token pairs and compute them. Save this in a scratch folder:
@@ -71,7 +72,7 @@ const alpha = (s) => {
 };
 const enc = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
 const over = (s, under) => toLinear(s).map((c, i) => lin(alpha(s) * enc(c) + (1 - alpha(s)) * enc(under[i])));
-const [fg, bg, surface] = process.argv.filter((a) => /^(#|rgb|oklch)/.test(a));
+const [fg, bg, surface] = process.argv.filter((a) => /^(#|rgb|hsl|oklch)/.test(a));
 if (!bg) throw new Error("give two colors: foreground, background, and optionally the surface under it");
 if (!surface && alpha(bg) < 1) throw new Error("translucent background: add the surface under it");
 const back = surface ? over(bg, toLinear(surface)) : toLinear(bg);

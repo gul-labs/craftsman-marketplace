@@ -105,7 +105,8 @@ one-line reason (in `plan.md`, or with no plan, in the reply under "Skipped chec
 silently. The slug by an item is its `class`. A finding needs a consequence for a user or the owner at
 the project's stage, shown in the repo; a departure from the preferred setup alone is not one. The
 stage is pre-launch unless the repo shows live payments or real users ("real users": anyone outside
-the team can use the product, invite-only included). Emit findings in craft-audit `workspace.md` →
+the team can use the product, invite-only included). "Before launch" in an item means this stage,
+whatever the README calls it. Emit findings in craft-audit `workspace.md` →
 "Canonical findings.md emission format", which is the authority:
 
 `## <scopeLabel>-INFRA-<NNN> · severity <🔴|🟡|🟢> · status <open|fixed|regressed|wontfix (reason)|fixed (merged into <ID>)>`
@@ -160,7 +161,8 @@ Reading rule: open a reference only for an item that applies. Read its opening (
 **Build and pipeline**
 
 - [ ] **Repeatable, supported builds:** committed lockfile, frozen install, runtime and the
-  CLI tools a deploy job installs pinned, runtime not past end of life (`unrepeatable-build`, `unsupported-runtime`). Containers and CI-built bundles are
+  CLI tools a deploy job installs pinned, runtime not past end of life (`unrepeatable-build`, `unsupported-runtime`). An unpinned Dockerfile base
+  image is the next item's alone. Containers and CI-built bundles are
   promoted unchanged across environments; per-environment builds by a hosting platform are normal. A
   missing lockfile is `craft-security`'s finding (`no-lockfile`) when it runs; if the pipeline or image
   build cannot run without it, hand that consequence on and write no second finding → `references/build-release.md § Repeatable builds, § Who builds the artifact`
@@ -221,7 +223,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
   opens a database connection →
   `references/runtime-health.md § Connection pools and the runtime model`
 - [ ] **Scheduled jobs and workers:** run by a scheduler that survives the runtime, safe to repeat,
-  no overlap (`unsafe-scheduled-job`). A job or worker heartbeat is `craft-observability`'s
+  no overlap (`unsafe-scheduled-job`). A script nothing schedules is not a job here: whether it is safe to run twice is `craft-backend`'s. A job or worker heartbeat is `craft-observability`'s
   (`no-job-heartbeat`); on that point, report only the process's restart and health-check config.
   N-A with none →
   `references/runtime-health.md § Scheduled jobs and queue workers`

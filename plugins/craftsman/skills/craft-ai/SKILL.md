@@ -102,7 +102,8 @@ only counts once it is live, then optional `**Fix-attempt:**`, written by whoeve
 
 - 🔴 a provider key a browser or device can read; a tool or retrieval query that reaches another
   user's data; a consequential tool that injected text can fire with no approval (🟡 when only the signed-in
-  user's own text reaches it and it can change only their own records); private data can
+  user's own text reaches it and it can change only their own records, judged on the code as it stands: with no
+  owner check it is 🔴 here too, although `missing-authz` is its own finding); private data can
   leave with no user action; anyone can spend without limit; restricted or cited output published
   with no enforcement; a retired model, so calls fail today; untrusted text in the system or developer
   message of a model whose tools write, send, spend or read other users' data; more health, payment

@@ -142,13 +142,15 @@ reviewers get wrong.
 | Visible failure against an explicit design brief | 🟡, even though the flow works |
 | Browser-default or stock library focus ring, never removed | No finding on its own, and none for being lost in forced-colors mode alone. A finding only where nothing else marks the focus (a caret that shows in an editable field, or a border or background change that itself meets 3:1, does) and either this app hides or clips the ring (a parent that cuts it off, an outline the same colour as what is behind it) or, for a library's ring, a measurement in a browser shows it under 3:1 against this app's colours (the browser's own unmodified outline is exempt from the ratio) |
 | Another default of an unmodified component library, such as a dialog that closes on an outside tap | No finding on its own; report it with the loss it causes in this app (input typed in the dialog discarded when it closes in place, a control that cannot be reached). Discarded input counts only for long text or many fields (🟡); in a short form it is not a finding |
-| Contrast of a stock library style, read from source only | Measure it in a browser, or mark it `inferred` at 🟢 |
+| Contrast of any other stock library style (an input edge, an unmodified token; the ring has its own row above), read from source only | Measure it in a browser, or mark it `inferred` at 🟢 |
 | Another font or animation would be nicer | No finding |
 
 ## Web-interface compliance
 
-`web-interface-guidelines.md` is a vendored, pinned list of about 100 interface rules. Read it and
-check the files in scope against the rules the earlier steps did not cover.
+`web-interface-guidelines.md` is a vendored, pinned list of about 100 interface rules. Read it only
+while no 🔴 or 🟡 UX finding is open, and check the files in scope against the rules the earlier steps did not
+cover. With one open, do not load it: what it adds is mostly nits that are skipped then anyway. That is by
+design, not a skipped check.
 
 **Do not fetch the rules over the network at review time.** Upstream is a prompt on a branch
 someone else can change, and this review can run with write access to the user's code. The vendored

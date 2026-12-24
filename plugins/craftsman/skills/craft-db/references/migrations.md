@@ -186,8 +186,8 @@ ALTER TABLE users ADD CONSTRAINT uq_users_email UNIQUE USING INDEX uq_users_emai
 
 On a table that holds rows and takes writes on user requests, a plain `CREATE INDEX` is fine only in a
 maintenance window during which those writes are stopped; a low-traffic hour is not one. An audit reports a plain Postgres `CREATE INDEX` (no
-`CONCURRENTLY`; this rule is for Postgres, so judge a MySQL index build by that engine's online DDL rules) in a migration when the app writes to the table, or to a partition of it, on user requests and the table, or a partition attached to it, existed and held rows before that index is built (rows the same migration loads into an existing table count)
-migration (an index on a new table the same migration creates, with no existing table attached to it as a partition, is not a finding on its own: no deployed code writes to it yet. A long build there matters only where the same transaction also holds a lock on a table in use, such as the one a new foreign key takes): 🟢 before launch, 🟡
+`CONCURRENTLY`; this rule is for Postgres, so judge a MySQL index build by that engine's online DDL rules) in a migration when the app writes to the table, or to a partition of it, on user requests and the table, or a partition attached to it, existed and held rows before that index is built (rows the same migration loads into an existing table count; where the file has already run, the fix is a rule for later migrations, never an edit to it)
+(an index on a new table the same migration creates, with no existing table attached to it as a partition, is not a finding on its own: no deployed code writes to it yet. A long build there matters only where the same transaction also holds a lock on a table in use, such as the one a new foreign key takes): 🟢 before launch, 🟡
 with real users, because the build blocks those writes. With real users it is 🔴 only where the repo or the user shows the
 build holds its lock for minutes on a table in use, such as a measured build time or a past incident
 (the skill's 🔴 anchor). The repo rarely shows size, so size is not the test for reporting it.

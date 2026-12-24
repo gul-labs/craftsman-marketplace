@@ -213,10 +213,11 @@ severity or status bullets in the body.
   scattered in handler `if`s or a hand-written type drifting from the schema, errors on first
   keystroke (`form-validation-broken`); a form that writes a record with no check in the browser, whose blank or junk values the server also stores
   (`form-validation-broken` for the form side; the missing server check is `craft-backend`'s
-  `missing-input-validation`; a server rejection the user never sees is `form-error-swallowed` above). A one- or two-field form using native validation needs no
+  `missing-input-validation`). A one- or two-field form using native validation needs no
   library. Missing `aria-invalid`, error text association or first-error focus is `craft-ux`: name
   it under "Seen outside this domain". Symptoms of one fault in a submit handler are one finding,
-  under the class for the consequence the user meets, naming the others in Technical; faults that need
+  under the class for the consequence the user meets (a status the code never reads: always
+  `unchecked-response`), naming the others in Technical; faults that need
   separate fixes are separate. →
   `references/forms.md § One schema, § Validation timing and errors, § Submit lifecycle` (form actions:
   also `§ React 19 form actions`; multi-step or saved drafts: `§ Long forms`)

@@ -159,8 +159,9 @@ skipped check that the look was not verified. Never report a state you did not s
 
 **Stock library defaults** (an unmodified dialog that closes on an outside tap, a stock focus ring) are
 not findings on their own: report one only with the loss it causes in this app (typed input discarded, a
-control that cannot be reached). Do not report the contrast of a stock style from source alone: measure
-it in a browser, or mark it `inferred` at 🟢.
+control that cannot be reached). Measure a stock style's contrast
+in a browser. Without one, write no contrast finding for a stock focus ring; any other stock colour (an input
+edge, an unmodified shadcn token in the project's own CSS) may be filed `inferred` at 🟢.
 
 - [ ] **Discovery.** Stack, token source, primitives, component library, scanner, page shell. Decide
   which items below are N-A. No system, a bypassed one and a misused one are different findings
@@ -184,14 +185,14 @@ server templates also `§ Server-rendered templates: Rails, Django, Laravel`
   (`tokens-bypassed`). With no tokens, skip the scanner. With plain CSS or server-rendered templates,
   search stylesheets and templates for raw color and spacing values outside the token file. →
   `references/token-audit.md § Audit,
-  § What counts, and where it goes, § Severity and reporting, § Exemptions` (no project scanner: also
-  `§ Building the scanner`; plain CSS: `§ Plain CSS`), `references/layer-1-tokens.md § Spacing and alignment,
+  § What counts, and where it goes, § Severity and reporting, § Exemptions` (tokens but no project scanner, and the
+  grep in `§ Audit` has hits: also `§ Building the scanner`; plain CSS: `§ Plain CSS`), `references/layer-1-tokens.md § Spacing and alignment,
   § Typography, § Radius, shadow, icons`
 - [ ] **States.** List the data reads. For each: loading, empty, error, and what renders on a 401 or
   500 (`missing-async-states`; a state the code never reaches, or reaches and leaves blank, is `craft-frontend`'s when it is in the
   run; eight views with one gap are one finding). N-A for static content. →
-  `references/layer-4-states.md § Finding the gaps, § Loading, § Empty, § Error`; disabled controls:
-  `§ Disabled controls`
+  `references/layer-4-states.md § Loading, § Empty, § Error` (`craft-frontend` not in the run: also
+  `§ Finding the gaps`; disabled controls: also `§ Disabled controls`)
 - [ ] **Forms.** Labels, input types, autocomplete, error text tied to its field, first-error focus,
   paste allowed (`form-field-unlabeled`, `form-errors-not-announced`, `missing-autocomplete`). →
   `references/layer-3-components.md § Forms` (multi-step: `§ Multi-step forms`; age screen:
@@ -232,8 +233,9 @@ server templates also `§ Server-rendered templates: Rails, Django, Laravel`
 - [ ] **Page hygiene.** Clear next action, way back, designed 404, honest charts, space reserved for the
   hero image (`dead-end-flow`, `page-hygiene`). → `references/composition.md`,
   `references/anti-patterns.md § Visual hygiene, § What generated apps forget`
-- [ ] **Sweep and compliance check.** Run the static sweep, then check the vendored list for rules the
-  items above did not cover. No network fetch. Fold small wording nits into one 🟢 finding, and skip them when a 🔴 or 🟡 finding is open. N-A for
+- [ ] **Sweep and compliance check.** Run the static sweep. Only while no 🔴 or 🟡 finding is open, also read the
+  vendored list for rules the items above did not cover, and fold small wording nits into one 🟢 finding. With
+  one open, leave the list unread (by design, not a skipped check). No network fetch. N-A for
   native apps, which use the sweep in `references/foundations.md § Native apps: React Native and Expo`
   (`web-interface-nits`). → `references/review-protocol.md § The sweep, § Reading the hits, § Severity,
   § Web-interface compliance`, `references/web-interface-guidelines.md`

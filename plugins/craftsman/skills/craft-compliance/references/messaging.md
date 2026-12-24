@@ -122,8 +122,11 @@ Not this: "Your emails violate CAN-SPAM and you are liable for $53,088 each." It
 presents a maximum as a price, and skips the cost that arrives first.
 
 **`class` for each finding:** no working opt-out, `marketing-email-no-unsubscribe` (a missing postal
-address in the same mail goes in the same finding; alone it is `marketing-email-no-postal-address`; a placeholder address counts as none; in mail a
-product sends for its customers the address is the customer's, so the missing piece is a field for it) ·
+address in the same mail goes in the same finding; alone it is `marketing-email-no-postal-address`, 🟡, and `inferred` when a value outside the repo could
+replace the one you read; a placeholder address counts as none; release notes or news a product sends to its
+customers' own subscribers are treated as marketing here (the cautious reading: they promote the customer's
+product); the address
+in them is the customer's, so the missing piece is a field for it) ·
 opted-out people still mailed, `no-suppression-check` · opt-in market with a pre-ticked or unrecorded
 choice, `marketing-consent-not-recorded` · bulk mail without the headers,
 `no-one-click-unsubscribe-header` · untrue subject, `misleading-subject-line` · texts with no stored

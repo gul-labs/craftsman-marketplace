@@ -324,8 +324,10 @@ contractor, paying customers with expectations — add the named backup, the ack
 escalation times, because now "someone saw it" is a real question.
 
 In an audit, a missing note in the repo is `verified`, 🟢 before launch and 🟡 with paying
-customers; where alerts route is set in a dashboard, so that
-half follows the dashboard rule.
+customers; where alerts route is set in a dashboard, so with nothing written that
+half follows the dashboard rule. A repo that says alerts go by email has answered the question: report
+email-only alerting at the same levels, in the same finding as a missing "is it broken?" list. Do not file
+it under "Stated, not checked".
 
 ---
 

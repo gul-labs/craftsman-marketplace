@@ -129,7 +129,9 @@ in sequence per scope. No `###` headings, no severity or status bullets.
   destructive writes (`no-destructive-write-tests`). Sort each missing case, not each
   route: who may call it is access control, what a deletion removes or leaves is a destructive write.
   Where two still fit, take the first. Split a
-  family when its gaps need different fixes or levels. The same class covers a family tested only in
+  family, or `untested-core-flow`, only when its gaps differ in severity or in the kind of fix (repair a
+  test that cannot fail, write a missing one). Missing tests at two test levels (server, browser) are one
+  finding that names both. The same class covers a family tested only in
   part: name what is covered and what is not. A test there, or on a core flow, that is skipped or
   cannot fail counts as missing: use the family's class (or `untested-core-flow`), not `test-cannot-fail`. A flow outside the four families that the product exists
   for, with no test, is `untested-core-flow`, 🟡 at most.
@@ -142,8 +144,9 @@ Reading rule: open a reference only for an item that applies. Read its opening (
 
 - [ ] **Runner and existing tests.** Map runner, configs, test files and any coverage report already
       present. Flag tests that cannot fail: no assertion, only "a mock was called" on own code, only
-      truthiness, an un-awaited `expect(promise)` or `findBy*`, the unit under test mocked
-      (`test-cannot-fail`). Missing coverage tooling is not a finding →
+      truthiness, an un-awaited `expect(promise)` or `findBy*`, the unit under test mocked, a
+      refusal asserted only as "not allowed" that an earlier check (CSRF, sign-in, validation) already
+      causes (`test-cannot-fail`; on a critical path, the family's class, as above). Missing coverage tooling is not a finding →
       `references/test-design.md § Behavior, not implementation, § Assertions`
 - [ ] **No tests at all** (N-A when any exist): one finding naming the first three tests (sign-in,
       the paid path, one data-isolation check) (`no-tests`). Skip the items below on test quality with "no tests
@@ -151,7 +154,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
 - [ ] **Critical paths.** List routes, actions, handlers and client writes that check identity, move
       money or destroy data, and match each to a test that exercises it, including the refused case.
       Use coverage-report branch gaps as leads, never a global percentage → `references/strategy.md § Rank by what a bug costs, § Coverage`
-- [ ] **Hosted backend** (N-A when the project's own server makes every database call): access rules
+- [ ] **Hosted backend** (N-A when the project's own server makes every database call and the browser holds no key to the backend): access rules
       tested as two real users and an anonymous caller; functions tested for who may call them
       (`no-access-control-tests`) →
       `references/hosted-backends.md § Where the rules live, § Supabase: access rules, § Supabase: edge functions, § Firebase and Convex, § Auditing what you can see`
@@ -184,7 +187,10 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       incidents with no reproducing test (`no-regression-test`) → `SKILL.md § Discriminative evidence for critical tests`
 - [ ] **Promises in code** (N-A when none is mechanically checkable): a retention window or tenant
       filter that matters has a test pinning it to the implementation, plus one that exercises the
-      behavior (`untested-promise`). A declared constant proves nothing about runtime → craft-compliance
+      behavior (`untested-promise`). A declared constant proves nothing about runtime. A promise that fits a
+      family (a tenant filter: access control; a deletion or purge: destructive writes) is reported there, not
+      again here. Find promises in the privacy policy, terms and pricing copy. Open the next pointer only to
+      write such a check, not in an audit → craft-compliance
       `references/claim-verification.md § The high-yield checks, § Turning a claim check into a CI gate`
 - [ ] **Merge gate:** which suites must block a merge and whether a green run can hide skipped or
       retried tests (`green-hides-failures`) → `references/strategy.md § Merge gate`. A suite that exists but no pipeline runs belongs to

@@ -161,29 +161,25 @@ Fields in this order, with these exact labels: `**What breaks (plain language):*
       given to the ORM and missing maximums. A price, plan or role taken from the request is
       `craft-security`'s finding: name it under "Seen outside this domain" (rule: `craft-security` →
       `references/authz.md`) (`missing-input-validation`) → `references/validation.md § Parse at the edge,
-      § What to parse, § Coercion and unknown fields, § Quick-reject checklist`
-- [ ] **Uploads and body size** (N-A when the platform sets the limit and there are no uploads; name the
-      limit). Direct-to-storage uploads: bucket limits and a path fixed to the user. Self-hosted: a cap at
-      the HTTP layer (`missing-upload-limit`) → `references/validation.md § Body size, § File uploads`
+      § What to parse, § Coercion and unknown fields`
+- [ ] **Uploads and body size** (N-A when the platform sets the limit and there are no uploads). Direct-to-storage uploads: bucket limits and a path fixed to the user. Self-hosted: a cap at
+      the HTTP layer (`missing-upload-limit`) → `references/validation.md § Body size` (uploads: also `§ File uploads`)
 - [ ] **Error contract.** Invalid input is a 4xx, not a 500. No stack, SQL or provider message reaches the
       client. One shape across routes; RFC 9457, FastAPI's `detail` and `422` count as one. On Express 4,
       flag async handlers with no wrapper (`wrong-error-status`, `error-internals-leaked`,
-      `inconsistent-error-shape`, `unhandled-async-error`) → `references/error-contract.md § The envelope,
-      § The code registry, § Status codes, § Mapping exceptions to responses,
-      § Where the handler is registered, § What must not reach the client,
-      § Quick-reject checklist`
+      `inconsistent-error-shape`, `unhandled-async-error`) → `references/error-contract.md § Status codes,
+      § Where the handler is registered, § What must not reach the client` (JSON API: also `§ The envelope`;
+      a shared error mapper: also `§ The code registry, § Mapping exceptions to responses`)
 - [ ] **Repeats are safe.** For each endpoint and job that charges, sends, creates or toggles: what happens on a
       double-click, a retry, and a timeout after the provider acted? Look for a unique constraint or a key
       scoped to the caller. Flag timeouts recorded as failures, and read-then-act status checks
-      (`side-effect-no-idempotency`). A balance or counter changed by read-then-write is `craft-db`'s
+      (`side-effect-no-idempotency`). A resend the user asks for, behind a limiter, is no finding. A balance or counter changed by read-then-write is `craft-db`'s
       `lost-update-race`: name it under "Seen outside this domain" →
-      `references/side-effects.md § Idempotency keys,
-      § Idempotency record in Postgres, § Handlers that run twice, § Quick-reject checklist`
+      `references/side-effects.md § Idempotency keys, § Handlers that run twice` (own key table: also `§ Idempotency record in Postgres`)
 - [ ] **Order of effects.** Network calls and enqueues to a separate queue come after commit. A queue in the
       same database may enqueue inside. Flag promises without `await` in serverless handlers
       (`side-effect-before-commit`, `unawaited-side-effect`) → `references/side-effects.md
-      § Order: commit, then act, § No queue yet, § The outbox,
-      § Quick-reject checklist`
+      § Order: commit, then act, § No queue yet, § The outbox`
 - [ ] **Outside failures are noticed.** Search for unread `{ error }` results (`supabase-js`, Resend),
       unchecked `response.ok`, `catch` blocks that continue, outside calls with no timeout (`fetch`, email or SMS SDK calls a request or job waits on; a model's: Scope), and local state that says
       "cancelled" or "paid" without the provider (`false-success` when the caller is told it worked,

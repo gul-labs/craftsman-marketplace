@@ -201,8 +201,8 @@ Read a market-named section only with that market shown or inferred.
   itself is `craft-security`'s.) A stated
   retention period is one the code enforces (EU or UK gate) →
   `references/policies-terms.md § Audit, § EU/UK notice, § US and store rules, § EU/UK rules`
-- [ ] Children: is the product directed to children (copy, imagery, subject), or does it learn a
-  user is under the age line and carry on? → `references/children-sensitive-data.md § Audit, § Children: signals, § US rules, § EU consent age, § EU/UK rules, § Children: what good looks like`
+- [ ] Children: copy, imagery or subject aimed at children, or a known child let in.
+  N-A: neither, and no teens, age field or store app → `references/children-sensitive-data.md § Audit, § Children: signals, § US rules, § EU consent age, § EU/UK rules, § Children: what good looks like`
 - [ ] Sensitive data: health, face or voice, precise location. Signal: such fields or SDKs with no
   separate consent step or retention limit. N-A: none collected →
   `references/children-sensitive-data.md § Audit, § Sensitive data: signals, § US rules, § Sensitive data: what good looks like`

@@ -199,7 +199,11 @@ the higher level that lists both. This finding is the missing error
 report; a false success message belongs to the domain whose code shows it. In an audit, an unchecked
 database write or outside call is `craft-backend`'s finding in server code and `craft-frontend`'s in the
 browser (owner table, findings format): write `swallowed-error` for it only where the caller is told the
-truth and the failure just never reaches error tracking.
+truth and the failure just never reaches error tracking. The user already knows, so rate that one by what
+the team cannot see: 🔴 where a flow that moves money or customer data fails and neither a log line nor the
+tracker records it, 🟡 where only a log line records it or for any other action users rely on, 🟢 for a
+cosmetic one. A request refused on purpose (a bad signature, invalid input, a declined card) is not a
+swallowed error.
 
 ---
 
