@@ -75,14 +75,15 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
    which you also write in your plan.md. Report nothing else, and no new "Seen outside" lines.
    ```
 
-   A domain whose worker has not started (a later wave) gets its lines in the message that starts it;
-   the shared brief file stays as it is. If the owning domain is N-A, check whether that verdict was
+   A domain whose worker has not started (a later wave) gets its lines, with the same request for one
+   answer per line, in the message that starts it; the shared brief file stays as it is. If the owning domain is N-A, check whether that verdict was
    right: if it stands, write the line and the reason under that domain in `applicability.md`; if not,
    the domain gets a worker and the line goes in the message that starts it. Do not write the
    finding yourself. Before the merge, each line is either a finding in the owning domain or has its
    reason written in that domain's `plan.md` (in `applicability.md` where the domain is N-A).
 4. Compliance's accessibility item reads `craft-ux`'s findings, which do not exist while both run. In
-   the same round, send compliance that one item with the path of the ux findings file.
+   the same round, send compliance that one item with the path of the ux findings file. Where ux was
+   not audited there is nothing to send: compliance has recorded the item as skipped, as its skill says.
 5. Send the follow-ups of items 3 and 4, and any correction from the discovery review, together, in one
    message, as calls that run in the background where the session has them. They run at the same
    time and there is one round: a follow-up answer cannot open another. Do not wait for them. Go
