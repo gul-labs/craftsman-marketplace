@@ -476,7 +476,7 @@ const DOMAIN_CODES = {
 const DOMAIN_CODE_ALTERNATION = Object.values(DOMAIN_CODES).join("|");
 
 const HEADING_RE = new RegExp(
-  `^## ([A-Za-z0-9][A-Za-z0-9-]*)-(${DOMAIN_CODE_ALTERNATION})-(\\d{3}) · severity ([🔴🟡🟢]) · status (open|fixed|regressed|wontfix \\(.+\\)|fixed \\(merged into .+\\))$`,
+  `^## ([A-Za-z0-9][A-Za-z0-9-]*)-(${DOMAIN_CODE_ALTERNATION})-(\\d{3}) · severity ([🔴🟡🟢]) · status (open|fixed|regressed|wontfix \\(.*\\S.*\\)|fixed \\(merged into .*\\S.*\\))$`,
   "u",
 );
 const LAST_CHECKED_RE = /^\d{4}-\d{2}-\d{2} · ([0-9a-f]{4,40}|none \(no git\))$/;

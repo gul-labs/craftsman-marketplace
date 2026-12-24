@@ -145,19 +145,50 @@ function verdictRows(text, scopes) {
   });
 }
 
+// The domains applicability.md gives a verdict for, as workspace.md lists them.
+const DOMAINS = ["ux", "frontend", "backend", "db", "security", "infra", "observability", "testing", "lint", "ai", "compliance"];
+
+// An ID in a dedup-map.md cell, with the scope written beside it: `<ID> (<scope>)`.
+const NAMED_ID = String.raw`([A-Za-z0-9][A-Za-z0-9-]*-[A-Z]+-\d{3})(?!\d)(?:\s*\(([^()]*)\))?`;
+
+// The rows of dedup-map.md that merge findings, each as the IDs it merges and the scopes written beside
+// them. Only the ID cells and the ID a decision names count: prose may cite a finding it does not merge.
+function rollUpRows(map) {
+  const tables = map.split("\n").map((line) => (/^\s*\|/.test(line) ? line : "")).join("\n").split(/\n{2,}/);
+  return tables.flatMap((table) => tableRows(table.trim())).flatMap((row) => {
+    const cells = Object.entries(row).map(([header, cell]) => [plain(header), plain(cell)]);
+    const rolledUp = cells.some(([, cell]) => /^\W*roll(ed)?[ -]up\b/i.test(cell));
+    if (!rolledUp || cells.some(([header, cell]) => /decision/i.test(header) && /^\W*keep separate/i.test(cell))) return [];
+    const named = new Map();
+    for (const [header, cell] of cells) {
+      let found = [];
+      if (/\bIDs\b/i.test(header)) found = [...cell.matchAll(new RegExp(NAMED_ID, "g"))];
+      else if (/decision|canonical/i.test(header)) {
+        found = [cell.match(new RegExp(`^(?:roll(?:ed)?[ -]up under )?${NAMED_ID}`, "i"))].filter(Boolean);
+      }
+      for (const [, id, beside] of found) {
+        if (!named.has(id)) named.set(id, new Set());
+        if (beside !== undefined) named.get(id).add(beside.trim());
+      }
+    }
+    return [named];
+  });
+}
+
 // A finding may be left off the climb sequence only when dedup-map.md rolls it up, directly or through
 // other roll-ups, with one that is on it.
-function checkNothingDropped(map, findings, climb) {
+function checkNothingDropped(map, findings, climb, scopes) {
   const key = (scope, id) => `${scope} ${id}`;
   let groups = [];
-  for (const line of map.split("\n")) {
-    if (!/^\s*\|/.test(line) || !line.split("|").some((cell) => /^\W*roll(ed)?[ -]up\b/i.test(cell.trim()))) continue;
-    // Two scopes can share a label, so an ID that both use counts only for a scope the row also names.
-    const words = line.split(/[\s`*():,;|·]+/).map((word) => word.replace(/\.$/, ""));
-    const members = (line.match(/[A-Za-z0-9][A-Za-z0-9-]*-[A-Z]+-\d{3}/g) ?? []).flatMap((id) => {
+  for (const named of rollUpRows(map)) {
+    const members = [...named].flatMap(([id, beside]) => {
       const same = findings.filter((f) => f.id === id);
-      const meant = same.length > 1 ? same.filter((f) => words.includes(f.scope)) : same;
-      return meant.map((f) => key(f.scope, f.id));
+      // Words in brackets that are no scope are a description, not an association.
+      const written = [...beside].filter((word) => scopes.has(word));
+      if (written.length > 0) return same.filter((f) => written.includes(f.scope)).map((f) => key(f.scope, f.id));
+      // Two scopes can share a label, and then an ID alone does not say which finding is meant.
+      if (same.length > 1) fail(`dedup-map.md: ${id} is open in more than one scope; write it as "${id} (<scope>)" in its roll up row`);
+      return same.length === 1 ? [key(same[0].scope, id)] : [];
     });
     const joined = groups.filter((group) => members.some((member) => group.has(member)));
     const merged = new Set([...members, ...joined.flatMap((group) => [...group])]);
@@ -187,7 +218,7 @@ function checkTracker(workspace, map, distinct) {
     scopes.add(scope);
     byPair.set(pair, openFindings(file).map((finding) => ({ ...finding, scope })));
     // rerun.md keeps the older form with one more word, `<!-- pass coverage: -->`, valid.
-    if (/^<!--\s*(?:[\w-]+\s+)?coverage:/m.test(readFileSync(file, "utf8"))) partialPairs.add(pair);
+    if (/^[\s>*+-]*<!--\s*(?:[\w-]+\s+)?coverage:/im.test(readFileSync(file, "utf8"))) partialPairs.add(pair);
   }
 
   const statusRows = tableRows(sectionOf(tracker, "Audit status"));
@@ -196,17 +227,29 @@ function checkTracker(workspace, map, distinct) {
   // A scope is known from the tracker, the findings folders, or the Scopes list in discovery.md.
   for (const row of statusRows) if (row.Scope) scopes.add(row.Scope);
   const discoveryPath = join(workspace, "discovery.md");
-  if (existsSync(discoveryPath)) {
-    for (const line of (sectionOf(readFileSync(discoveryPath, "utf8"), "Scopes") ?? "").split("\n")) {
-      const scope = line.match(/^-\s+[`*]*([^\s`*:]+)/)?.[1];
-      if (scope) scopes.add(scope);
-    }
-  }
+  const discovery = existsSync(discoveryPath) ? readFileSync(discoveryPath, "utf8") : "";
+  const discovered = (sectionOf(discovery, "Scopes") ?? "")
+    .split("\n")
+    .flatMap((line) => line.match(/^[-*+]\s+[`*]*([^\s`*:]+)/)?.[1] ?? []);
+  if (discovered.length === 0) fail("discovery.md is missing or lists no scope under ## Scopes");
+  for (const scope of discovered) scopes.add(scope);
   const applicabilityPath = join(workspace, "applicability.md");
   const verdicts = existsSync(applicabilityPath) ? verdictRows(readFileSync(applicabilityPath, "utf8"), [...scopes]) : [];
   if (verdicts.length === 0) fail("applicability.md is missing or has no Domain / Verdict table");
   if (verdicts.some((v) => v.scope === null)) {
     fail("applicability.md: a table cannot be tied to one scope; put each under a `## <scope>` heading");
+  }
+  // A scope in use has a verdict for every domain, or it could drop out of grading unnoticed. A scope
+  // that only an archived row still names is gone.
+  const active = new Set([
+    ...discovered,
+    ...[...byPair.keys()].map((pair) => pair.slice(0, pair.lastIndexOf(" "))),
+    ...statusRows.filter((row) => row.Scope && !/archived/i.test(row.Applies ?? "")).map((row) => row.Scope),
+    ...verdicts.flatMap((v) => v.scope ?? []),
+  ]);
+  for (const scope of active) {
+    const missing = DOMAINS.filter((domain) => !verdicts.some((v) => v.domain === domain && v.scope === scope));
+    if (missing.length > 0) fail(`applicability.md: scope ${scope} has no verdict for ${missing.join(", ")}`);
   }
   // Every surface that applies has a row, so that one nobody audited still reads Unaudited.
   for (const v of verdicts) {
@@ -214,8 +257,18 @@ function checkTracker(workspace, map, distinct) {
       fail(`applicability.md: the ${v.domain} verdict is "${v.verdict}", not applies, partial or N-A`);
       continue;
     }
-    if (/^n-a/i.test(v.verdict) || v.scope === null) continue;
-    if (statusRows.some((row) => row.Domain === v.domain && row.Scope === v.scope)) continue;
+    if (v.scope === null) continue;
+    const rows = statusRows.filter((row) => row.Domain === v.domain && row.Scope === v.scope);
+    if (/^n-a/i.test(v.verdict)) {
+      // The other direction of the N-A row check below: what does not apply is neither graded nor open.
+      if (rows.some((row) => !/^N-A/i.test(row.Applies ?? ""))) {
+        fail(`master-tracker.md: applicability.md marks ${v.domain} N-A in ${v.scope}, but its Audit status row does not say N-A`);
+      }
+      const open = byPair.get(`${v.scope} ${v.domain}`)?.length ?? 0;
+      if (open > 0) fail(`applicability.md marks ${v.domain} N-A in ${v.scope}, but its findings file has ${open} open finding(s)`);
+      continue;
+    }
+    if (rows.length > 0) continue;
     fail(`master-tracker.md: applicability.md says ${v.domain} applies in ${v.scope}, but there is no Audit status row for it`);
   }
   const seen = new Set();
@@ -230,6 +283,10 @@ function checkTracker(workspace, map, distinct) {
       const unmarked = about.length === 0 && !/archived/i.test(row.Applies);
       if (unmarked || !about.every((v) => /^N-A/i.test(v.verdict))) {
         fail(`master-tracker.md: ${pair} is marked N-A, but applicability.md does not mark ${row.Domain} N-A for that scope`);
+      }
+      const shown = Object.entries(row).find(([key]) => key.startsWith("Grade"))?.[1] ?? "";
+      if (GRADES.some((grade) => shown.includes(grade.mark) || shown.includes(grade.name))) {
+        fail(`master-tracker.md: ${pair} is marked N-A, but is graded "${shown}"`);
       }
       const hidden = byPair.get(pair)?.length ?? 0;
       if (hidden > 0) fail(`master-tracker.md: ${pair} is marked N-A, but its findings file has ${hidden} open finding(s)`);
@@ -285,7 +342,7 @@ function checkTracker(workspace, map, distinct) {
     if (!finding) fail(`master-tracker.md: climb sequence lists ${id} in scope "${scope ?? ""}", which is not an open finding`);
     else if (!finding.eligible) fail(`master-tracker.md: ${id} is unverified-from-repo and belongs under Human verification required`);
   }
-  checkNothingDropped(map, all, climb);
+  checkNothingDropped(map, all, climb, scopes);
   const human = tableRows(sectionOf(tracker, "Human verification required"));
   for (const f of all) {
     if (!f.eligible && !human.some((row) => row.ID === f.id && row.Scope === f.scope)) {

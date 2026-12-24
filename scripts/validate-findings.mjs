@@ -56,7 +56,7 @@ const DOMAIN_CODE_ALTERNATION = Object.values(DOMAIN_CODES).join("|");
 
 // Canonical heading grammar (check 1). Full-line, column-0 `## `.
 const HEADING_RE = new RegExp(
-  `^## ([A-Za-z0-9][A-Za-z0-9-]*)-(${DOMAIN_CODE_ALTERNATION})-(\\d{3}) · severity ([🔴🟡🟢]) · status (open|fixed|regressed|wontfix \\(.+\\)|fixed \\(merged into .+\\))$`,
+  `^## ([A-Za-z0-9][A-Za-z0-9-]*)-(${DOMAIN_CODE_ALTERNATION})-(\\d{3}) · severity ([🔴🟡🟢]) · status (open|fixed|regressed|wontfix \\(.*\\S.*\\)|fixed \\(merged into .*\\S.*\\))$`,
   "u",
 );
 
@@ -480,6 +480,13 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
   }
 
   const blocks = splitFindingBlocks(lines);
+
+  // A finding that lost its heading belongs to no block, and nothing below would see it.
+  for (let i = 0; i < (blocks[0]?.headingLineIdx ?? lines.length); i++) {
+    if (REQUIRED_LABELS.some((label) => lineStartsWithLabel(lines[i], label))) {
+      addError(i, `finding label before the first "## " finding heading: ${lines[i].trim()}`);
+    }
+  }
 
   // check 5: header stamp, on every file (staleness on a re-run is measured from it)
   const stamp = content.match(HEADER_STAMP_RE);
