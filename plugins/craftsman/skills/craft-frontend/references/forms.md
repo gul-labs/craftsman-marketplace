@@ -52,7 +52,9 @@ For anything larger, use the repo's form library (React Hook Form, TanStack Form
 - A form that creates or changes a record, with no check in the browser, whose blank or junk values
   the server also stores (as sent, or trimmed to nothing) is a finding (`form-validation-broken`): blank or junk records are stored. A server that swaps in a valid default stores nothing wrong. Native constraints
   count as a check. The missing server check is `craft-backend`'s `missing-input-validation`; a
-  server rejection the user never sees, logged or not, is `form-error-swallowed`.
+  server rejection the code detects but never shows the user, logged or not, is `form-error-swallowed`;
+  one the code never detects at all (it reads neither the status nor an error in the body) is
+  `unchecked-response`.
 
 ## Submit lifecycle
 
