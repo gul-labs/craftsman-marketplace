@@ -61,23 +61,23 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
 ### Changed
 
 - All twelve existing skills are rewritten to be shorter, with tool versions and rules dated
-  December 2026. Size of each whole skill in bytes, before and after (1,461,251 to 984,317 in
-  all, 33% less):
+  December 2026. Size of each whole skill in bytes, before and after (1,461,251 to 1,005,818 in
+  all, 31% less):
 
   | Skill | Before | After |
   | --- | --- | --- |
-  | `craft-audit` | 173,486 | 113,409 |
-  | `craft-fix` | 34,602 | 26,813 |
-  | `craft-ux` | 255,790 | 133,296 |
-  | `craft-frontend` | 76,269 | 49,201 |
-  | `craft-backend` | 113,130 | 83,294 |
-  | `craft-db` | 199,079 | 158,242 |
-  | `craft-security` | 92,902 | 88,369 |
-  | `craft-infra` | 130,432 | 68,208 |
-  | `craft-observability` | 180,040 | 130,025 |
-  | `craft-testing` | 130,399 | 63,666 |
-  | `craft-lint` | 24,469 | 29,335 |
-  | `craft-ai` | 50,653 | 40,459 |
+  | `craft-audit` | 173,486 | 116,340 |
+  | `craft-fix` | 34,602 | 28,405 |
+  | `craft-ux` | 255,790 | 135,153 |
+  | `craft-frontend` | 76,269 | 49,761 |
+  | `craft-backend` | 113,130 | 86,128 |
+  | `craft-db` | 199,079 | 160,492 |
+  | `craft-security` | 92,902 | 90,771 |
+  | `craft-infra` | 130,432 | 68,906 |
+  | `craft-observability` | 180,040 | 133,223 |
+  | `craft-testing` | 130,399 | 64,678 |
+  | `craft-lint` | 24,469 | 30,537 |
+  | `craft-ai` | 50,653 | 41,424 |
 
 - Audit findings share one format, the domain skills share the same severity levels, and the rule
   is one finding per defect, with a named owner for each defect class that two skills could report.
@@ -225,6 +225,18 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
 - `craft-frontend`: the hand-off line names UI hygiene, not visual polish.
 - `THIRD_PARTY_NOTICES.md`: the two removed sections give way to the MIT notice for the vendored
   `web-interface-guidelines.md`, which was missing.
+- A second outside reviewer (a stronger model, one job per skill area, whole branch diff) found
+  defects the first reviewer's consistency questions had not, and each was checked against the files
+  and the vendor's or regulator's own documentation before it was changed. Among them: sample code
+  that leaked or mis-measured (an HTTP client error's headers and body in logs, a contrast script that
+  rounded a failing ratio up, a stock decrement that accepted a negative quantity, a backfill that
+  could overwrite a newer value); incident steps in the wrong order (a leaked key replaced before the
+  leak was closed, a compromised package rebuilt before it was contained); rules stated too widely (a
+  child-abuse reporting duty tied to public content, a privacy signal counted as honoured because it
+  was read, embeddings called training, a restrictive policy treated as granting access); and
+  permission to run a project's scripts without first reading what they run. The development
+  validators gained the checks the review showed they lacked, and the worked example lost two
+  findings the current skills would not write.
 
 ### Removed
 
