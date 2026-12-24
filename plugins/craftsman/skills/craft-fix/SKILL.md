@@ -121,8 +121,8 @@ Read `references/fix-protocol.md` before step 1; it holds the method for each st
 
 5. **Execute the approved set**, one surface-batch (findings touching the same files) at a time, in
    this session unless "Delegating a batch" says a subagent is worth it. A rolled-up finding is fixed
-   once, at its canonical owner. Before the first edit, run the project's test and lint scripts to
-   learn what already fails. For each batch:
+   once, at its canonical owner. Before the first edit, read what the project's test and lint scripts
+   run, then run them to learn what already fails. For each batch:
    1. Change the code (minimal diff, surrounding style, no drive-by refactors) and add one repeatable
       regression test per fix to `craft-testing`'s standard. Only if the owner declined a test runner:
       check by hand, and record in the `Fix-attempt` line that no repeatable test exists and why. A 🔴 fix to
