@@ -41,7 +41,6 @@ moves the project to 🟡 At risk.
 | Rollup (scope · class · resource) | Canonical ID | Rolled up under it |
 | --- | --- | --- |
 | root · missing-async-states · app/(dashboard)/invoices/page.tsx | root-FE-001 | root-UX-001 |
-| root · no-ci-quality-gate · .github/workflows | root-INFRA-002 | root-TEST-003 |
 
 The rolled-up findings stay `open` in their own files.
 
@@ -51,7 +50,7 @@ The rolled-up findings stay `open` in their own files.
 | ----- | ------ | ------- | ---- | ----------------- | ------------ | -------- | ----------------- | ---------------- |
 | root | security | yes | ✅ | 3 | 1 | 2026-12-14 | 3 / 0 / 0 | 🔴 Blocked · 3 blockers to 🟡 |
 | root | backend | yes | ✅ | 4 | 0 | 2026-12-14 | 1 / 3 / 0 | 🔴 Blocked · 1 blocker to 🟡 |
-| root | testing | yes | ✅ | 3 | 0 | 2026-12-14 | 0 / 3 / 0 | 🟡 At risk · 3 risks to 🟢 |
+| root | testing | yes | ✅ | 2 | 0 | 2026-12-14 | 0 / 2 / 0 | 🟡 At risk · 2 risks to 🟢 |
 | root | db | yes | ✅ | 2 | 0 | 2026-12-14 | 0 / 1 / 1 | 🟡 At risk · 1 risk to 🟢 |
 | root | infra | yes | ✅ | 3 | 0 | 2026-12-14 | 0 / 3 / 0 | 🟡 At risk · 3 risks to 🟢 |
 | root | observability | yes | ✅ | 1 | 0 | 2026-12-14 | 0 / 1 / 0 | 🟡 At risk · 1 risk to 🟢 |

@@ -20,7 +20,7 @@ lint, typecheck, tests, and build only happen (if at all) on a developer's lapto
 **Technical:** No `.github/workflows/` (or other CI config). `package.json` has no `ci` script
 composition. Vercel builds on push but does not gate merge on green checks.
 **Fix:** Add a PR workflow that runs lint, typecheck, tests, and a production build, and require it
-before merge. See craft-infra → `ci-cd.md` (test runner absence is also `root-TEST-003`).
+before merge. See craft-infra → `ci-cd.md` (the missing tests are `root-TEST-001`).
 **Fingerprint:** `scope=root · domain=infra · class=no-ci-quality-gate · resource=.github/workflows`
 **Last-checked:** 2026-12-14 · a1bec8f
 

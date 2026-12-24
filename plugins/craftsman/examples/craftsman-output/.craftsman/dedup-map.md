@@ -1,7 +1,7 @@
 # Deduplication Map
 
 > Generated: 2026-12-14 · commit a1bec8f · craft-audit
-> Raw eligible findings: 27 · Exact-key groups: 1 · Semantic candidates reviewed: 9 · Distinct eligible defects: 25
+> Raw eligible findings: 26 · Exact-key groups: 1 · Semantic candidates reviewed: 8 · Distinct eligible defects: 25
 
 ## Exact-key groups
 | Evidence key (scope · class · resource) | IDs | Decision |
@@ -11,7 +11,6 @@
 ## Semantic reconciliation
 | Candidate IDs | Evidence compared | Decision | Canonical ID / reason |
 | --- | --- | --- | --- |
-| root-INFRA-002, root-TEST-003 | both: nothing runs checks before a merge | roll up | root-INFRA-002 |
 | root-INFRA-002, root-LINT-003 | both: no CI step runs lint | keep separate | adding the gate does not make warnings fail it |
 | root-BE-002, root-BE-003, root-BE-004, root-TEST-001 | same route, `POST /api/invoices` | keep separate | login check, duplicate email, input validation and tests are four changes |
 | root-SEC-001, root-SEC-002, root-TEST-002 | same invoices: `GET /api/invoices/:id` and the `invoices` table | keep separate | the two holes, and the tests that keep them closed |

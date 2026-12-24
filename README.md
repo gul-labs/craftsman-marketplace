@@ -211,8 +211,19 @@ than installing) audited in the ten domains that apply to it (`craft-ai` does no
 | 3 | root-SEC-005 | The web framework release has known holes, one of which lets a stranger run code on the server | 🔴 | open |
 | 4 | root-SEC-002 | The database does not keep companies apart, so the app's public key may reach their invoices | 🔴 | open |
 | 5 | root-TEST-002 | No test checks that one company cannot reach another's invoices | 🟡 | open |
+```
 
-## Readiness (derived, never hand-set)
+This is from a complete, synthetic end-to-end audit of a fictional "Invoicely" SaaS app, audited
+across all ten applicable domains. The full worked example, including per-domain findings
+and the audit status table, is committed at
+[`plugins/craftsman/examples/craftsman-output/`](./plugins/craftsman/examples/craftsman-output/). It's a teaching
+artifact showing the full shape of a `.craftsman/` workspace: discovery, applicability, the master
+tracker with readiness grades, and per-domain findings.
+
+### How grades are derived
+
+Every grade is worked out from the open findings and is never set by hand.
+
 | Grade | Means | Rule |
 | ----- | ----- | ---- |
 | 🔴 Blocked | not ready for real users | at least one open eligible 🔴 |
@@ -222,16 +233,8 @@ than installing) audited in the ten domains that apply to it (`craft-ai` does no
 
 "Open" means `open` or `regressed`. "Eligible" means not marked `unverified-from-repo`.
 
-**Overall readiness: 🔴 Blocked.** Four critical findings across `root` security and backend
-prevent shipment. Closing them moves the project to 🟡 At risk.
-```
-
-This is from a complete, synthetic end-to-end audit of a fictional "Invoicely" SaaS app, audited
-across all ten applicable domains. The full worked example, including per-domain findings
-and the audit status table, is committed at
-[`plugins/craftsman/examples/craftsman-output/`](./plugins/craftsman/examples/craftsman-output/). It's a teaching
-artifact showing the full shape of a `.craftsman/` workspace: discovery, applicability, the master
-tracker with readiness grades, and per-domain findings.
+In the worked example the overall grade is 🔴 Blocked: four critical findings across `root` security
+and backend prevent shipment. Closing them moves the project to 🟡 At risk.
 
 ## The skills
 

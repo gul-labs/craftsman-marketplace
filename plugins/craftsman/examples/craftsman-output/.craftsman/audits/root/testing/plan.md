@@ -18,4 +18,9 @@ Steps sourced from craft-testing's `## Audit checklist`.
 - [ ] Data boundary → `references/backend-data-testing.md` (skipped — no backend tests)
 - [ ] Discriminative evidence (skipped — nothing is covered)
 - [ ] Promises in code (skipped — no privacy policy, terms or pricing copy that makes one)
-- [x] Merge gate: no suite and no pipeline → root-TEST-003, rolled up under root-INFRA-002 → `references/strategy.md`
+- [x] Merge gate: checked; no suite, so no run can hide a skipped or retried test → `references/strategy.md`
+
+## Seen outside this domain
+
+The missing pipeline (`.github/workflows/`) is infra's: nothing checks a change before it merges →
+`root-INFRA-002`.

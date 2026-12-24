@@ -32,13 +32,3 @@ two signed-in users and a signed-out client cannot read, change or delete rows t
 See craft-testing → `hosted-backends.md` and `backend-data-testing.md`.
 **Fingerprint:** `scope=root · domain=testing · class=no-access-control-tests · resource=invoices table`
 **Last-checked:** 2026-12-14 · a1bec8f
-
-## root-TEST-003 · severity 🟡 · status open
-**What breaks (plain language):** Even if someone adds tests locally, CI never runs them — and today
-there's no `test` script at all. Broken checks never block a merge.
-**Technical:** `package.json` has no `"test"` script; no CI workflow invokes tests (see also
-`root-INFRA-002`). A green Vercel build does not mean tests passed.
-**Fix:** Add a `test` script + runner, then wire it into the PR quality gate. See craft-testing →
-`strategy.md` and craft-infra → `ci-cd.md`.
-**Fingerprint:** `scope=root · domain=testing · class=ci-does-not-run-tests · resource=package.json`
-**Last-checked:** 2026-12-14 · a1bec8f
