@@ -179,7 +179,7 @@ the routes and states that show or carry a secret.
 const NO_REPLAY = /\/(reset-password|verify-email|invite|sign-in|checkout)/i; // also after /en or /app
 // A sign-in callback, for example. No Replay hook sees the page URL, so add your own parameter names. Matching
 // too much is the safe side: a landing page with `promo_code=` is not recorded, and PostHog does not start there.
-const TOKEN_IN_URL = /[?&#][^?&#=]*((token|ticket|secret|signature|password|otp|jwt|session)[^&=]*|(code|key|sig)(\]|%5D)?)=/i;
+const TOKEN_IN_URL = /[?&#;][^?&#;=]*((token|ticket|secret|signature|password|otp|jwt|session)[^&=]*|(code|key|sig)\]?)=/i;
 // Links and labels can hold a token or a name. PostHog's replay then shows no images, and a stylesheet from
 // another origin may be missing. `data-*` attributes, the page title and URLs in inline styles are still
 // recorded: keep secrets out of them.
@@ -188,11 +188,20 @@ const HIDDEN_ATTRIBUTES = ['href', 'src', 'srcset', 'srcdoc', 'data', 'action', 
 let consented = false;
 
 function mustNotRecord(url: string) {
-  const { href, pathname, hash } = new URL(url, location.href);
-  const page = href.split(/[?#]/)[0]; // with any user:password@
-  const hashRoute = hash.replace(/^#!?\/?/, '/').split('?')[0]; // a hash router's path: /#/reset-password/...
-  return [pathname, hashRoute].some((path) => NO_REPLAY.test(path))
-    || [page, hashRoute].some((path) => safePath(path) !== path) || TOKEN_IN_URL.test(href);
+  const { pathname, search, hash, username, password } = new URL(url, location.href);
+  if (username || password) return true;
+  let text = pathname + search + hash.replace(/^#!?\/?/, '#/'); // a hash router's path: /#/reset-password/...
+  // ?next=%2Finvite%2F...: decode until nothing changes. What cannot be decoded is not recorded.
+  for (let round = 0, before = ''; text !== before; round += 1) {
+    if (round === 6) return true;
+    before = text;
+    try { text = decodeURIComponent(text.replace(/%(?![\da-f]{2})/gi, '%25')); } catch { return true; }
+  }
+  // Every piece can be a route or a URL of its own: ?next=/invite/..., ?next=invite/..., ?u=https://...
+  return TOKEN_IN_URL.test(text) || text.split(/[?#&=;]/).some((piece) => {
+    const path = /^[\w-]+\//.test(piece) ? `/${piece}` : piece;
+    return NO_REPLAY.test(path) || safePath(path) !== path;
+  });
 }
 
 export function onAnalyticsConsent() {
