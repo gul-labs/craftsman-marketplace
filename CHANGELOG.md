@@ -120,9 +120,12 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
   after. False alarms on a clean app: 22 to 26 before, 0 or 1 after. The same defect reported by two
   domains on the largest app: 50 pairs before, 3 to 6 after. Output files that pass the findings gate
   as written: 2 of 28 before, 31 of 31 after in each of the last five rounds. A whole audit of the
-  smallest app, start to finish: 18 min 21 s before; 6 min 28 s to 7 min 42 s after over seven runs
-  (about 2.5 times faster), because the domain audits now start together. A single worker is no
-  faster (60 to 160 seconds) and uses about the same number of tokens.
+  smallest app, start to finish: 18 min 21 s before; 6 min 28 s to 8 min 56 s after over eleven runs, the
+  last two both 6 min 58 s (about 2.6 times faster), because the domain audits now start together.
+  A single worker is no faster (60 to 180 seconds) and uses about the same number of tokens. The
+  slowest worker sets the floor: about 80 s of setup, 115 to 176 s of audits and about 140 s of
+  follow-ups, merging and the tracker. One round with a smaller worker model (Haiku) was slower
+  (132 to 279 s a worker) and found fewer real problems (30 against 41), so the default stays.
 - Four checks no longer fire where they are not yet due: a bot check on a form that already has a
   rate limit, a data export where no law or promise requires one, a base image on a version tag
   with no digest, and a browser test suite on a server-rendered app tested through HTTP.
