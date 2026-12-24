@@ -4,15 +4,6 @@ Step 7 of the audit loop, in order. It ends with a ranked list in hand. Step 8 w
 grades into the tracker. How to rank and merge is in `prioritization.md`; this file is the sequence and
 the checks.
 
-## Contents
-
-- [a. Validate](#a-validate)
-- [b. Collect](#b-collect)
-- [c. Merge and record](#c-merge-and-record)
-- [d. Rank](#d-rank)
-- [Counts for the tracker](#counts-for-the-tracker)
-- [Tracker check](#tracker-check)
-
 ## a. Validate
 
 Run the findings gate (`findings-gate.md`) on every `audits/<scope>/<domain>/findings.md`. Do not build
@@ -54,8 +45,8 @@ It exists because "no duplicates" is easy to claim and hard to notice when wrong
 2. **It has the summary line:** `Raw eligible findings: <N> · Exact-key groups: <N> · Semantic
    candidates reviewed: <N> · Distinct eligible defects: <N>`, on one line, with whole numbers.
 3. **The raw number is right.** It equals the count of finding headings across all `findings.md` files
-   whose status is exactly `open` or `regressed`, leaving out findings whose Confidence value is
-   `unverified-from-repo`: the sum of the `eligible` numbers the counts command below prints.
+   whose status is exactly `open` or `regressed`, leaving out findings that have the line
+   `**Confidence:** unverified-from-repo`.
 4. **It has both sections,** `## Semantic reconciliation` and `## Attestation`.
 5. **A zero is explained.** If there is more than one raw finding and no candidate was reviewed, the
    attestation says what the search basis was, followed by the words `0 candidates after review`.
@@ -72,43 +63,13 @@ Put the merged list in the order given in `prioritization.md`, "The order": 🔴
 🟡 Tier 1, 🟡 Tier 2, 🟢. Set the `unverified-from-repo` findings aside for "Human verification
 required". Go to step 8.
 
-## Counts for the tracker
-
-The Audit status rows are computed from the findings files, not typed from a worker's reply. One
-command prints a line for each file:
-
-```
-find .craftsman/audits -name findings.md -exec awk 'function close_finding(){ if (s=="open"||s=="regressed") { if (v!="🔴"&&v!="🟡"&&v!="🟢") odd++; else if (u) h[v]++; else e[v]++ } else if (s!=""&&s!~/^(fixed|wontfix)/) odd++; s="" } { sub(/\r$/,"") } /^ ? ? ?([`][`][`]|~~~)/{ fence=!fence; next } tolower($0) ~ /<!--.*coverage/{ c=1 } /<!--/&&!/-->/{ ic=1 } ic&&tolower($0) ~ /coverage/{ c=1 } /-->/{ ic=0 } fence{ next } /^## /{ close_finding(); n++; split($0,a," · "); v=a[2]; sub(/^severity /,"",v); s=a[3]; sub(/^status /,"",s); u=0 } /^[ \t]*\*\*Confidence:\*\*/{ x=$0; gsub(/<!--[^>]*-->/,"",x); if (index(x,"unverified-from-repo")) u=1 } END{ close_finding(); printf "%s | headings %d | eligible %d | open 🔴/🟡/🟢 %d / %d / %d | human checks 🔴/🟡/🟢 %d / %d / %d%s%s\n", FILENAME, n, e["🔴"]+e["🟡"]+e["🟢"], e["🔴"], e["🟡"], e["🟢"], h["🔴"], h["🟡"], h["🟢"], (c ? " | coverage comment: ❔ Incomplete" : ""), (odd ? " | " odd " heading(s) not counted: read the file" : "") }' {} \;
-```
-
-Each line gives the file, the finding headings the command saw, the number of eligible findings (`open` or `regressed`, with a Confidence
-value other than `unverified-from-repo`), those split by severity, and the open human checks by
-severity. Fenced code is skipped, so a quoted label or heading counts for nothing. "coverage comment"
-means the file is ❔ Incomplete: any comment that speaks of coverage counts, the older form with a word
-before `coverage:` included, and one quoted inside evidence too, because the safe reading of an odd
-one is "not finished". "heading(s) not counted" means a finding whose severity or status the command
-could not read: open the file and settle it before writing the row. `headings` must equal what the
-fourth command of the findings gate prints for that file; if it is lower, a code fence or a comment is
-hiding findings from the count, so read the file. The command reads the plain form the format gives
-and does not parse comments wrapped around a label. Apply the grade rules in
-`templates.md` to these numbers. The numbers mean nothing for a file that fails the findings gate, so
-run the gate first.
-
-The other cells of a row come from elsewhere: Applies from `applicability.md`, Plan from whether the
-pair's `plan.md` exists, Last run from the date in the file's `> Generated` line, and what an
-❔ Incomplete area did not cover from its coverage comment.
-
-Run it in step 8 on the final files (in an inline run, also after each audit), for the tracker check
-below, after a targeted re-check changes a status (`rerun.md`), and to see what is on disk when
-resuming.
-
 ## Tracker check
 
 Run this in step 8, after writing `master-tracker.md` and before telling the user anything. A grade that
 disagrees with the findings is the most damaging mistake this audit can make.
 
 1. Each row of the Audit status table shows the grade that the rules in `templates.md` give for that
-   `findings.md`, and its counts match the file: run the counts command again and compare. A row reads N-A only if `applicability.md` says so and
+   `findings.md`, and its counts match the file. A row reads N-A only if `applicability.md` says so and
    its file has no open finding; an `N-A (archived)` row (`rerun.md`) needs no `applicability.md` row.
    Every scope in `discovery.md` has a verdict for all 11 domains, and an N-A domain has no graded row.
 2. Every applicable (scope, domain) without a `findings.md` reads ❔ Unaudited, and one whose file has

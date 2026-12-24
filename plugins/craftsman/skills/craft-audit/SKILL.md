@@ -68,8 +68,7 @@ what could not be checked, and continue.
 ## The audit loop
 
 **After a context compaction, or when resuming an earlier session:** load this skill again, read
-`.craftsman/master-tracker.md` to see where the run stopped (its rows are written in step 8, so until
-then the counts command in `references/synthesis.md` shows which audits have written their file), and re-read the reference for the
+`.craftsman/master-tracker.md` to see where the run stopped, and re-read the reference for the
 current step before writing any file. Do not write findings from memory of the format.
 
 Post one line in chat after discovery ("single Next.js app, early stage"), after applicability
@@ -134,7 +133,7 @@ goes to that worker with the other follow-ups (`references/delegation.md`, "When
 domain the review adds gets its worker then, and a finding an earlier worker wrote for a defect that
 domain owns is merged into the owner's in step 7 (`references/prioritization.md`, "Merging
 duplicates"), so each defect still has one finding; one it removes is marked N-A and its audit folder
-moves to `history/`, so its findings are not counted; either way add the pair's row to the tracker as ❔ Unaudited, or mark it N-A. Only a
+moves to `history/`, so its findings are not counted; either way update the tracker rows. Only a
 misidentified stack restarts the workers. Where the session prompts for each subagent call, wait for the review first: it is cheaper than
 approving workers twice.
 
@@ -146,11 +145,8 @@ approving workers twice.
   5) where the session does not prompt per call and otherwise in waves of 4. Copy the brief and the format into the workspace with one command and send each worker
   a few lines that point at them (`references/delegation.md`): do not type the brief out. A subagent costs tokens and starts cold, but it keeps a large audit
   from filling this conversation.
-- Fill the tracker rows from the files, never from a worker's reply: the counts command in
-  `references/synthesis.md` ("Counts for the tracker") prints every row's numbers. Inline, run it after
-  each audit. In a delegated run the rows wait for step 8, when the follow-up answers are in and every
-  file has passed the gate: an answer can add a finding or change one, an edit per worker is slow, and
-  until then the files on disk are the record.
+- As each audit returns, update its tracker row: findings count, last run,
+  grade. The tracker should never lag behind what is on disk.
 - What an audit reports as "seen outside this domain" goes to the domain that owns it. In a delegated
   run that domain's worker answers for each line, in one round, while you validate and pool the findings
   (`references/delegation.md`; the merge waits for the last answer, and a line that first appears in one of those answers opens no second round: it is reported as seen and not audited); inline, check it when you run that domain.
@@ -166,8 +162,7 @@ suggested default from `references/recommended-stack.md`. The step ends with an 
 
 **8. Finish the tracker and tell the user.** → `references/templates.md`, "`master-tracker.md`"
 
-1. Run the counts command on the final files and write every Audit status row and grade from it.
-   Then fill in the climb sequence, the cross-cutting table and the human checks. Grades are
+1. Fill in the climb sequence, the cross-cutting table, the human checks and the grades. Grades are
    computed from the findings files, never chosen. The overall grade is the worst surface, in the
    order 🔴 Blocked, 🟡 At risk, ❔ Unaudited or Incomplete (partly checked), ⚪ Unconfirmed, 🟢 Solid; an open
    eligible 🔴 or 🟡 in an ❔ Incomplete area still makes the whole 🔴 or 🟡. On a re-run, add the delta.

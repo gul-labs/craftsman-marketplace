@@ -47,8 +47,7 @@ Grades describe the project at the commit shown in `master-tracker.md`. If the c
 
 ## Continuing
 
-Areas marked ❔ Unaudited in `master-tracker.md` have not been checked yet, or belong to a run that
-stopped before its last step. Ask for "re-run the audit"
+Areas marked ❔ Unaudited in `master-tracker.md` have not been checked yet. Ask for "re-run the audit"
 with this folder in place: it picks up where it stopped and compares instead of starting over. To
 start fixing, say "fix the findings".
 ```
@@ -180,10 +179,8 @@ The tracker fills up in three stages:
 
 1. **Skeleton (step 3):** the header and the Audit status table, one row per applicable (scope,
    domain), each ❔ Unaudited.
-2. **Inline runs only, as each audit ends (step 6):** that row, from the counts command in
-   `synthesis.md`. A delegated run leaves the rows for step 8.
-3. **Step 8:** every Audit status row and grade from the counts command on the final files, then
-   everything else.
+2. **As each audit returns (step 6):** that row only.
+3. **Synthesis (step 8):** everything else.
 
 ```markdown
 # Master Tracker
