@@ -5,6 +5,9 @@
 // plugin. The shipped skill carries these same rules in writing, in
 // plugins/craftsman/skills/craft-audit/references/synthesis.md ("Synthesis gate" and "Tracker
 // check") and templates.md ("Grade rules"); keep them in step.
+//
+// Limit: it does not detect content deliberately packed inside another field's free text, where a
+// reader would see it as part of that field (a sentence in a Purpose cell that describes another app).
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -123,13 +126,13 @@ const rendered = (text) => text.replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/
 function sectionOf(text, heading) {
   const lines = text.split("\n");
   const name = heading.toLowerCase();
-  // However a heading is spaced, marked up, closed or levelled, a second one that names the section
-  // is a second section.
+  // However a heading is spaced, marked up, numbered, closed or levelled, a second one that names the
+  // section is a second section.
+  const names = new RegExp(`(?<![\\p{L}\\p{N}])${name}(?![\\p{L}\\p{N}])`, "u");
   const starts = lines.flatMap((line, i) => {
     const found = headingOf(line);
     if (!found) return [];
-    const title = rendered(found.title).replace(/\s+/g, " ").trim().toLowerCase();
-    return title === name || title.startsWith(`${name} (`) || (found.level <= 2 && title.includes(name)) ? [i] : [];
+    return names.test(rendered(found.title).replace(/\s+/g, " ").toLowerCase()) ? [i] : [];
   });
   if (starts.length === 0) return null;
   if (starts.length > 1) fail(`more than one "## ${heading}" section: only one is read`);
@@ -155,6 +158,7 @@ function readRecord(workspace, name) {
     if (!/^\s*\|/.test(line) && (divider || line.replace(/`[^`]*`|\\\|/g, "").split("|").length > 2)) {
       fail(`${name}: this table row does not start with "|": ${line.trim()}`);
     }
+    if (!headingOf(line) && JOINED_HEADING.test(line.replace(/`[^`]*`/g, ""))) fail(`${name}: a section heading starts its own line: ${line.trim()}`);
     // Such a heading ends no section and starts none, so what is under it joins the section above.
     if (/^(?: {4,}| *(?:(?:>|(?:[-*+]|\d+[.)]) ) *)+)#{1,6} /.test(line)) fail(`${name}: this heading is listed, quoted or indented: ${line.trim()}`);
     if (/^ {0,3}(=+|-+) *$/.test(line) && /^(?!\s*\|)\s*\S/.test(lines[i - 1] ?? "")) {
@@ -163,6 +167,9 @@ function readRecord(workspace, name) {
   });
   return text;
 }
+
+// A section heading left at the end of the line above starts no section, so what follows is not read.
+const JOINED_HEADING = /(?:#{2,6} *|(?<=\s)# +)(?:\d+[.)] *)?[`*_[]*(?:scopes|audit status|climb sequence|human verification required|exact-key groups|semantic reconciliation|attestation)\b/i;
 
 // The tables of a text, each as the heading above it and its rows as { <header>: <cell> } objects.
 function tablesIn(text, where) {
@@ -346,9 +353,10 @@ function checkTracker(workspace, map, distinct) {
     .split("\n")
     .filter((line) => line.trim())
     .flatMap((line) => {
-      const scope = line.match(/^\s*[-*+]\s+[`*]*([^\s`*:,]+)[`*]*(?:\s*(?:—|–|:)|\s+-\s|\s*$)/)?.[1];
+      // Only the dash of the template separates. ":" or " - " would leave open what the entry names.
+      const scope = line.match(/^\s*[-*+]\s+[`*]*([^\s`*:,]+)[`*]*(?:\s*[—–]|\s*$)/)?.[1];
       if (!scope) fail(`discovery.md: this line under ## Scopes is not "- <scope> — …": ${line.trim()}`);
-      if (/\s[-*+]\s+[`*]*[\w./-]+[`*]*\s+[—–]/.test(line.trimStart().slice(1))) {
+      if (/\s(?:[-*+]|\d+[.)])\s+[`*]*[\w./-]+[`*]*(?:\s*[—–:]|\s+-\s)/.test(line.trimStart().slice(1))) {
         fail(`discovery.md: two scope entries on one line: ${line.trim()}`);
       }
       return scope ?? [];

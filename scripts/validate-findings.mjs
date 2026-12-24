@@ -10,6 +10,9 @@
 //   - findings-gate.md (the written checklist this script mirrors)
 // This script is read-only: it never rewrites, normalizes, or repairs a findings.md file.
 //
+// Limit: it does not detect content deliberately packed inside another field's free text, where a
+// reader would see it as part of that field.
+//
 // Checks implemented (all six from the spec):
 //   1. Every finding heading matches the canonical `## ` heading grammar (severity + status,
 //      non-empty wontfix reason / merged-into ID).
@@ -257,15 +260,46 @@ function splitFindingBlocks(lines) {
 // prose like "this will require a **Fix:** eventually" from being misread as a label line.
 const LABEL_LINE_RE = /^\*\*[^*\n]+:\*\*/;
 
-// A label written any other way (listed, quoted, not bold, another emphasis or case) is read by nothing
-// below, so the field or the whole finding it belongs to would be passed over.
-const LABEL_LOOKALIKE_RE =
-  /^(?:(?:\*\*|__|\*|_)(?:what breaks[^:*_]*|technical|fix|fingerprint|last[- ]checked|confidence|deployment[- ]state|fix[- ]attempt|severity|status)\s*(?:\*\*|__|\*|_)?\s*:|(?:What breaks(?: \(plain language\))?|Fingerprint|Last[- ]checked|Confidence|Deployment[- ]state|Fix[- ]attempt)\s*:)/i;
+// A label written any other way (listed, quoted, not bold, other punctuation or emphasis, further along a
+// line) is read by nothing below, so the field or the whole finding it belongs to would be passed over.
 const CANONICAL_LABELS = [...REQUIRED_LABELS, CONFIDENCE_LABEL, DEPLOYMENT_STATE_LABEL, FIX_ATTEMPT_LABEL];
 
-function isLabelLookalike(line) {
-  if (CANONICAL_LABELS.some((label) => lineStartsWithLabel(line, label))) return false;
-  return LABEL_LOOKALIKE_RE.test(unwrapMarkdownContainers(line));
+// The labels that can change a grade or a status, and every label word the format has.
+const GRADING_WORDS = "confidence|deployment[- ]state|fix[- ]attempt|fingerprint|last[- ]checked";
+const CAPITALISED_WORDS = "Confidence|Deployment[- ][Ss]tate|Fix[- ][Aa]ttempt|Fingerprint|Last[- ][Cc]hecked";
+const EMPHASIS = String.raw`(?<![\p{L}\p{N}])(?:\*\*|__|\*|_)\s*`;
+const CLOSING = String.raw`\s*(?:\*\*|__|\*|_)?\s*`;
+const PUNCTUATION = String.raw`(?::|—|–|\s-\s)`;
+const NOT_IN_A_WORD = String.raw`(?<![\p{L}\p{N}-])`;
+
+// Found anywhere on a line.
+const LABEL_ANYWHERE = [
+  // Emphasised and punctuated, in any case.
+  new RegExp(`${EMPHASIS}(?:what breaks[^:*_]*|technical|fix|severity|status)${CLOSING}:`, "iu"),
+  new RegExp(`${EMPHASIS}(?:${GRADING_WORDS})${CLOSING}${PUNCTUATION}`, "iu"),
+  // Capitalised as a label is: emphasised with nothing after it, or plain with punctuation.
+  new RegExp(String.raw`${EMPHASIS}(?:${CAPITALISED_WORDS})(?![\p{L}\p{N}-])`, "u"),
+  new RegExp(String.raw`${NOT_IN_A_WORD}(?:What breaks(?: \(plain language\))?|${CAPITALISED_WORDS})\s*${PUNCTUATION}`, "u"),
+];
+// Followed by one of the field's own values, however it is cased or punctuated. Tested without emphasis.
+const LABEL_WITH_VALUE = new RegExp(
+  String.raw`${NOT_IN_A_WORD}(?:confidence\s*[:—–-]?\s*(?:verified|inferred|unverified-from-repo)` +
+    String.raw`|deployment[- ]state\s*[:—–-]?\s*(?:active|pending|not-applicable|unverified-from-repo)` +
+    String.raw`|(?:fix-attempt|last-checked)\s*[:—–-]?\s*\d{4}-\d{2}-\d{2})(?![\p{L}\p{N}-])`,
+  "iu",
+);
+// At the start of a line, plain and punctuated, in any case.
+const LABEL_AT_START = new RegExp(
+  String.raw`^(?:What breaks(?: \(plain language\))?|${GRADING_WORDS})\s*(?::|—|–|-\s)`,
+  "i",
+);
+
+// Whether a line holds a label other than the one it starts with, written as the format writes it.
+function hasStrayLabel(line) {
+  const own = CANONICAL_LABELS.find((label) => lineStartsWithLabel(line, label));
+  const rest = (own ? line.trimStart().slice(own.length) : unwrapMarkdownContainers(line)).replace(/`[^`]*`/g, "``");
+  if (!own && LABEL_AT_START.test(rest)) return true;
+  return LABEL_ANYWHERE.some((shape) => shape.test(rest)) || LABEL_WITH_VALUE.test(rest.replace(/\*|__/g, ""));
 }
 
 // Above the first finding a file holds its title, its stamp, comments, and at most "None found".
@@ -275,9 +309,6 @@ function preambleErrors(lines, end) {
     /^(\s*|# .*|> Generated: .*|\s*(?:none found|no findings)\.?\s*)$/i.test(line) ? [] : [i],
   );
 }
-
-// These labels change a grade, and one further along a line is read by nothing.
-const MIDLINE_LABEL_RE = /\S.*(?:\*\*|__)(?:Confidence|Deployment-state|Fingerprint|Last-checked|Fix-attempt):(?:\*\*|__)/i;
 
 function isLabelLine(line) {
   return LABEL_LINE_RE.test(line.replace(/^\s+/, ""));
@@ -524,9 +555,9 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
   for (const i of preambleErrors(lines, blocks[0]?.headingLineIdx ?? lines.length)) {
     addError(i, `unrecognized text before the first "## " finding heading: ${lines[i].trim()}`);
   }
-  lines.forEach((line, i) => {
-    if (isLabelLookalike(line)) addError(i, `not a label as the format writes it: ${line.trim()}`);
-    else if (MIDLINE_LABEL_RE.test(line.replace(/`[^`]*`/g, ""))) addError(i, `a label starts its own line: ${line.trim()}`);
+  // Comments are not shown, so a coverage note may say what it likes.
+  content.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, "")).split("\n").forEach((line, i) => {
+    if (hasStrayLabel(line)) addError(i, `a label is written as the format shows, at the start of its own line: ${lines[i].trim()}`);
   });
   for (const i of rawHtmlLines(content)) addError(i, `raw HTML outside a code span: ${lines[i].trim()}`);
 

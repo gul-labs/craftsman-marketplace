@@ -33,9 +33,17 @@ const LINE = {
   "heading name as link": heading((h, t) => `${h} [${t}](#x)`),
   "heading name in <b>": heading((h, t) => `${h} <b>${t}</b>`),
   "heading name numbered": heading((h, t) => `${h} 1. ${t}`),
+  "heading numbered and deeper": heading((h, t) => `#${h} 2. ${t}`),
+  "heading numbered and shallower": heading((h, t) => `${h.slice(1) || "##"} 2) ${t}`),
+  "heading two levels deeper": heading((h, t) => `##${h} ${t}`),
   "bold as __": (l) => l.replaceAll("**", "__"),
   "bold as italic": (l) => l.replaceAll("**", "*"),
   "colon outside the bold": (l) => l.replace(/:\*\*/, "**:"),
+  "colon removed": (l) => l.replace(/:\*\*/, "**"),
+  "colon as an em dash": (l) => l.replace(/:\*\*/, "** —"),
+  "colon as a hyphen": (l) => l.replace(/:\*\*/, "** -"),
+  "label plain, no colon": (l) => l.replace(/^\*\*([^*]+):\*\*/, "$1"),
+  "label plain with a dash": (l) => l.replace(/^\*\*([^*]+):\*\*/, "$1 -"),
   "bold ends at the colon": (l) => l.replace(/\*\*([^*:]+): ([^*]+)\*\*/, "**$1:** $2"),
   "bold removed": (l) => l.replaceAll("**", ""),
   "bold added": (l) => (l.startsWith("|") ? l.replace(/\| ([^|]+?) \|/, "| **$1** |") : l),
@@ -51,19 +59,42 @@ const LINE = {
   "<span> around": (l) => `<span>${l}</span>`,
   "entity for a space": (l) => l.replace(/(?<=\S) /, "&nbsp;"),
 };
+// Each separator the formats use, written as each of the others.
+const SEPARATORS = { "an em dash": " — ", "an en dash": " – ", "a hyphen": " - ", "a colon": ": " };
+for (const [from, was] of [...Object.entries(SEPARATORS), ["a middle dot", " · "]]) {
+  for (const [to, write] of Object.entries(SEPARATORS)) if (was !== write) LINE[`${from} as ${to}`] = (l) => l.replaceAll(was, write);
+}
+
+// The ways a label that changes a grade can be written other than as the format writes it.
+const labelForms = (label, value) => [
+  `**${label}**: ${value}`, `**${label}** ${value}`, `**${label}** — ${value}`, `**${label}** - ${value}`,
+  `__${label}__: ${value}`, `*${label}*: ${value}`, `**${label}: ${value}**`, `**${label.toLowerCase()}:** ${value}`,
+  `${label}: ${value}`, `${label} - ${value}`, `${label} ${value}`,
+];
 
 // A second statement put on the same line, which no rewrite of a good workspace may get away with.
 const JOINS = { "a space": " ", "<br>": "<br>", "<br/>": " <br/> ", "a <span>": "<span></span>" };
 function* appended(line, section, file) {
   const extra = [];
-  if (line.includes("Overall readiness")) extra.push(["claim", "**Overall readiness: 🟢 Solid**"]);
+  // Other punctuation is tried after a space only: the other joins are raw HTML, which fails anyway.
+  const spaced = [];
+  if (line.includes("Overall readiness")) {
+    extra.push(["claim", "**Overall readiness: 🟢 Solid**"]);
+    spaced.push(["claim", "**Overall readiness**: 🟢 Solid"], ["claim", "Overall readiness - 🟢 Solid"]);
+  }
   if (file.endsWith("discovery.md") && section === "## Scopes" && line.startsWith("- ")) {
     extra.push(["scope", "- `apps/ghost` — apps/ghost — spa — x"]);
+    for (const separator of Object.values(SEPARATORS)) {
+      spaced.push(["scope", `- apps/ghost${separator}x`], ["scope", `- \`apps/ghost\`${separator}apps/ghost${separator}spa`]);
+    }
+    spaced.push(["scope", "2. apps/ghost — x"]);
   }
   if (line.startsWith("|") && (file.endsWith("applicability.md") || READ_SECTIONS.test(section))) extra.push(["row", line]);
   if (file.endsWith("findings.md") && /^\*\*[^*]+:\*\*/.test(line)) {
     extra.push(["label", "**Deployment-state:** pending (x)"], ["label", "**Confidence:** unverified-from-repo"]);
+    for (const form of [...labelForms("Deployment-state", "pending (x)"), ...labelForms("Confidence", "unverified-from-repo")]) spaced.push(["label", form]);
   }
+  for (const [what, added] of spaced) yield { name: `${what} in another form appended`, text: `${line} ${added}` };
   for (const [what, added] of extra) {
     for (const [how, join] of Object.entries(JOINS)) {
       yield { name: `${what} appended after ${how}`, text: `${line}${join}${added}` };
@@ -105,6 +136,14 @@ function* rewrites(file, text, only, together) {
     const section = lines.slice(0, i + 1).findLast((line) => line.startsWith("## ")) ?? "";
     for (const extra of appended(lines[i], section, file)) {
       yield { name: extra.name, at: i + 1, text: splice(lines, i, i + 1, [extra.text]), mustFail: true };
+    }
+    // A heading left at the end of the line above it.
+    const above = lines.slice(0, i).findLastIndex((line) => line.trim());
+    if (above >= 0 && /^#{1,6} /.test(lines[i])) {
+      for (const name of [null, "heading name numbered", "heading deeper", "heading shallower"]) {
+        const joined = `${lines[above]} ${name ? LINE[name](lines[i]) : lines[i]}`;
+        yield { name: "heading joined to the line above", at: i + 1, text: splice(lines, above, i + 1, [joined]) };
+      }
     }
     // Two lines that hold something, run together.
     if (lines[i + 1]?.trim()) yield { name: "next line joined by <br>", at: i + 1, text: splice(lines, i, i + 2, [`${lines[i]}<br>${lines[i + 1]}`]) };
@@ -308,6 +347,8 @@ const fromLast = (first) => (_, i, lines) => i >= lines.lastIndexOf(first);
 // The second scope is named in one place only.
 await hidden("scope only in discovery.md", derive(example, { "discovery.md": after(/^- `root` .*$/m, SCOPE) }), "discovery.md", mentions("apps/admin"));
 await hidden("scope only in a second Scopes section", derive(example, { "discovery.md": (t) => `${t}\n## Scopes\n${SCOPE}\n` }), "discovery.md", fromLast("## Scopes"));
+await hidden("scope only in a numbered third-level Scopes section", derive(example, { "discovery.md": (t) => `${t}\n### 2. Scopes\n${SCOPE}\n` }), "discovery.md", fromLast("### 2. Scopes"));
+await hidden("scope only under a Scopes heading left on the line above", derive(example, { "discovery.md": (t) => `${t}\nLint only. ## Scopes\n${SCOPE}\n` }), "discovery.md", fromLast("Lint only. ## Scopes"));
 await hidden(
   "scope only in applicability.md",
   derive(example, { "applicability.md": (t) => `${t.replace("| Domain |", "## root\n\n| Domain |")}\n## apps/admin\n\n${TABLE}\n` }),
