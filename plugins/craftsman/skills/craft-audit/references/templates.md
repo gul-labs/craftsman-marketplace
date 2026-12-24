@@ -3,7 +3,7 @@
 Every file the orchestrator writes outside `audits/` has its template here. The files inside
 `audits/<scope>/<domain>/` are in `workspace.md`. Fill in every section. Write "none found" where
 there is nothing to say, because a later step reads these headings. Keep each template's shape: every
-heading once, on its own line at the margin, at the level and in the words shown, with no number; one table to a section, with its outer pipes and the
+heading once, on its own line at the margin, at the level and in the words shown, with no number, and no other heading at any level contains a section name a later step reads (Scopes, Audit status, Climb sequence, Human verification required, Exact-key groups, Semantic reconciliation, Attestation); one table to a section, with its outer pipes and the
 column names shown, each once; one verdict per domain per scope and one status row per pair; no raw HTML outside code.
 
 ## Contents
@@ -112,7 +112,7 @@ auth, and authorization on each resource>
 One row per craft domain. In a monorepo, repeat the table for each scope, under a `## <scope>` heading
 that spells the scope as its folder under `audits/` does. A Verdict cell holds one of `applies`,
 `partial` or `N-A` and nothing else. In `discovery.md`, the Scopes section holds only
-`- <scope> — …` lines, one per scope, with the dash shown: a colon or a hyphen there is not read.
+`- <scope> — …` lines, one per scope, with the dash shown: a colon or a hyphen there is not read. Inside a purpose, write no `- word —`, ` - word - ` or ` - word:`: each reads as a second scope.
 
 ```markdown
 # Applicability
