@@ -9,49 +9,35 @@ analytics init sets no such option" is a **discrepancy you can prove by citing t
 it needs no statute and no lawyer. *Resolving* it may well need both — which is why this file is
 strict about handing the resolution back to whoever owns the document.
 
-> **Pairs with:** `prioritization.md` for the finding voice. Domain skills own the underlying
+> **Pairs with:** `craft-audit` → `references/prioritization.md` for the finding voice. Domain skills own the underlying
 > surfaces — `craft-security` → `data-rights.md` for PII/deletion mechanics, `craft-frontend` for
 > consent gating, `craft-ai` for generation-time constraints. This file owns the **method** of
-> comparing a declaration to an implementation, which belongs to no single domain.
+> comparing a declaration to an implementation, which belongs to `craft-compliance`.
+
+**Grouping.** Claims in one document contradicted by the same cause are one finding that lists each
+claim with both citations; a claim that needs its own fix or carries a higher level is its own finding. Its `class` is `claim-contradicts-code`, or `paid-perk-not-delivered` when a
+pricing or marketing page sells something the code does not do.
 
 ---
 
 ## Contents
 
+- [Audit](#audit)
+  - [Classify the claim before you try to verify it](#classify-the-claim-before-you-try-to-verify-it)
+  - [The authority boundary — what you may and may not conclude](#the-authority-boundary--what-you-may-and-may-not-conclude)
+  - [Where declarations live](#where-declarations-live)
+  - [The high-yield checks](#the-high-yield-checks)
+  - [Regulatory framing — gate the label, never the contradiction](#regulatory-framing--gate-the-label-never-the-contradiction)
+  - [Deliberate decisions that look like defects](#deliberate-decisions-that-look-like-defects)
+  - [Quick-reject checklist](#quick-reject-checklist)
 - [Why presence checks are near-worthless](#why-presence-checks-are-near-worthless)
-- [Classify the claim before you try to verify it](#classify-the-claim-before-you-try-to-verify-it)
-- [The authority boundary — what you may and may not conclude](#the-authority-boundary--what-you-may-and-may-not-conclude)
-- [Where declarations live](#where-declarations-live)
-- [The high-yield checks](#the-high-yield-checks)
-- [Regulatory framing — gate the label, never the contradiction](#regulatory-framing--gate-the-label-never-the-contradiction)
 - [Turning a claim check into a CI gate](#turning-a-claim-check-into-a-ci-gate)
-- [Deliberate decisions that look like defects](#deliberate-decisions-that-look-like-defects)
-- [Quick-reject checklist](#quick-reject-checklist)
 
 ---
 
-## Why presence checks are near-worthless
+## Audit
 
-The common checklist asks: *is there a privacy policy page? is there a cookie banner? is there a
-terms page?* Those are one-line greps, and a project passes them with a placeholder.
-
-The failure mode in the wild is not an absent policy. It's a **good policy that drifted**. A team
-writes a careful, substantive privacy policy, then six months of feature work moves the code
-underneath it, and nothing tells anyone the document is now false.
-
-So invert the check. Don't ask whether the document exists — **read what it promises, then go verify
-what you actually can.**
-
-| Presence check (low value) | Claim check (the finding) |
-| --- | --- |
-| Privacy policy page exists | Policy says "we don't use third-party advertising cookies" — three ad SDKs are initialized |
-| Cookie banner exists | Policy describes consent-gated analytics; the tracker fires before the banner is answered |
-| Terms page exists | Terms promise 30-day deletion; no job enforces it and nothing alerts if the cascade fails |
-| Has a data-export endpoint | Export omits two tables the policy's "Data We Collect" section lists |
-
----
-
-## Classify the claim before you try to verify it
+### Classify the claim before you try to verify it
 
 Not every claim is checkable from a repo, and pretending otherwise produces confident nonsense.
 Sort each claim first, and **only pursue the first two categories**:
@@ -75,9 +61,10 @@ what you did not check.
 
 ---
 
-## The authority boundary — what you may and may not conclude
+### The authority boundary — what you may and may not conclude
 
-Read `SKILL.md` → "Who this is for": the persona takes your output as authoritative. A confident
+The owner is usually a builder with no lawyer, who takes your output as authoritative (`SKILL.md` →
+"Four rules that hold for the whole run"). A confident
 "✅ GDPR compliant" from a code read manufactures false safety on a liability question, which is
 strictly worse than saying nothing. The boundary below is what keeps this method honest.
 
@@ -107,13 +94,14 @@ paragraph wins.
 
 ---
 
-## Where declarations live
+### Where declarations live
 
 Look in all of these; the first two are where audits usually stop.
 
 1. **Legal pages** — privacy policy, terms, cookie policy, DPA, acceptable-use. Often a
    long hardcoded component (`privacy/page.tsx`), sometimes MDX or CMS content.
-2. **Marketing surface** — landing page, pricing table, feature grid, comparison tables. "Unlimited",
+2. **Marketing surface** — landing page, pricing table, feature grid, comparison tables. These are
+   declarations like any policy, so a paid perk the code never delivers counts. "Unlimited",
    "SOC 2 compliant", "end-to-end encrypted", "99.9% uptime" are all claims (mostly categories 3–4).
 3. **User-facing runtime strings** — the most-missed category. The message an endpoint returns after
    a destructive action is a claim about what just happened. See below.
@@ -123,9 +111,9 @@ Look in all of these; the first two are where audits usually stop.
 
 ---
 
-## The high-yield checks
+### The high-yield checks
 
-### 1. Policy claims vs SDK initialization
+#### 1. Policy claims vs SDK initialization
 
 The highest-yield check in this file. Analytics, error-tracking, and session-recording SDKs are
 configured in one or two init blocks; the policy describes that configuration in prose. Compare them
@@ -157,7 +145,7 @@ knowing:
 
 That second case is the difference between a finding the team can act on and one they'll bounce.
 
-### 2. Subprocessor list vs third parties in the code
+#### 2. Subprocessor list vs third parties in the code
 
 The policy's subprocessor table names third parties that receive user data. Compare it against the
 SDKs actually initialized and the outbound destinations in the CSP.
@@ -175,10 +163,11 @@ be integrated server-side, via a platform setting, or by another repo. Raise tha
 request ("§4 lists this vendor; I found no integration in this repo — where does it run?"), never as
 a defect.
 
-### 3. Success messages vs what the code actually did
+#### 3. Success messages vs what the code actually did
 
 **A bug class almost nobody audits.** After a destructive or irreversible action, the string you
-return is a factual claim about state. Trace the handler and check the message is true.
+return is a factual claim about state, and so is an on-screen confirmation of a deletion,
+unsubscribe or cancellation. Trace the handler and check the message is true.
 
 The recurring lie: *"Your account and all associated data have been permanently deleted"* returned by
 a handler that soft-deletes, defers to an async webhook, anonymizes some rows via `ON DELETE SET
@@ -194,7 +183,7 @@ frequently legal-reviewed — flag the mismatch and let its owner rewrite it):
 When an endpoint already gets this right, **say so and flag the wording as load-bearing** — that
 precision is easily destroyed by a routine copy edit.
 
-### 4. Promised retention vs enforced retention
+#### 4. Promised retention vs enforced retention
 
 Where a document states a retention window, look for the mechanism that enforces it and the alert
 that fires when it fails.
@@ -205,16 +194,16 @@ provider-side setting, or spread across an async pipeline, and legal holds legit
 Trace the actual mechanism before concluding a promise is unenforced; "I found no constant" is not
 the same as "nothing enforces this."
 
-### 5. Consent gating vs tracking that actually fires
+#### 5. Consent gating vs tracking that actually fires
 
 The test is not "does a banner exist." It's: **load the app in a clean profile and watch the network
 panel before touching anything.**
 
-Judge what you see against the project's own stated position: pre-consent traffic is a finding when
-the policy or banner claims consent gating, or when the tracker is plainly non-essential. Strictly
-necessary services (auth, security, error reporting in some postures) are a different matter, and
-whether a given tracker requires prior consent is a legal question you don't answer — describe what
-fires and when, and let the document owner reconcile it.
+Judge what you see against the project's own stated position: pre-consent traffic is a finding here
+when the policy, cookie notice or banner promises consent gating and the code contradicts it. With no
+such promise there is nothing to contradict, so take the tracker to `tracking-consent.md`, whose
+market gates decide whether it is a finding at all. Either way, describe what fires and when, and let
+the document owner reconcile it.
 
 Treat these as **independent axes** — teams routinely get one right and the other wrong, and a
 checklist that collapses them into one line will miss it:
@@ -225,7 +214,7 @@ checklist that collapses them into one line will miss it:
 Getting masking and sample rates right is real work; it says nothing about whether consent gates the
 capture.
 
-### 6. Declared architecture vs actual imports
+#### 6. Declared architecture vs actual imports
 
 READMEs claim boundaries — "the AI layer never touches the publish layer", "no direct DB access from
 the web app". Those are greppable, so check them directly rather than inferring. An unenforced
@@ -234,7 +223,7 @@ you can cite the import that crosses it.
 
 ---
 
-## Regulatory framing — gate the label, never the contradiction
+### Regulatory framing — gate the label, never the contradiction
 
 Two different things get confused here, and only one of them may be filtered.
 
@@ -250,14 +239,86 @@ locales, currencies, region config, an EU subprocessor, an age gate, a public-se
 When that evidence is absent, **still report the contradiction — just report it plainly**, without
 the regime name. "Your policy says X, the code does Y" needs no statute attached to be actionable.
 
-**These signals are weak, and they license only one sentence.** The presence of US users does not
-establish that CCPA/CPRA applies (that regime has revenue and volume thresholds); an EU locale does
-not settle GDPR's scope. What they support is exactly *"GDPR may be relevant here; applicability
-unassessed"* — never a GDPR-labelled problem, and never a finding whose severity rests on the regime
-being in play. If the framing is doing any work beyond a pointer for the reader, you've overstepped.
+**Name a regime only when its gate is shown or inferred from the repo** (`applicability.md`);
+otherwise write none. The presence of US users does not establish that CCPA/CPRA applies (that
+regime has revenue and volume thresholds), and an EU locale does not settle GDPR's scope. A named
+regime is a pointer for the reader: the severity of a contradiction never rests on it.
 
 When jurisdiction genuinely changes what's worth surfacing, ask the user once — it's cheap for them
 to answer and expensive for you to guess.
+
+---
+
+### Deliberate decisions that look like defects
+
+Before writing the finding, look for a comment or ADR explaining the choice. Flagging a documented
+decision as a bug is the fastest way to lose the user's trust in the whole audit. Recurring examples:
+
+- **Legal pages excluded from i18n in a multi-locale app.** Often deliberate: translating legal copy
+  is a legal-review matter, not a string-table task. If there's a comment saying so, it's a decision,
+  not an oversight.
+- **Tenant/org rows with no soft-delete flag**, because billing webhooks and legal holds need the row
+  to stay queryable.
+- **No RLS**, with a named guardrail — see `craft-db` → `access-patterns.md` for how to audit that
+  posture on its own terms rather than demanding RLS.
+- **Duplicated module boundaries** that exist because a third-party reviewer only sees one of them.
+
+A recorded decision is **context, not a control**. It tells you the trade-off was made deliberately,
+which changes how you write the finding; it does not by itself demonstrate that the risk is handled.
+The question is *"is the decision recorded, and is the control it relies on real, scoped, and
+executable?"*
+
+---
+
+### Quick-reject checklist
+
+Reject the finding if:
+
+- [ ] It states a legal conclusion ("this violates GDPR") rather than a contradiction between two
+      artifacts you can cite.
+- [ ] It picks which side should change — code or document — instead of handing that choice back to
+      the document's owner.
+- [ ] It asserts a library default you did not check against the version the project resolves.
+- [ ] It treats an initialized SDK or a CSP entry as proof that a vendor receives personal data.
+- [ ] It's a presence check ("no privacy policy found") on a project where one exists and you simply
+      didn't read it.
+- [ ] It grades a claim that isn't source- or runtime-verifiable (uptime, certifications, contractual
+      promises) instead of noting it as needing operational evidence.
+- [ ] It attaches a regulation's name to a finding with no evidence in the repo that the regime is in
+      play — or, worse, drops a real contradiction because that evidence was missing.
+- [ ] It flags a decision that carries a comment or ADR explaining the trade-off, without engaging
+      with that reasoning.
+- [ ] It cites only one side. A **source-verifiable** finding needs a `file:line` anchor on the claim
+      *and* on the implementation. A **runtime-verifiable** finding needs the claim's anchor plus
+      reproducible runtime evidence (the steps, the observed request/response) — an implementation
+      line is welcome but not required, and runtime evidence never substitutes for citing the claim.
+- [ ] It treats a listed vendor with no repository trace as a discrepancy rather than an evidence
+      request.
+- [ ] It reads an absent config option as proof the behaviour is off, without checking wrappers,
+      earlier init paths, server-side settings, or the library default.
+- [ ] It names a regime whose gate the repo neither shows nor infers.
+- [ ] It claims a structural test proves runtime behaviour.
+
+---
+
+## Why presence checks are near-worthless
+
+The common checklist asks: *is there a privacy policy page? is there a cookie banner? is there a
+terms page?* Those are one-line greps, and a project passes them with a placeholder.
+
+The failure mode in the wild is not an absent policy. It's a **good policy that drifted**. A team
+writes a careful, substantive privacy policy, then six months of feature work moves the code
+underneath it, and nothing tells anyone the document is now false.
+
+So invert the check. Don't ask whether the document exists — **read what it promises, then go verify
+what you actually can.**
+
+| Presence check (low value) | Claim check (the finding) |
+| --- | --- |
+| Privacy policy page exists | Policy says "we don't use third-party advertising cookies" — three ad SDKs are initialized |
+| Cookie banner exists | Policy describes consent-gated analytics; the tracker fires before the banner is answered |
+| Terms page exists | Terms promise 30-day deletion; no job enforces it and nothing alerts if the cascade fails |
+| Has a data-export endpoint | Export omits two tables the policy's "Data We Collect" section lists |
 
 ---
 
@@ -287,56 +348,3 @@ somewhere** — a structural test enforcing tenant scoping, a token-usage scanne
 test. "You already do exactly this in `tests/structural/…`; apply it to your policy claims" lands far
 better than an abstract proposal, and it satisfies "prefer working sibling code over abstract
 best-practice."
-
----
-
-## Deliberate decisions that look like defects
-
-Before writing the finding, look for a comment or ADR explaining the choice. Flagging a documented
-decision as a bug is the fastest way to lose the user's trust in the whole audit. Recurring examples:
-
-- **Legal pages excluded from i18n in a multi-locale app.** Often deliberate: translating legal copy
-  is a legal-review matter, not a string-table task. If there's a comment saying so, it's a decision,
-  not an oversight.
-- **Tenant/org rows with no soft-delete flag**, because billing webhooks and legal holds need the row
-  to stay queryable.
-- **No RLS**, with a named guardrail — see `craft-db` → `access-patterns.md` for how to audit that
-  posture on its own terms rather than demanding RLS.
-- **Duplicated module boundaries** that exist because a third-party reviewer only sees one of them.
-
-A recorded decision is **context, not a control**. It tells you the trade-off was made deliberately,
-which changes how you write the finding; it does not by itself demonstrate that the risk is handled.
-The question is *"is the decision recorded, and is the control it relies on real, scoped, and
-executable?"*
-
----
-
-## Quick-reject checklist
-
-Reject the finding if:
-
-- [ ] It states a legal conclusion ("this violates GDPR") rather than a contradiction between two
-      artifacts you can cite.
-- [ ] It picks which side should change — code or document — instead of handing that choice back to
-      the document's owner.
-- [ ] It asserts a library default you did not check against the version the project resolves.
-- [ ] It treats an initialized SDK or a CSP entry as proof that a vendor receives personal data.
-- [ ] It's a presence check ("no privacy policy found") on a project where one exists and you simply
-      didn't read it.
-- [ ] It grades a claim that isn't source- or runtime-verifiable (uptime, certifications, contractual
-      promises) instead of noting it as needing operational evidence.
-- [ ] It attaches a regulation's name to a finding with no evidence in the repo that the regime is in
-      play — or, worse, drops a real contradiction because that evidence was missing.
-- [ ] It flags a decision that carries a comment or ADR explaining the trade-off, without engaging
-      with that reasoning.
-- [ ] It cites only one side. A **source-verifiable** finding needs a `file:line` anchor on the claim
-      *and* on the implementation. A **runtime-verifiable** finding needs the claim's anchor plus
-      reproducible runtime evidence (the steps, the observed request/response) — an implementation
-      line is welcome but not required, and runtime evidence never substitutes for citing the claim.
-- [ ] It treats a listed vendor with no repository trace as a discrepancy rather than an evidence
-      request.
-- [ ] It reads an absent config option as proof the behaviour is off, without checking wrappers,
-      earlier init paths, server-side settings, or the library default.
-- [ ] It attaches a regime name to anything stronger than "may be relevant; applicability
-      unassessed".
-- [ ] It claims a structural test proves runtime behaviour.
