@@ -91,8 +91,8 @@ through. Any endpoint where a repeat costs money, sends a message or creates a d
 The client creates one key per intent (when the checkout opens, not on each click) and reuses it for every
 retry. A different card or amount is a new attempt with a new key, allowed only once the earlier attempt is
 known to have failed. While its outcome is unknown, refuse the new one and look the charge up first: to the
-provider, two keys are two charges. On Stripe, keep one PaymentIntent per order, update its amount if the
-order changed, and confirm it again with the new card.
+provider, two keys are two charges. On Stripe, confirm the order's one PaymentIntent again with the new
+card. A new amount needs a cancel first (`§ Outside calls`).
 
 **What a repeat with the same key does:**
 
@@ -157,12 +157,12 @@ export async function createCharge(
     );
     if (reserved.rows.length === 0) return false; // a repeat of this key
     const order = await tx.query( // a new key: claim the order, so that a second key cannot charge it too
-      `UPDATE orders SET payment_key = $1
-       WHERE id = $2 AND account_id = $3 AND status = 'unpaid' AND payment_key IS NULL RETURNING id`,
-      [key, input.orderId, accountId],
+      `UPDATE orders SET payment_key = $1, status = 'payment_pending'
+       WHERE id = $2 AND account_id = $3 AND amount = $4 AND status = 'unpaid' RETURNING id`,
+      [key, input.orderId, accountId, input.amount],
     );
     if (order.rows.length === 0) // the throw also undoes the insert
-      throw new AppError(ErrorCode.CONFLICT, "This order is already paid or being paid", 409);
+      throw new AppError(ErrorCode.CONFLICT, "This order has changed, or is paid or being paid", 409);
     return true;
   });
   if (!isNew) {
@@ -211,7 +211,8 @@ export async function createCharge(
     );
     if (status === "declined" && closed.rows.length > 0) // free the order for a new key
       await tx.query(
-        `UPDATE orders SET payment_key = NULL WHERE id = $1 AND account_id = $2 AND payment_key = $3`,
+        `UPDATE orders SET payment_key = NULL, status = 'unpaid'
+         WHERE id = $1 AND account_id = $2 AND payment_key = $3 AND status = 'payment_pending'`,
         [input.orderId, accountId, key],
       );
   });
@@ -241,31 +242,50 @@ What makes this hold:
 
 ## Outside calls
 
+```sql
+-- Postgres. The invariant: an order's amount changes only while it is 'unpaid', so the claim freezes it.
+ALTER TABLE orders ADD COLUMN payment_attempt int NOT NULL DEFAULT 0;
+-- reprice: no row means a payment is in progress or done
+UPDATE orders SET amount = $3 WHERE id = $1 AND account_id = $2 AND status = 'unpaid' RETURNING id;
+-- claim
+UPDATE orders SET status = 'payment_pending'
+WHERE id = $1 AND account_id = $2 AND status IN ('unpaid', 'payment_pending')
+RETURNING amount, payment_attempt, payment_intent_id;
+-- attach: a slow request from an earlier attempt gets no row
+UPDATE orders SET payment_intent_id = $4
+WHERE id = $1 AND account_id = $2 AND payment_attempt = $3 AND status = 'payment_pending' RETURNING id;
+-- reopen, only after the intent is cancelled
+UPDATE orders SET status = 'unpaid', payment_intent_id = NULL, payment_attempt = payment_attempt + 1
+WHERE id = $1 AND account_id = $2 AND payment_intent_id = $3 AND status = 'payment_pending' RETURNING id;
+```
+
 ```ts
-// stripe-node 23: record the intent, call with a stable key, record the result
-// markPending: UPDATE orders SET status = 'payment_pending' WHERE id = $1
-//   AND status IN ('unpaid', 'payment_pending') RETURNING payment_intent_id, amount
-const pending = await orders.markPending(order.id);
-if (!pending) return orders.getPaymentResult(order.id); // already paid or cancelled: never move it back
-let intent = pending.payment_intent_id
-  ? await stripe.paymentIntents.retrieve(pending.payment_intent_id) // a repeat reuses the first one
+// stripe-node 23: claim, call with a stable key, attach the result. Each `orders` method is one statement above.
+// Use this or createCharge for an order, never both.
+const claim = await orders.claim(orderId, accountId);
+if (!claim) return orders.getPaymentResult(orderId, accountId); // already paid or cancelled
+const intent = claim.payment_intent_id
+  ? await stripe.paymentIntents.retrieve(claim.payment_intent_id) // a repeat reuses the first one
   : await stripe.paymentIntents.create(
-      { amount: pending.amount, currency: "usd", metadata: { orderId: order.id } },
-      { idempotencyKey: `order:${order.id}` },
+      { amount: claim.amount, currency: "usd", metadata: { orderId } },
+      { idempotencyKey: `order:${accountId}:${orderId}:${claim.payment_attempt}` }, // new after a reopen
     ); // let it throw
-await orders.attachPayment(order.id, intent.id); // stores the id only, not a status
-// The order may change at any time. Read its amount from the database, and again after each update, so that a
-// slow request corrects itself instead of leaving an old total on the intent.
-let amount = await orders.readAmount(order.id);
-while (intent.amount !== amount) {
-  if (intent.status !== "requires_payment_method") // a payment at the old price is under way or done
-    throw new AppError(ErrorCode.CONFLICT, "A payment for this order is already in progress", 409);
-  intent = await stripe.paymentIntents.update(intent.id, { amount });
-  amount = await orders.readAmount(order.id);
+if (intent.amount !== claim.amount) { // some code broke the invariant: never "fix" the intent here
+  logger.error({ orderId, intentId: intent.id }, "payment.amount.mismatch"); // alert on this
+  throw new AppError(ErrorCode.CONFLICT, "This order cannot be paid right now", 409);
 }
-// The order becomes paid in the verified webhook, not here, and only if `amount_received` equals the order's
-// amount: otherwise release nothing and alert a person. Creating an intent moves no money. A server that also
-// confirms it (`confirm: true`) charges, and needs the record and age limit above.
+if (!(await orders.attach(orderId, accountId, claim.payment_attempt, intent.id)))
+  throw new AppError(ErrorCode.CONFLICT, "This order has changed. Please reload", 409);
+// Creating an intent moves no money. The verified webhook marks the order paid, only if `amount_received` equals
+// its amount: otherwise release nothing and alert a person. A server that also confirms the intent
+// (`confirm: true`) charges, and needs the record and age limit above.
+```
+
+```ts
+// Before repricing an order in payment_pending. If Stripe refuses the cancel, the payment stands: let it throw.
+const current = await stripe.paymentIntents.retrieve(intentId);
+if (current.status !== "canceled") await stripe.paymentIntents.cancel(intentId);
+await orders.reopen(orderId, accountId, intentId); // then reprice, and the next claim creates a new intent
 ```
 
 - **Notice failures that do not throw.** `supabase-js` and Resend return `{ data, error }`. A call whose
