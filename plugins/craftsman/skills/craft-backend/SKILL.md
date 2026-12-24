@@ -15,7 +15,7 @@ description: >-
 # Backend Craft
 
 The standard for server code that stays correct when requests are hostile, repeated or half-finished. The framework, ORM, auth provider and error shape come from the project: extend what it
-has instead of adding a second style.
+has, add no second style.
 
 ## Discover first
 
@@ -23,7 +23,7 @@ has instead of adding a second style.
   and cron routes, queue workers, scripts that send or charge. Python: `main.py`, routers,
   Pydantic models.
 - One example each of authentication, validation, an error response, a data call.
-- Which outside services are called; whether any moves money or sends messages.
+- Which outside services are called; which move money or send messages.
 
 ## The request, in order
 
@@ -37,12 +37,13 @@ has instead of adding a second style.
    creates is safe to run twice. → `references/side-effects.md`
 5. **Answer.** Failures return one typed error shape with no internals. → `references/error-contract.md`
 
-When building, follow that order and the project's layout, then try the endpoint: valid, invalid,
+When building, follow that order and the project's layout, then try the endpoint (ask first if
+the user says the code, or a change under review, is not theirs, config files included): valid, invalid,
 no session, another tenant's data, and the same request twice.
 
 Adding, changing or reviewing an endpoint is not complete until `craft-security` → `references/authz.md`
 (authorization) and `craft-db` → `references/access-patterns.md` (tenant scoping) have been applied. That
-covers lists, exports and bulk updates, not only routes that take a record id. In an audit that includes
+includes lists, exports and bulk updates. In an audit that includes
 `craft-security`, that domain applies them, and a record another user or team can read or change today is its
 finding alone. In an audit without it, load both and report each gap here (one inside a database policy, grant, view
 or SQL function is `craft-db`'s when that skill is in the run).
@@ -64,7 +65,7 @@ or SQL function is `craft-db`'s when that skill is in the run).
 
 ## Apps on a hosted backend
 
-A browser app on Supabase, Firebase or Convex has a backend even without a server of its own. The handlers
+A browser app on Supabase, Firebase or Convex has a backend even with no server of its own. The handlers
 are `supabase/functions/*`, SQL functions called with `rpc()`, Firebase functions, or public Convex
 functions. Read `references/auth.md`, "Edge functions and database functions".
 
@@ -98,35 +99,35 @@ Read only the files your applicable items point to.
 
 - 🔴 Money or data is wrong, or a stranger gets in: double charge on retry or double click, unverified
   payment webhook, an unauthenticated handler or action that reads private data or writes, success answered
-  for a failed payment, save or deletion that the user relies on, and an open route with no limiter that
+  for a failed payment, save or deletion the user relies on, and an open route with no limiter that
   spends money per call (SMS, email; login, signup and reset limits are `craft-security`'s).
 - 🟡 Users are degraded or the team is exposed, nothing lost today: invalid input answers 500, internals in
   error bodies, any other false success, a double click that only creates a duplicate record, jobs that
   vanish silently, an unbounded list, a missing limiter elsewhere.
 - 🟢 Hygiene: layering, two error shapes that both work, schedules kept outside code.
 
-Between two levels, choose 🔴 if an outsider can reach data, money or accounts, or data can be lost.
-Otherwise take the lower one.
+Between two levels, choose 🔴 if an outsider can reach data, money or accounts, or data can be lost,
+otherwise the lower one.
 
 ## Audit checklist (for craft-audit)
 
 `craft-audit` turns this list into the `plan.md` todo list. Skip an item that does not apply, with a one-line
-reason in `plan.md` (with no plan file, under "Skipped checks" in your reply).
+reason in `plan.md` (no plan file: under "Skipped checks" in your reply).
 
 Reading rule: open a reference only for an item that applies. Read its opening (down to the Contents list), the sections the item names, its Quick-reject checklist if it has one, and any other section whose heading names something this project has; list the headings with `grep -n '^##' <file>`. A pointer with no § means the whole file. Samples and walkthroughs elsewhere are for building and fixing.
 
 Write findings in the format defined in
-craft-audit `workspace.md`, "Canonical findings.md emission format", which is the authority:
+craft-audit `workspace.md`, "Canonical findings.md emission format", the authority:
 
 `## <scopeLabel>-BE-<NNN> · severity <🔴|🟡|🟢> · status <open|fixed|regressed|wontfix (reason)|fixed (merged into <ID>)>`
 
-Fields in this order, with these exact labels: `**What breaks (plain language):**` · `**Technical:**` ·
+Fields in this order, with exact labels: `**What breaks (plain language):**` · `**Technical:**` ·
 `**Fix:**` · `**Fingerprint:**` · `**Last-checked:**`, then optional `**Confidence:**`
 (`verified | inferred | unverified-from-repo`, absent means `verified`), then optional
-`**Deployment-state:**` when the fix only counts once it is live, then optional `**Fix-attempt:**`, written by whoever implements the fix (craft-fix or a person), never by an audit. Number NNN per scope and domain.
+`**Deployment-state:**` when the fix counts only once live, then optional `**Fix-attempt:**`, written by whoever implements the fix (craft-fix or a person), never by an audit. Number NNN per scope and domain.
 
-- One finding per defect: list the first five places, then a count. Different defects in one file are
-  separate findings.
+- One finding per defect: list the first five places, then a count. Different defects in one file stay
+  separate.
 - A serious problem that belongs to another domain gets no finding here. Name it with file, line and
   consequence under "Seen outside this domain" in your reply, never in `findings.md`, unless an item makes it yours.
 - A finding needs a consequence for a user or the owner at the project's current stage, shown in the repo.

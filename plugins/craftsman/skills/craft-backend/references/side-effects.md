@@ -91,8 +91,8 @@ through. Any endpoint where a repeat costs money, sends a message or creates a d
 The client creates one key per intent (when the checkout opens, not on each click) and reuses it for every
 retry. A different card or amount is a new attempt with a new key, allowed only once the earlier attempt is
 known to have failed. While its outcome is unknown, refuse the new one and look the charge up first: to the
-provider, two keys are two charges. On Stripe, keep one PaymentIntent per order and confirm it again with the
-new card.
+provider, two keys are two charges. On Stripe, keep one PaymentIntent per order, update its amount if the
+order changed, and confirm it again with the new card.
 
 **What a repeat with the same key does:**
 
@@ -204,13 +204,16 @@ export async function createCharge(
   // 3. Record the result outside the try. If this write fails, the row stays pending and a repeat
   //    runs step 2 again with the same provider key.
   await db.transaction(async (tx) => {
-    await tx.query(
+    const closed = await tx.query(
       `UPDATE idempotency_records SET status = $4, response = $5
-       WHERE account_id = $1 AND operation = $2 AND key = $3 AND status = 'pending'`,
+       WHERE account_id = $1 AND operation = $2 AND key = $3 AND status = 'pending' RETURNING key`,
       [...id, status, JSON.stringify(outcome)],
     );
-    if (status === "declined") // free the order for a new key
-      await tx.query(`UPDATE orders SET payment_key = NULL WHERE id = $1 AND payment_key = $2`, [input.orderId, key]);
+    if (status === "declined" && closed.rows.length > 0) // free the order for a new key
+      await tx.query(
+        `UPDATE orders SET payment_key = NULL WHERE id = $1 AND account_id = $2 AND payment_key = $3`,
+        [input.orderId, accountId, key],
+      );
   });
   return outcome;
 }
@@ -229,9 +232,11 @@ What makes this hold:
   may never resolve one.
 - **Keep the record longer than a client can retry,** then delete `complete` and `declined` rows on a
   schedule, or the table grows without limit. Do not delete pending rows.
-- **The key guards one attempt, not the order.** `orders.payment_key` is the lasting guard: at most one payment per
-  order that is pending or paid. Another key is refused until a known decline, or the reconciliation job when
-  it finds no charge, clears it.
+- **The key guards one attempt, not the order.** `orders.payment_key` is the lasting guard: at most one
+  payment per order that is pending or paid. Only a known failure clears it. The reconciliation job may do so
+  when the lease has expired and the provider reports the attempt failed or cancelled: it closes the row and
+  clears the claim in one transaction, as step 3 does, with `lease_until < now()` in the first update. Finding
+  no charge is not proof, because the request may still be on its way. Past the age limit, a person decides.
 - **No secrets in the stored response.** Store only what the client receives.
 
 ## Outside calls
@@ -242,13 +247,18 @@ What makes this hold:
 //   AND status IN ('unpaid', 'payment_pending') RETURNING payment_intent_id
 const pending = await orders.markPending(order.id);
 if (!pending) return orders.getPaymentResult(order.id); // already paid or cancelled: never move it back
-const intent = pending.payment_intent_id
+let intent = pending.payment_intent_id
   ? await stripe.paymentIntents.retrieve(pending.payment_intent_id) // a repeat reuses the first one
   : await stripe.paymentIntents.create(
       { amount: order.amount, currency: "usd", metadata: { orderId: order.id } },
       { idempotencyKey: `order:${order.id}` },
     ); // let it throw
 await orders.attachPayment(order.id, intent.id); // stores the id only, not a status
+if (intent.amount !== order.amount) { // the order changed after the intent was created
+  if (intent.status !== "requires_payment_method") // a payment at the old price is under way or done
+    throw new AppError(ErrorCode.CONFLICT, "A payment for this order is already in progress", 409);
+  intent = await stripe.paymentIntents.update(intent.id, { amount: order.amount });
+}
 // The order becomes paid when the verified webhook says so, not here. Creating an intent moves no money. A
 // server that also confirms it (`confirm: true`) charges, and needs the record and age limit above.
 ```
