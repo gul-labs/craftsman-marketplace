@@ -149,7 +149,9 @@ any Deployment-state is `active` or `not-applicable`.
 A subagent does not know this file. Add to each worker's message (the brief file stays as shipped; write what is long once to `<workspace>/rerun-brief.md` and name that path):
 
 - the path of the earlier `findings.md`;
-- Part 2 above, copied verbatim, and Part 1.5 for any finding it wants to close;
+- Part 2 above, copied verbatim, and Part 1.5 for any finding it wants to close, with the
+  `remediation-reviews.md` template copied from `workspace.md` (the brief tells workers not to open
+  that file);
 - the instruction to load its domain skill first and use the current checklist. New checklist items
   run as first-time checks, and what they find is new.
 

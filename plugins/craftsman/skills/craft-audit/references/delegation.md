@@ -54,8 +54,8 @@ findings gate.
    Add only what that one worker needs, such as a routed "Seen outside this domain" line.
 
 Copy both files afresh on every run and leave the brief as shipped: what differs between runs and
-between workers goes in the message. If workers cannot read files they were not sent, send the brief
-and the format section in full.
+between workers goes in the message. If workers cannot read files they were not sent, send the brief,
+the format section and `discovery.md` in full.
 
 For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each worker's message.
 
@@ -64,7 +64,8 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
 1. Confirm the files exist, and run the findings gate on them (`findings-gate.md`).
 2. Update that pair's row in the tracker.
 3. Do not check "Seen outside this domain" lines yourself: the domain that owns a line answers for it.
-   When the last worker of the last wave has returned, group the lines by owning domain and send each
+   When every worker has returned and the discovery review has answered (a worker that review adds
+   returns first too), group the lines by owning domain and send each
    owning worker its lines in one follow-up:
 
    ```
