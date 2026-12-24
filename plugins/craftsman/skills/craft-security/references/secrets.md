@@ -27,12 +27,15 @@ that got out.**
 
 ## A key leaked: what to do now
 
-1. **Replace it at the provider first.** Create a new key, deploy it, confirm the app works, then revoke
-   the old one. If money or customer data is reachable with it, revoke at once and accept a short
-   outage. Deleting the commit, the message or the variable does not help: assume it was copied.
+1. **Replace it at the provider first.** If money or customer data is reachable with it, revoke it at once
+   and accept an outage. If the app itself gives the key out (browser code, a public-prefixed variable, a
+   log line, a value written in the source), fix that before a new key goes in, or the new one leaks the
+   same way; if the fix will take a while, revoke now. Then create a new key, deploy it, confirm the app
+   works, and revoke the old one if you have not yet. Deleting the commit, the message or the variable does
+   not help: assume it was copied.
 2. **Check what it was used for:** the provider's usage log, billing, and new users or keys created
    with it.
-3. **Close the path it leaked by**, and scan the rest of the repo and its history for others.
+3. **Close the path it leaked by** if step 1 did not, and scan the rest of the repo and its history for others.
 4. **Clean the history only after rotation,** and only with the owner's yes. Rewriting history breaks
    every clone and does not un-leak anything.
 
@@ -93,8 +96,10 @@ after you change it.
   emits that finding, so name it under "Seen outside this domain" (run alone, report it); rotating the
   key is still this skill's work.
 - **Scan the repo and its history** with the scanner the project has (gitleaks, trufflehog), with
-  output redacted, or rely on the host's push protection. If no scanner is installed, search for known
-  key prefixes, list only file and line, and mark the finding `inferred`.
+  output redacted. The host's push protection does not replace this: it checks new pushes only, and can be
+  bypassed. GitHub's own secret scanning does read the whole history, on repositories that have it (verified
+  2026-12). If no scanner is installed, search for known key prefixes, list only file and line, and mark
+  the finding `inferred`.
 - **Any secret found in history is treated as leaked** → the steps above.
 
 ---
@@ -137,8 +142,8 @@ Flag with `file:line` and the variable name, never the value:
 
 | Pattern | Fix |
 | --- | --- |
-| Secret behind a public prefix, or reachable from client code | Rotate it; move the call to the server |
-| Secret hardcoded in source or committed `.env` | Rotate; move to the store; then consider history |
+| Secret behind a public prefix, or reachable from client code | Move the call to the server; rotate the key |
+| Secret hardcoded in source or committed `.env` | Move to the store; rotate; then consider history |
 | Fallback value for a signing secret | Remove it; fail at startup |
 | Check skipped when its secret is missing | Fail closed |
 | Real values in `.env.example` | Placeholders; rotate |

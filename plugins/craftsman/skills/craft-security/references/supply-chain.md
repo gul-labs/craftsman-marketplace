@@ -94,8 +94,9 @@ link in `plan.md`, or in the reply under "Skipped checks" when there is none.
 
 - **Critical and high block the merge** unless a written note shows the vulnerable code can't be
   reached. **Moderate and low** get a ticket with an owner and a date.
-- **Reachability beats the score.** A critical in a build-only tool can wait. A moderate on the path
-  that handles strangers' input may not.
+- **Reachability beats the score.** A critical in a build-only tool can wait only when that note shows
+  the flaw can't be reached in CI either: build tools run beside CI's secrets and write what you ship. A
+  moderate on the path that handles strangers' input may not wait.
 - **No fix available:** force a fixed transitive version, replace the package, or accept the risk in
   writing. Where the override goes: `overrides` in `package.json` (npm), `resolutions` (Yarn),
   `overrides` in `pnpm-workspace.yaml` (pnpm 11+, which ignores the old `pnpm` block in `package.json`;
@@ -129,12 +130,14 @@ link in `plan.md`, or in the reply under "Skipped checks" when there is none.
 
 1. **Find the exact version in the lockfile** and in its git history, and compare it with the advisory.
    A range that could have matched is not proof; an install during the bad window may be.
-2. **If it was installed, treat that machine or runner as exposed.** Rotate every secret it could read,
-   CI and cloud tokens first → `secrets.md`. Do that from a clean machine.
-3. **Pin a known good version,** delete caches and `node_modules`, reinstall from the lockfile, rebuild
-   and redeploy.
-4. **Look for what it left:** unknown workflow files, new repository secrets or tokens, and packages
-   published from your account.
+2. **If it was installed, treat that machine or runner as exposed.** Pause CI and deploys. If the live build
+   contains it, roll back to a build from before. From a clean machine, rotate every secret it could read,
+   CI and cloud tokens first → `secrets.md`: revoke the old values now, expect an outage, and hold the new
+   ones back until step 3 is done.
+3. **Look for what it left:** unknown workflow files, new repository secrets or tokens, and packages
+   published from your account. Remove it with the owner's yes, or it can steal the new secrets too.
+4. **Pin a known good version,** delete caches and `node_modules`, reinstall from the lockfile on a clean
+   machine or a fresh runner, then add the new secrets, rebuild and redeploy.
 
 ---
 
@@ -143,9 +146,11 @@ link in `plan.md`, or in the reply under "Skipped checks" when there is none.
 The pipeline holds deploy keys, so whoever can run code in it owns production. Read
 `.github/workflows/*.yml` (or the equivalent):
 
-- **`pull_request_target` that checks out or runs the pull request's code is 🔴** on a public repo: any
-  stranger's pull request can take the secrets. The same applies to `workflow_run` jobs that run
-  artifacts or restore caches from untrusted pull requests.
+- **`pull_request_target` that runs the pull request's code is 🔴** on a public repo: any stranger's pull
+  request can take the secrets. Installing its dependencies, building, testing, or a tool that loads its
+  config from the checkout all count as running. The same applies to `workflow_run` jobs that run artifacts or
+  restore caches from untrusted pull requests. A checkout whose files are only read exposes no secret by
+  itself: 🟡, because one added build step would.
 - **Untrusted text in a script** (`${{ github.event.pull_request.title }}` inside `run:`) lets a title
   or branch name run commands. Hand it over through an `env:` entry and quote it.
 - **Pin third-party actions to a full commit SHA.** Tags can be moved to malicious code. GitHub's own
@@ -182,8 +187,8 @@ Reported as exposure to resolve, never as a legal conclusion.
 - **AGPL is the one that can reach a hosted product.** If you *modify* an AGPL program and let users
   interact with it over a network, its section 13 requires offering them the source. Whether linking an
   unmodified AGPL library into your own server counts is a question for a lawyer.
-- **GPL matters when you ship the code to someone:** a mobile or desktop app, a binary, a browser
-  bundle. Used only on your own server it is usually lower risk.
+- **GPL and AGPL both matter when you ship the code to someone,** modified or not: a mobile or desktop app,
+  a binary, a browser bundle. GPL used only on your own server is usually lower risk.
 - MIT, Apache-2.0, BSD and ISC need no action beyond keeping notices.
 - **On a hit:** replace the package, isolate it as a separate service, or get advice.
 
@@ -207,4 +212,4 @@ Flag with `file:line` and the fix:
 | `pull_request_target` runs pull-request code | Use `pull_request`; keep secrets out of it |
 | Third-party action pinned by tag | Full commit SHA |
 | Workflow with write permissions by default | Read-only at the top; widen per job |
-| AGPL in server code, or GPL in shipped code, with no plan | List licenses as above; replace, isolate or get advice |
+| AGPL in server code, or AGPL or GPL in shipped code, with no plan | List licenses as above; replace, isolate or get advice |

@@ -122,9 +122,10 @@ Read `supabase/migrations/*.sql` in order and work out the final state of each t
   where the repo does not settle it, the finding is `unverified-from-repo`. A loose policy that
   also lets `anon` in (no `to` clause, `to public` or `to anon`) is then still the leak, where `anon` holds a
   grant on the table.
-- **RLS protects rows, not columns.** If users may update their own `profiles` row and that row holds
-  `role`, `plan` or `credits`, they can make themselves admin or upgrade for free. Move those columns
-  to a table users can't write, or revoke table-wide `update` and grant it on the safe columns only.
+- **RLS protects rows, not columns.** If users may insert or update their own `profiles` row and that row
+  holds `role`, `plan` or `credits`, they can make themselves admin or upgrade for free. Move those columns
+  to a table users can't write, or revoke table-wide `insert` and `update` and grant each on the safe
+  columns only, so a new row gets the column defaults for the rest.
 - **No decision rests on `user_metadata`**, because users can edit it. Use `app_metadata` or a
   membership table.
 - **Views and functions can skip RLS.** A view over rows that are not meant to be public, which `anon` or `authenticated` can read, needs `security_invoker = true` (Postgres 15+) or a filter on the caller in its own query; one only a server role can read needs neither, but the route that returns its rows is still traced like any other query: it must scope them to the caller. A
@@ -137,7 +138,8 @@ Read `supabase/migrations/*.sql` in order and work out the final state of each t
   Private files need a private bucket and policies on `storage.objects` that check the owner.
 - **Edge Functions** (`supabase/functions/`) are ordinary handlers. One that uses the secret or
   `service_role` key skips RLS, so it must check the caller and filter by them. `verify_jwt = false` in
-  `config.toml` is right for signed webhooks and public endpoints only.
+  `config.toml` is right for a public endpoint, a signed webhook, or a function whose own code verifies the
+  caller (a user token or a secret key). Read the handler before you report it.
 - **Keys.** The public key (`sb_publishable_…`, or the legacy `anon` key) in browser code is expected.
   The secret key (`sb_secret_…`, or legacy `service_role`) reachable from client code is 🔴 → `secrets.md`.
 
@@ -163,8 +165,9 @@ default grants, which Supabase changed during 2026 (verified 2026-12; check the 
 
 **Fixing it.** Turning RLS on with no policy blocks the app, so ship the policies in the same
 migration and exercise the signed-in screens on a test project first. **Prove it** there too: signed in
-as user A with the public key, request and update user B's row and expect nothing back. Don't probe the
-production database.
+as user A with the public key, request user B's row and expect nothing back. Then try to update it, and
+read the row again as user B to confirm it did not change: a Supabase update returns no rows by default,
+even when it worked. Don't probe the production database.
 
 ---
 
@@ -320,7 +323,7 @@ Flag with `file:line` and the fix:
 | --- | --- |
 | Table with private data in an exposed schema, RLS off | Turn it on and add owner policies in the same migration |
 | `using (true)` or "signed in" policy on private data | Compare the row's owner or tenant with the caller |
-| User-writable row holds `role`, `plan` or `credits` | Move them to a table users can't write, or grant column updates |
+| User-writable row holds `role`, `plan` or `credits` | Move them to a table users can't write, or grant inserts and updates on the safe columns only |
 | Permission checked only in global middleware, Proxy or on the page (a login check only there: `missing-authn`; a route guard that loads the record and checks its owner is a handler-level check, not this row) | Authorize the object in the handler or Server Action |
 | Query by client id with no owner or tenant filter, where no caller check and no row-level security stops it (one a handler-level caller check still stops is `craft-db`'s structural finding; one only global middleware or Proxy stops is the row above) | Scope by the session's user or tenant |
 | Tenant id from body or header used as the authority | Use the session's tenant, or verify membership |

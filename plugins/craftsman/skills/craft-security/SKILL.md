@@ -207,7 +207,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       OIDC could replace (`long-lived-deploy-token`) →
       `references/supply-chain.md § The CI pipeline`
 - [ ] **Licenses.** List them if dependencies are installed, otherwise read the `license` fields in
-      `package-lock.json`, otherwise record as skipped. Flag AGPL in server code and GPL in anything
+      `package-lock.json`, else record as skipped. Flag AGPL in server code, AGPL or GPL in anything
       shipped to users, with no plan (`license-conflict`) → `references/supply-chain.md § License risk`
 - [ ] **Deletion.** A path exists and gives every related table an outcome (deleted, anonymized, or kept
       with a reason), and covers files and vendors. Flag leftovers (`no-deletion-path`,

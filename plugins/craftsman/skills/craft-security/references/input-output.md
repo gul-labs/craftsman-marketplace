@@ -58,7 +58,9 @@ finding.
   JSON written into a `<script>` tag (escape `<`).
 - **User HTML goes through DOMPurify** with an allow-list before it is rendered.
 - **Check the protocol before a user value becomes `href`, `src` or `formAction`.** Parse with
-  `new URL(value, base)` and allow `http`, `https`, `mailto` and `tel`. `javascript:` runs on click.
+  `new URL(value, base)` and allow `http`, `https`, `mailto` and `tel`. `javascript:` runs on click. For a
+  form target or a script's `src` that is not enough: a stranger's `https` address would receive what the
+  user submits, or run its code in your page. Allow only exact origins you list.
 - **`window.open()` to an untrusted URL needs `noopener`.** Links with `target="_blank"` get it
   automatically in current browsers, so don't flag them.
 - **Return chosen fields only.** A whole database row passed to a response, or as a prop to a client
@@ -179,7 +181,7 @@ Flag with `file:line` and the fix:
 | --- | --- |
 | Request data used without a server-side schema | Parse at the edge with an allow-list |
 | Unsanitized user HTML rendered as HTML | Remove it, or DOMPurify with an allow-list |
-| User value in `href` or `src` with no protocol check | `new URL()` plus an allow-list |
+| User value in `href`, `src` or `formAction` with no protocol check | `new URL()` plus an allow-list; listed origins only for a script or form target |
 | SQL built from strings with input | Bind values; allow-list identifiers |
 | User object reaches a Mongo query | Validate to a string; `sanitizeFilter: true`; reject `$` keys |
 | Whole row returned or handed to a client component | Select explicit fields |
