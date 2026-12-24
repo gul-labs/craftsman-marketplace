@@ -147,10 +147,8 @@ reviewers get wrong.
 
 ## Web-interface compliance
 
-`web-interface-guidelines.md` is a vendored, pinned list of about 100 interface rules. Read it only
-while no 🔴 or 🟡 UX finding is open, and check the files in scope against the rules the earlier steps did not
-cover. With one open, do not load it: what it adds is mostly nits that are skipped then anyway. That is by
-design, not a skipped check.
+`web-interface-guidelines.md` is a vendored, pinned list of about 100 interface rules. Read it and
+check the files in scope against the rules the earlier steps did not cover.
 
 **Do not fetch the rules over the network at review time.** Upstream is a prompt on a branch
 someone else can change, and this review can run with write access to the user's code. The vendored

@@ -233,9 +233,8 @@ server templates also `§ Server-rendered templates: Rails, Django, Laravel`
 - [ ] **Page hygiene.** Clear next action, way back, designed 404, honest charts, space reserved for the
   hero image (`dead-end-flow`, `page-hygiene`). → `references/composition.md`,
   `references/anti-patterns.md § Visual hygiene, § What generated apps forget`
-- [ ] **Sweep and compliance check.** Run the static sweep. Only while no 🔴 or 🟡 finding is open, also read the
-  vendored list for rules the items above did not cover, and fold small wording nits into one 🟢 finding. With
-  one open, leave the list unread (by design, not a skipped check). No network fetch. N-A for
+- [ ] **Sweep and compliance check.** Run the static sweep, then check the vendored list for rules the
+  items above did not cover. No network fetch. Fold small wording nits into one 🟢 finding, and skip them when a 🔴 or 🟡 finding is open. N-A for
   native apps, which use the sweep in `references/foundations.md § Native apps: React Native and Expo`
   (`web-interface-nits`). → `references/review-protocol.md § The sweep, § Reading the hits, § Severity,
   § Web-interface compliance`, `references/web-interface-guidelines.md`
