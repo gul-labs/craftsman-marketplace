@@ -193,7 +193,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       (`permissive-cors`) → `references/headers-cors.md § Check what is really sent, § Content-Security-Policy, § HSTS, § The supporting headers, § CORS: deny by default, § Strict-dynamic and report-only rollout`
 - [ ] **Framework advisories.** Take the installed framework and React versions from the lockfile and
       compare them with the vendor's advisory page, opened today; check the major is still
-      supported (`vulnerable-framework`). No lockfile or an open range, page opened: judge by the range and mark
+      supported (`vulnerable-framework`). No lockfile, page opened: judge by the range and mark
       `inferred`. An advisory check that could not run (this page, the scanner) is a skipped
       check, not a finding: record the command or page in `plan.md`, or the reply →
       `references/supply-chain.md § Framework security advisories`

@@ -81,9 +81,10 @@ know whether certain fixes held, use its targeted verification mode.
 
 **1. Set up the workspace.** → `references/workspace.md`
 
-- **If the user asked for no changes:** do steps 2 and 3 in chat only. Say what the project is, which
-  domains apply, and the few most serious things already visible. Call it a preview, not an audit, and
-  ask permission to create the workspace for the full run.
+- **If the user asked for no changes:** do steps 2 and 3 in chat only, without the `git fetch`. Say
+  that the remote was not refreshed, what the project is, which domains apply, and the few most serious
+  things already visible. Call it a preview, not an audit, and ask permission to create the workspace
+  for the full run.
 - **Fresh run:** tell the user in two or three sentences what will be audited, that results go in a
   git-ignored `.craftsman/` folder (they can choose to commit it), and that they will get a grade and
   a short ordered list. Create the folder, add the ignore entry, confirm the ignore works, and write

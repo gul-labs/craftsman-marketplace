@@ -39,6 +39,9 @@ the findings committed, that is their choice. Offer it, but default to ignored.
 claim it before they write and both respect it, because two writers would overwrite each other's
 findings.
 
+- **Before claiming it:** if `.craftsman`, or any path the run is about to write, is a symbolic link
+  (`find .craftsman .gitignore -type l` lists them), stop and tell the user, because the write could
+  land outside the project.
 - **Contents:** the skill name, date, time, a session label unique to this run and the current step.
   Refresh it at the start of each step, reading it first: if the label is not yours, another run has
   taken over, so stop and tell the user.
@@ -368,9 +371,10 @@ list it in the reply under "Stated, not checked". The rest go in one 🟢 findin
 `class=unconfirmed-dashboard-settings`, `resource=app-wide`, `**Confidence:** unverified-from-repo`,
 listing each setting and where to look. Raise it only when the domain skill names a higher level for one
 of them and the repo gives a reason to doubt it. Compliance lists its outside-the-repo checks under
-`human-checks`.
+`human-checks`, except one its own skill rates 🟡, which is a separate finding with its own class.
 
-**No lockfile, or a `latest` or open version range:** judge by the range. If any version it allows is
+**No lockfile that pins the version:** judge by the range in the manifest (`latest` included); with a
+lockfile, use the version it pins. If any version the range allows is
 affected, report it `inferred` and say the installed version is unknown. The missing lockfile itself is
 one security finding.
 

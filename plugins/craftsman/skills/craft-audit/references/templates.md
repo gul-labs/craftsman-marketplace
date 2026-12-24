@@ -226,7 +226,8 @@ The tracker fills up in three stages:
 `open · fix-attempted <YYYY-MM-DD> · verification due <YYYY-MM-DD>`, and `verification overdue
 <YYYY-MM-DD>` once the date has passed; a `regressed` finding keeps that word in place of `open`.
 `craft-fix` updates this cell. It is display only: counts and grades treat the finding as still `open`
-or `regressed` until a re-run resolves it.
+or `regressed` until a re-run resolves it. When a re-run sees the defect again, the cell goes back to
+plain `open` or `regressed` and the Verification follow-up row goes, or `craft-fix` would keep skipping it.
 
 **Cross-cutting.** Merging happens only here. Each finding keeps its own ID, fingerprint and status in
 its own file, and "rolled up under" is not a status. Leave the section out if nothing was merged.

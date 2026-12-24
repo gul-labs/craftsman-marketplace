@@ -8,7 +8,7 @@ guard the pipeline.**
 > `craft-frontend` → `performance.md`. Pipeline structure and deploy steps are `craft-infra` →
 > `ci-cd.md`.
 
-Offline, with no lockfile or a version range such as `latest`, the advisory check is a skipped check,
+Offline with no lockfile, the advisory check is a skipped check,
 not an `inferred` finding.
 
 ---

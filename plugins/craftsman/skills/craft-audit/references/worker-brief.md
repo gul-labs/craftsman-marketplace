@@ -28,9 +28,11 @@ Do:
 1. Write WORKSPACE/audits/SCOPE/DOMAIN/plan.md. It starts with `# <Domain> Audit Plan — SCOPE` and the
    same `> Generated:` line as findings.md. Under `## From discovery`, list as `- [ ]` items what
    discovery.md shows for this domain: the capabilities present (and the checklist sections that
-   cannot apply, with reasons), and each invariant whose owning domain is DOMAIN, to be checked at
-   every call site. Under `## Checklist`, list the skill's "Audit checklist (for craft-audit)" items,
-   fitted to this project. If the file already exists, add what it lacks.
+   cannot apply, with reasons), each invariant whose owning domain is DOMAIN, to be checked at
+   every call site, and, for content or configuration defects, the contract, fixture, seed, generator
+   or prompt to trace them to, with every surface generated from it. Under `## Checklist`, list the
+   skill's "Audit checklist (for craft-audit)" items, fitted to this project. If the file already
+   exists, add what it lacks.
 2. Work through the plan. Tick each item you checked. Leave a skipped item unticked and end its line
    with "(skipped — reason)". If an item needs a tool you cannot run, use the evidence you can read
    and mark the finding "inferred", or skip the item.
