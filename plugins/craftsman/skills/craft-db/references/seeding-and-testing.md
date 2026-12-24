@@ -109,6 +109,7 @@ export const testDb = drizzle(testPool, { schema })
 
 ```ts
 // tests/helpers/withTestTransaction.ts — vitest, Drizzle 0.45, node-postgres
+import { sql } from 'drizzle-orm'
 import { testDb } from './db'
 type TestTx = Parameters<Parameters<typeof testDb.transaction>[0]>[0]
 type TestFn = (tx: TestTx) => Promise<void>
@@ -118,6 +119,8 @@ export async function withTestTransaction(fn: TestFn): Promise<void> {
   try {
     await testDb.transaction(async (tx) => {
       await fn(tx)
+      // A rollback never checks deferred constraints, and hides a statement error the callback swallowed.
+      await tx.execute(sql`set constraints all immediate`)
       // Only this private sentinel is expected; callback and rollback errors must fail the test.
       throw expectedRollback
     })
@@ -213,7 +216,7 @@ is no session-lock module) may be marked *n/a* with a one-line reason.
 | T4 | `db-forbidden-patterns` | Lint rules (typed where needed). No `postgres`/`drizzle-orm/postgres-js` import; no `pipeline: true`; no `db.transaction`/`pool.connect` outside the helper modules; no named `.prepare(`; no SQL `SET <guc>` other than `SET LOCAL`/`SET CONSTRAINTS`/`SET TRANSACTION`; no `set_config(…, false)`; no `pg_advisory_lock` or `pg_try_advisory_lock` outside the session-lock module. Scope: runtime source; migrations and scripts listed as exclusions | lint | `quality:ci` |
 | T5 | `db-transaction-helper` | Pool acquisition is inside the deadline, including a late-checkout cleanup test; per-transaction settings apply; callback throw preserves the original error and the mutation is absent after confirmed cleanup; a failed rollback keeps `rollbackError`; a pre-COMMIT timeout prevents commit and destroys the client on PG ≥ 17 and older versions; a fault in the callback-to-COMMIT gap is conservatively unknown; a sent COMMIT with a lost or locally timed-out reply is unknown even through Drizzle's `cause` chain; server-reported `40001`/`40P01` or deferred constraint rejection is a known abort; nested `tx.transaction()` rolls back to its savepoint without affecting the outer transaction | loopback PG plus fault injection | `quality:full` |
 | T6 | `db-migrations` | The exact registered chain applies from zero with the real runner, including non-transactional steps, with no SQL rewritten for the test. The runner sets its session timeouts before `BEGIN` | loopback PG | `quality:full` |
-| T7 | `db-resilience` | Run with pool `max: 1`, so "the next query" can only succeed on a replacement client. (a) `pg_terminate_backend` mid-transaction returns `true`; the transaction rejects; its mutation is absent; the old backend PID is gone from `pg_stat_activity`; no uncaught exception after an event-loop turn; the next query succeeds on a new PID. (b) A deadline-expired client is never reused (a new PID, and the old one gone). (c) A 20-query `Promise.all` burst on the pool, concurrent with transactions, completes with ≤ 1 query in flight per socket. (d) If a session-lock module exists, connection loss aborts the protected operation | loopback PG | `quality:full` |
+| T7 | `db-resilience` | Run with pool `max: 1`, so "the next query" can only succeed on a replacement client. (a) `pg_terminate_backend` mid-transaction returns `true`; the transaction rejects; its mutation is absent; the old backend PID is gone from `pg_stat_activity`; no uncaught exception after an event-loop turn; the next query succeeds on a new PID. (b) A deadline-expired client is never reused (a new PID, and the old one gone). (c) A 20-query `Promise.all` burst on one checked-out client, concurrent with transactions, completes with ≤ 1 query in flight per socket. (d) If a session-lock module exists, connection loss aborts the protected operation | loopback PG | `quality:full` |
 | T8 | `db-budget` | Each runtime's pool `max` × instance ceiling fits the recorded pooler client limit and adopted safety budget (50% initial target, or a measured explicit project decision) | unit | `quality:ci` |
 
 The migration drift check (`drizzle-kit generate` produces no diff) and a
@@ -262,7 +265,10 @@ it('connection loss mid-transaction rejects, persists nothing, and the pool reco
 
 **T7(c), counting queries in flight.** Put a tiny TCP proxy between the pool
 and Postgres. It counts frontend `Parse`/`Query` messages against backend
-`ReadyForQuery` per socket and records the maximum. Anything above 1 means the
+`ReadyForQuery` per socket and records the maximum, counting from after the first
+`ReadyForQuery` (the startup handshake sends one with no query). The burst runs on one
+checked-out client: through `pool.query` each call holds its own client, so the count is 1
+with pipelining on as well. Anything above 1 means the
 driver pipelined. The same counter, pointed at an in-process fake wire server,
 makes a fast unit-level variant that needs no database.
 

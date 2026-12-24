@@ -221,7 +221,8 @@ A query with no limit can hold a connection forever. Behind a transaction pooler
 or with a plain `SET` may be dropped, or may reach another client. Check any setting with
 `SHOW statement_timeout` through the pooler itself. What works:
 
-1. **Role defaults,** applied by the owner role in a committed migration, so a rebuilt or replaced
+1. **Role defaults,** applied in a committed migration by a superuser, or by a role with `CREATEROLE` and
+   `ADMIN` on the runtime role (it has that on roles it created; a role that only owns the database is refused), so a rebuilt or replaced
    database keeps them:
    ```sql
    -- Postgres
@@ -247,6 +248,27 @@ a worker role when its limits differ.
 finding. Other projects can use their ORM's transaction function and need this only when a transaction
 must have a deadline for the whole operation or an honest answer about an uncertain COMMIT.
 
+One exception for those other projects: Drizzle's `db.transaction` on a `pg` pool that sets `query_timeout`.
+When that client-side limit fires, `pg` drops the queued `ROLLBACK` and Drizzle hands the connection back
+still inside the transaction. The next request's writes on it report success and are lost when the
+connection closes (tested on drizzle-orm 0.45, pg 8.23). Check the client out and destroy it on failure:
+
+```ts
+// node-postgres + Drizzle 0.45, for a pool that sets query_timeout and does not use the helper below
+type Tx = Parameters<Parameters<ReturnType<typeof drizzle>['transaction']>[0]>[0]
+export async function inTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  const client = await getPool().connect()
+  let failed = true
+  try {
+    const result = await drizzle(client).transaction(fn)
+    failed = false
+    return result
+  } finally {
+    client.release(failed) // true closes the connection, so it never serves the next request
+  }
+}
+```
+
 What it guarantees, and what it does not:
 
 - **Use only `tx` inside the callback.** A `getDb()` call there needs a second connection. At `max: 1` it
@@ -257,6 +279,9 @@ What it guarantees, and what it does not:
 - **Callers see the original error.** ORMs often throw the rollback failure instead, which hides the
   cause. Here it is attached as `rollbackError`. If the deadline wins while rollback is pending, the
   rollback result cannot be reported.
+- **A swallowed statement error still fails the transaction.** A callback that catches a failed statement
+  and returns normally would otherwise be told "committed" when Postgres rolled everything back (Drizzle's
+  own `transaction` does that). The helper's last statement makes it throw `25P02` instead.
 - **A deadline before COMMIT prevents the commit.** The server may need a moment to notice the
   disconnect, so tests check that the change is absent.
 - **After COMMIT may have been sent, a failure means "unknown".** The helper may say unknown when nothing
@@ -310,7 +335,7 @@ export async function withTransaction<T>(
   if (!Number.isFinite(deadlineMs) || deadlineMs <= 0) throw new RangeError('deadlineMs must be positive')
   const controller = new AbortController()
   const deadlineAt = Date.now() + deadlineMs          // includes time waiting for a pool client
-  let phase: 'acquiring' | 'running' | 'commit-possible' = 'acquiring'
+  let phase = 'acquiring' as 'acquiring' | 'running' | 'commit-possible' // `as`: tsc does not see the callback's assignment
   let original: unknown                                  // the error fn threw, before any rollback failure
   let hasOriginal = false
   let failed = false
@@ -340,6 +365,8 @@ export async function withTransaction<T>(
           await tx.execute(sql`select set_config('transaction_timeout', ${String(deadlineMs)}, true)`)
         }
         const result = await fn(tx, controller.signal)
+        // If fn caught a failed statement and returned, Postgres answers COMMIT with ROLLBACK and no error.
+        await tx.execute(sql`select 1`) // fails with 25P02 then, so that is never reported as success
         if (Date.now() >= deadlineAt) throw new TransactionDeadlineError(`exceeded ${deadlineMs}ms`) // roll back, don't commit late
         // Drizzle sends COMMIT after this callback returns. Treat this boundary
         // conservatively: a timeout here may be a false unknown, never a false rollback.

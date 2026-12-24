@@ -39,7 +39,7 @@ These references assume PostgreSQL. Differences (verified 2026-12; check the ven
 | **Firebase, Convex** | SQL, migration and pooling items are N-A. Backups, retention, atomic writes and declared indexes (`firestore.indexes.json`, the Convex schema) still apply. Access rules (`firestore.rules`, Convex function checks) go to `craft-security` |
 | **PlanetScale (MySQL)** | `prisma db push` to a branch plus a reviewed deploy request is the vendor workflow: reviewed. Foreign keys are off unless enabled: with `relationMode = "prisma"`, require an index on every relation column and an orphan check |
 | **MySQL** | Each DDL statement commits by itself, so a failed migration stays half-applied. No partial indexes. CHECK is enforced from 8.0.16 |
-| **SQLite, Turso** | Foreign keys are ignored unless each connection turns them on. No exact decimal type: store money as integer cents. Most constraint changes rebuild the table |
+| **SQLite, Turso** | Foreign keys are ignored unless each connection turns them on. No exact decimal type: store money as integer cents. Type and key changes rebuild the table |
 | **Postgres versions** | 15 to 19 are supported; 14 and older get no security fixes |
 
 ## Working method

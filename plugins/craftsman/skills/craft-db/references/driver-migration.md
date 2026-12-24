@@ -136,8 +136,8 @@ After runtime, worker, script, and migration paths have moved, delete the local 
 | `tx.savepoint(async (sp) => …)` | a nested `tx.transaction(async (sp) => …)` called on the `tx` the helper passes into your callback. That `tx` is a Drizzle transaction, so nesting issues `SAVEPOINT`. Calling `.transaction()` on a plain `drizzle(client)` database instead sends a second `BEGIN` that Postgres ignores, and its `COMMIT` commits the whole outer transaction |
 | `sql.unsafe(text, params)` | `pool.query(text, params)` (scripts), or `db.execute(sql.raw(text))` for trusted DDL only |
 | `sql.reserve()` | the session-lock helper (singleton processes only), or `pool.connect()` inside the transaction helper |
-| `sql.array(values)` | send a JS array as a parameter; cast in SQL (`$1::int[]`) |
-| `sql.json(value)` | send the object as a parameter; cast (`$1::jsonb`) |
+| `sql.array(values)` | send a JS array as a parameter; cast in SQL (`$1::int[]`). In Drizzle's `sql` template write `${sql.param(ids)}::int[]`: a bare `${ids}` is expanded into a list and fails |
+| `sql.json(value)` | send `value == null ? null : JSON.stringify(value)` as the parameter; cast (`$1::jsonb`). The raw value is wrong without an error: node-postgres stores `[]` as `{}`, and the strings `"123"` and `"true"` become a number and a boolean |
 | `sql(obj)` / `sql(obj, 'a', 'b')` insert helpers | Drizzle `insert(table).values(obj)` |
 | `result.count` | `result.rowCount` |
 

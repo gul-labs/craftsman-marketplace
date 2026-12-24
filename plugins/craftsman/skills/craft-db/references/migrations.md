@@ -61,8 +61,12 @@ and counts as reviewed.
 Follow the pattern in the repo. For a new one: `<YYYYMMDDHHmmss>_<what_it_does>.sql`, in UTC.
 
 - **One logical change per file,** so it can be reviewed and undone by itself.
-- **Never edit or rename a file that ran anywhere shared.** Runners track the name or a hash, and will
-  fail or run it again. Write a corrective migration.
+- **Never edit or rename a file that ran anywhere shared.** Do not count on the runner to notice: Drizzle
+  and Alembic skip an edited file that already ran, without a word, so only new databases get the edit
+  (tested on drizzle-orm 0.45 and Alembic 1.20). Write a corrective migration.
+- **Drizzle also skips a migration older than the newest applied one,** as when two branches merge out of
+  order: `migrate()` reports success and the file never runs (tested on 0.45). After such a merge, check
+  that every journal entry has its row in `drizzle.__drizzle_migrations`.
 
 ### Rollback: reversible or honestly forward-only
 

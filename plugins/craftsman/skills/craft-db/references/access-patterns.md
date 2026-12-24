@@ -158,7 +158,10 @@ the helper and move the exposed queries first; the rest can follow as files are 
 **Look where the filter usually goes missing:** background jobs, cron handlers, webhooks, admin
 scripts, exports, and vector similarity searches. A nearest-neighbor query needs the tenant condition
 in the same statement, before results are ranked; filtering afterwards returns too few rows or another
-customer's document.
+customer's document. With a pgvector HNSW index that is still not enough: the index picks its candidates
+first and the condition is applied after, so a tenant with 1% of the rows got 0 of 10 results in a test.
+Run `SET LOCAL hnsw.iterative_scan = 'relaxed_order'` in the transaction (pgvector 0.8 and later, tested),
+or give each tenant a partial index or a partition.
 
 ### When only your server queries the database
 
@@ -318,6 +321,7 @@ LIMIT  25;
 SELECT id, name, created_at::text AS cursor_at
 FROM   posts
 WHERE  tenant_id = $1 AND deleted_at IS NULL
+  AND  name >= $2  -- already implied below, but the only part the index can seek on: without it every row is filtered
   AND  (   name > $2
         OR (name = $2 AND created_at < $3::timestamptz)
         OR (name = $2 AND created_at = $3::timestamptz AND id < $4) )
@@ -337,7 +341,8 @@ LIMIT  25;
 - **The client can read the cursor;** base64 hides nothing. If a sort value or internal id in it is
   sensitive, encrypt the cursor. A signature alone stops tampering, not reading.
 
-The matching index is `(tenant_id, created_at DESC, id DESC)`; see `indexing.md`.
+The matching index is `(tenant_id, created_at DESC, id DESC)`, and for the mixed-direction query
+`(tenant_id, name, created_at DESC, id DESC)`; see `indexing.md`.
 
 ---
 
