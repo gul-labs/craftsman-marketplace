@@ -93,7 +93,7 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
 5. Send the follow-ups of items 3 and 4, and any correction from the discovery review, together, in one
    message, as calls that run in the background where the session has them. They run at the same
    time and there is one round: a follow-up answer cannot open another. A correction may still report a serious
-   problem outside its domain; that line goes in the report as seen and not audited, and opens no round. Do not wait for them. Go
+   problem outside its domain; that line goes in the report as seen and not audited, as item 3 allows, and opens no round. Do not wait for them. Go
    straight on to stages a and b of step 7 (`synthesis.md`) for every file on disk and look for the
    merge candidates. An answer can only change its own domain's `findings.md` and `plan.md`: when it arrives, run
    the gate on that findings file again and replace that domain's findings in the pool with what the file
