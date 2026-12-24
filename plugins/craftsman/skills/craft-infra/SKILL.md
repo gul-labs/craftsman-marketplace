@@ -46,7 +46,8 @@ The runtime model (long-lived, serverless, Workers, static) decides which checks
 - Read only the references that your applicable items point to.
 - Ask before anything that changes a live system: a deploy or rollback, `terraform apply`, host,
   DNS or secret settings, load against a live system, a migration against a real database. Reading
-  the repo and running its lint, test and build scripts needs no approval.
+  the repo needs no approval, nor do its lint, test and build scripts once you have read what they
+  run; ask first if one resets data, deploys or calls a paid or external service.
 - When implementing, work in the existing pipeline, then prove it: CI run, health URL, rollback
   step. Say which of these you could not run.
 
@@ -151,8 +152,9 @@ Reading rule: open a reference only for an item that applies. Read its opening (
   (`no-config-validation`). On a static site, a check that throws at load naming the missing variable
   is enough. N-A if the app reads no configuration → `references/config.md § One validated schema, § Serverless and Workers, § Tiers and the client boundary`
 - [ ] **Email DNS:** SPF, DKIM and DMARC verified on the provider's hostnames, and custom SMTP set
-  for Supabase Auth (`missing-email-authentication`; provider status is "Outside the repo"). N-A if
-  nothing is sent from the project's own domain → `references/config.md § Email deliverability`
+  for Supabase Auth (`missing-email-authentication`; provider status is "Outside the repo"). The DNS
+  part is N-A if nothing is sent from the project's own domain; the SMTP part applies whenever Supabase
+  Auth sends email → `references/config.md § Email deliverability`
 - [ ] **Billing alerts and caps** on every metered provider other than LLM APIs
   (→ `craft-ai`). Find providers in the
   manifest and variable names; the settings are "Outside the repo" (`no-billing-alert` when shown

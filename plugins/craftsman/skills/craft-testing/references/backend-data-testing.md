@@ -33,7 +33,8 @@ covers relational behavior only: not the pool, driver, timeouts, locks or the mi
 SQLite is not a stand-in for Postgres. Never point tests at a remote host, even one called "test".
 
 For a project that adopted the Craftsman Postgres profile, the connection rules and suites T1 to T8
-are in craft-db `seeding-and-testing.md`, and these tests belong in `quality:full`, not `quality:ci`.
+are in craft-db `seeding-and-testing.md`. T1 to T4 and T8 need no database and run in `quality:ci`;
+T5 to T7, and tests that use the Postgres below, run in `quality:full`.
 
 ## Sample: disposable Postgres
 
@@ -71,7 +72,9 @@ export default async function setup(project: TestProject) {
 ```ts
 // Vitest 5: test/db.env.ts (listed in setupFiles, runs in each worker)
 import { inject } from 'vitest'
-process.env.DATABASE_URL = inject('databaseUrl') // the app's own client now uses the test database
+// Cover every database variable the app reads: one left out keeps its inherited, possibly real, value.
+process.env.DATABASE_URL = inject('databaseUrl')
+process.env.DATABASE_URL_DIRECT = inject('databaseUrl')
 ```
 
 ## Isolation between tests
@@ -161,8 +164,8 @@ mock `next/headers`, use `next-test-api-route-handler`, or test against the star
 
 ## Server Actions and tRPC
 
-Anyone can call a Server Action with a direct POST, so it must read identity from the session and
-ignore any identity in its input. Fake the session, not the action or the database.
+Anyone can call a Server Action with a direct POST, so it must read the caller's identity from the
+session and never trust one in its input. Fake the session, not the action or the database.
 
 ```ts
 // Next.js App Router Server Action · Vitest 5 · drizzle-orm
@@ -195,8 +198,9 @@ test('createInvoice refuses an anonymous caller', async () => {
 })
 ```
 
-An action whose signature takes the caller's user or tenant id is a security defect, not a testing
-one: name it under "Seen outside this domain" for craft-security.
+An action that uses a user or tenant id from its input without checking the caller's right to it
+(session, membership or role) is a security defect, not a testing one: name it under "Seen outside
+this domain" for craft-security.
 
 A tRPC router is called through a caller, with the context you supply:
 

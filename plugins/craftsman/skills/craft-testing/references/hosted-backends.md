@@ -28,8 +28,10 @@ at; do not assume it is on or off.
 ## Supabase: access rules
 
 Run the local stack (`supabase start`, which needs a container runtime) and rebuild it from the
-migrations with `supabase db reset`. A plain Postgres container cannot apply migrations that use
-`auth` or `storage`. Never test against the hosted project.
+migrations with `supabase db reset`. The reset wipes the local database: run it only on a stack kept
+for tests, otherwise ask first, and never aim it at a hosted project (`--linked`, `--remote`,
+`--db-url`). A plain Postgres container cannot apply migrations that use `auth` or `storage`. Never
+test against the hosted project.
 
 For every table and storage bucket the client touches, sign in two real users and prove that B, and a
 signed-out client, cannot read, change or delete A's row, using the publishable (anon) key the browser
@@ -66,6 +68,12 @@ async function signedIn() {
   return { client, id: created.data.user.id }
 }
 
+// refused: no rows matched, or 42501 (a policy or a missing grant). Any other error is a broken test.
+function expectRefused({ data, error }: { data: unknown[] | null; error: { code: string } | null }) {
+  if (error) expect(error.code).toBe('42501')
+  else expect(data).toEqual([])
+}
+
 test('notes: only the owner can read, change or delete', async () => {
   const a = await signedIn()
   const b = await signedIn()
@@ -74,17 +82,16 @@ test('notes: only the owner can read, change or delete', async () => {
   if (error) throw error
 
   for (const other of [b.client, anon]) {
-    const read = await other.from('notes').select().eq('id', note.id)
-    expect(read.data ?? []).toHaveLength(0)
-    // a denied update or delete returns no error, so check the row afterwards
-    await other.from('notes').update({ body: 'stolen' }).eq('id', note.id)
-    await other.from('notes').delete().eq('id', note.id)
+    expectRefused(await other.from('notes').select().eq('id', note.id))
+    // .select() returns the rows that were changed, so a refused write shows as none
+    expectRefused(await other.from('notes').update({ body: 'stolen' }).eq('id', note.id).select())
+    expectRefused(await other.from('notes').delete().eq('id', note.id).select())
   }
   const forged = await b.client.from('notes').insert({ body: 'x', user_id: a.id })
-  expect(forged.error).not.toBeNull()
+  expect(forged.error?.code).toBe('42501') // not a missing column or a bad value
 
   const after = await admin.from('notes').select('body').eq('id', note.id).single()
-  expect(after.data?.body).toBe('mine')
+  expect(after).toMatchObject({ error: null, data: { body: 'mine' } })
 })
 ```
 

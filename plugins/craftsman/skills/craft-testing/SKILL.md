@@ -32,8 +32,9 @@ to.
   gate a merge.
 
 When building: cover the highest-cost path first, write behavior-asserting tests in the repo's style,
-run them, and see each one fail once with the behavior broken. Running the project's own test scripts
-needs no approval.
+run them, and see each one fail once with the behavior broken. Run the project's own test scripts after
+reading what they run (setup, teardown and `pre`/`post` hooks included); ask before anything that resets
+data, deploys or calls a paid or external service.
 
 ## Standing opinions
 
@@ -74,7 +75,7 @@ This skill owns which suites must gate a merge and what "green" means.
   that server tests cannot reach (a client-side checkout redirect, a client route guard); a suite that exists
   but no pipeline runs is an INFRA finding.
 - Security correctness → `craft-security`. A live defect found while looking for its test (an
-  unscoped query, an unsigned webhook, an action that takes the caller's user id) is not a testing
+  unscoped query, an unsigned webhook, an action that trusts a user id from its input) is not a testing
   finding: name it under "Seen outside this domain" with file and line.
 - Whether a published promise is true, and any legal exposure → `craft-compliance`; emit once.
 - Rendered look, contrast, layout and motion → `craft-ux`.
@@ -178,7 +179,8 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       § Waiting for async UI, § Fake the network with MSW, § The four states, § Component or end to end`
 - [ ] **Data boundary** (N-A without backend tests; absent tests belong to "Critical paths"): flag a
       mocked database or ORM, SQLite standing in for Postgres, a hand-built test schema
-      (`mocked-database`). A test that imports no project code is not a backend test →
+      (`mocked-database`). A test that neither imports project code nor calls the
+      running app, its database or its access rules is not a backend test →
       `references/backend-data-testing.md § A real database, § Isolation between tests, § Routes and handlers,
       § Proving an authorization fix, § Third-party calls and retries, § Migrations`
 - [ ] **Discriminative evidence** for each critical rule credited as covered, as described above;

@@ -77,7 +77,8 @@ check that throws at load and names the missing variable also satisfies the item
 ## Email deliverability
 
 Without SPF, DKIM and DMARC, password resets and invites go to spam or are dropped, and the app
-looks broken. Skip when the app sends no mail from its own domain.
+looks broken. Skip the DNS records when the app sends no mail from its own domain, but still check
+Supabase Auth below if it sends sign-up, reset or magic-link email.
 
 - The records live outside the repo. Use the provider's verified status, or query the **exact
   hostnames the provider shows**. Resend, for example, puts SPF on `send.yourdomain.com` and DKIM on

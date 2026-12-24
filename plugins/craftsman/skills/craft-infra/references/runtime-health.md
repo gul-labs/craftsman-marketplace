@@ -59,8 +59,11 @@ instances: a single instance has nowhere else to send a request.
 
 Without it, every deploy gives some users a `502` or a reset connection. On `SIGTERM`:
 
-1. Set a draining flag so readiness returns `503`, and keep serving for one probe interval (on
-   Kubernetes, a short `preStop` sleep covers the delay before routing updates).
+1. Set a draining flag so readiness returns `503`. Where a load balancer routes on that probe, keep
+   serving until it notices, but cap the wait so that steps 2 and 3 still fit the platform window
+   below; if they do not fit, shorten the probe interval or lengthen the window. Cloud Run already
+   sends new requests elsewhere, so skip the wait. On Kubernetes a short `preStop` sleep covers the
+   routing delay, and it counts against the grace period.
 2. Stop accepting connections and let in-flight requests finish (`server.close()` in Node, which
    also closes idle keep-alive connections on supported releases; `Shutdown(ctx)` in Go).
 3. Close the database pool, cache and queue consumers.

@@ -148,6 +148,7 @@ Terraform. A plan that destroys a production resource needs a person's explicit 
 
 ```yaml
 # GitHub Actions + Terraform >= 1.11, AWS. Action SHAs verified 2026-12.
+# Private repositories only: anyone who can read the repo can read the plan file and the job summary.
 name: terraform
 on:
   pull_request:
@@ -178,7 +179,7 @@ jobs:
           terraform_wrapper: false
       - run: terraform init
       - run: terraform plan -out=tfplan -no-color | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: github.event_name == 'push'
+      - if: github.event_name == 'push' && github.event.repository.private
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tfplan
