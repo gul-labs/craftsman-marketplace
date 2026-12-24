@@ -138,9 +138,9 @@ goes in your reply, never `findings.md`, under "Seen outside this domain": file,
 Reading rule: open a reference only for an item that applies. Read its opening (down to the Contents list), the sections the item names, its Quick-reject checklist if it has one, and any other section whose heading names something this project has; list the headings with `grep -n '^##' <file>`. A pointer with no § means the whole file. Samples and walkthroughs elsewhere are for building and fixing.
 
 - [ ] **Access to data, server side.** For each route handler, `"use server"` function, job and script,
-      trace it to the query and any view, SQL function or RLS policy it relies on: scoped to the user or tenant it acts for? Flag ids, writable fields, prices,
+      trace it to the query and any view, SQL function or RLS policy it relies on: scoped to its user or tenant? Flag ids, writable fields, prices,
       plans or roles taken from the body or headers (from a model: `craft-ai`'s), and permission checks made only in
-      middleware or Proxy (login there: `missing-authn`) (`missing-authz`, `authz-check-skippable`, `client-trusted-value`). N-A if no
+      global middleware or Proxy (login there: `missing-authn`) (`missing-authz`, `authz-check-skippable`, `client-trusted-value`). N-A if no
       server code touches data → `references/authz.md § Find where authorization lives, § Enforce at the resource, every request, § IDOR and tenant scoping, § Roles and the source of truth`
 - [ ] **Access to data, browser to database.** If the browser holds a Supabase, Firebase or Convex key (sign-in
       counts), grants and rules are the authorization. Supabase: in `supabase/migrations/` find tables with

@@ -180,7 +180,7 @@ The numbers are Craftsman starting defaults for a small app: tune them to your t
 | List endpoint with no maximum page size | Default and maximum on the server |
 | Whole row returned to the client | Select or map named fields |
 | State change on `GET` | `POST`, `PATCH` or `DELETE` |
-| Write filtered by id only | Add tenant and state to the `WHERE`. Where it can change another tenant's record today, the finding is `craft-security`'s when that skill is in the run; where row-level security or a scoped caller still stops it, it is `craft-db`'s one structural finding, not a second one here |
+| Write filtered by id only | Add tenant and state to the `WHERE`. Where it can change another tenant's record today, the finding is `craft-security`'s when that skill is in the run; where row-level security or a scoped caller still stops it, it is `craft-db`'s one structural finding, not a second one here (yours when `craft-db` is not in the run) |
 | Service imports from `express` or `next/server` | Take plain arguments |
 | Field removed or renamed in an API that others use | Add the new form, deprecate the old |
 | Public form, send or export route with no limiter | Add one before the handler |
