@@ -237,7 +237,7 @@ severity or status bullets in the body.
   "Seen outside this domain" for `craft-compliance`, with self-hosting as the fix (Adobe Fonts forbids
   it: use another font or licence). → `references/performance.md § Fonts and third-party assets`
 - [ ] **Consent-gated scripts.** Find each analytics, ad and replay script or SDK `init` and trace
-  what must be true before it runs; also whether the browser's Global Privacy Control signal is read.
+  what must be true before it runs; also whether the Global Privacy Control signal is honoured.
   A tracker running before the consent state is read (`tracking-before-consent`; in an audit
   `craft-compliance` writes it: owner table). An unconditional
   load in the code is a verified finding; confirm in the Network tab when the app runs.

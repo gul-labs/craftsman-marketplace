@@ -27,7 +27,7 @@ the code already there. Don't demand a rewrite or a second library.
   project. With none, read the code and mark it `inferred`.
 - **Ask the user before** rotating or revoking a key, deleting or anonymizing data, running a migration
   on a real database, rewriting git history, or changing login or dashboard settings. Reading,
-  searching and running the project's own checks need none.
+  searching and running project checks you have read need none.
 - **Dashboard-only settings** never get a finding each: craft-audit `workspace.md` puts them in one
   `unconfirmed-dashboard-settings` finding, or in the reply when the repo's docs state them as set.
 

@@ -69,7 +69,7 @@ and the typecheck if typed rules were added; record exactly what could not run.
 - 🟡 The gate does not protect: no linter, a broken lint command, promise or hooks rules not failing,
   production TypeScript linted without types, strict mode off, files left unlinted.
 - 🟢 Hygiene. These count without a live violation, because the mistake would ship unseen: no
-  accessibility plugin where the app has screens, no security plugin where it has sign-in, API or
+  accessibility linting where the app has screens (`standard.md` names each framework's check), no security plugin where it has sign-in, API or
   database code, a linter major past end of life. Type-import style, unused-disable reporting and
   pre-commit alignment need a live case in the repo.
 

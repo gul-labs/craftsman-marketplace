@@ -70,7 +70,7 @@ worked examples are good calibration:
 | Rule family | Reaches the product when | Typical pre-revenue app with a few hundred users |
 |---|---|---|
 | State privacy laws (California's CCPA and similar) | Above a size threshold; see "Size gates" | Usually no |
-| California's privacy-policy law | It collects personal information online from California residents. No size threshold | Usually yes, for a consumer app open to the whole US |
+| California's privacy-policy law | It collects personal information online from California residents who use it for personal, family or household purposes. No size threshold | Usually yes, for a consumer app open to the whole US. A business-only product is outside it unless such people use it |
 | California's wiretap law | Another company receives the content of what a Californian types or reads, without consent. No size threshold | Possible, if replay, chat or a content-carrying pixel runs. Identifier-only tracking is a weaker case: `tracking-consent.md` |
 | Illinois biometrics law | It captures a face, hand or voice print from people in Illinois. No size threshold | Only if the feature exists |
 | Washington health-data law | It operates in or targets Washington and holds data tied to someone's health. No size exemption | Only if it holds such data |

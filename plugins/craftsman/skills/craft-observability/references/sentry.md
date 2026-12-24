@@ -111,7 +111,9 @@ value in the chain with the error's name and code and delete the fields it attac
 arrives with its stack, whether or not a sanitized one was also reported. Contexts the app sets itself
 (`order`, `user`) are kept by the sample: put ids in them, never text copied from a caught error. A client
 that returns its error as a plain object (`supabase-js`: `{ error }` with `details` that can quote the row)
-is not one of those classes: capture `new Error(error.code)`, never the object.
+is not one of those classes: capture `new Error(error.code)`, never the object. An HTTP client error
+holds the request's headers and body in its own fields (Axios: `err.config`). They reach Sentry where
+`extraErrorDataIntegration` is on or the code attaches the error as `extra` or a context: search for both.
 
 | Hook | Runs on | Note |
 | --- | --- | --- |
@@ -134,6 +136,7 @@ server-side scrubbing is a backstop, because by then the data has already left.
 ```ts
 // scrub.ts: @sentry/node 11
 import type { ErrorEvent, EventHint } from '@sentry/node';
+import { safePath } from './safe-path'; // logging.md, "Sample: pino-http mapping"
 
 const SENSITIVE = /passw(or)?d|token|secret|api[-_]?key|authorization|cookie|ssn|card/i;
 // Error classes whose message can carry a query's bound values. List the ones your ORM and driver throw,
@@ -172,7 +175,7 @@ export function scrubEvent(event: ErrorEvent, hint: EventHint): ErrorEvent | nul
     delete event.request.cookies;
     delete event.request.query_string;
     delete event.request.data; // often an unparsed string, so key-based redaction misses it
-    event.request.url = event.request.url?.split('?')[0];
+    event.request.url = event.request.url && safePath(event.request.url); // no query, token segments masked
   }
   if (event.user) event.user = { id: event.user.id };
   if (event.extra) event.extra = redact(event.extra) as typeof event.extra;

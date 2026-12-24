@@ -198,11 +198,11 @@ validation fails.
 ```sql
 -- Postgres 18+
 ALTER TABLE t ADD CONSTRAINT t_new_col_nn NOT NULL new_col NOT VALID;
-ALTER TABLE t VALIDATE CONSTRAINT t_new_col_nn;         -- separate migration
+ALTER TABLE t VALIDATE CONSTRAINT t_new_col_nn;         -- separate migration, applied in a later run
 
 -- Postgres 17 and older
 ALTER TABLE t ADD CONSTRAINT chk_t_new_col CHECK (new_col IS NOT NULL) NOT VALID;
-ALTER TABLE t VALIDATE CONSTRAINT chk_t_new_col;        -- separate migration
+ALTER TABLE t VALIDATE CONSTRAINT chk_t_new_col;        -- separate migration, applied in a later run
 ALTER TABLE t ALTER COLUMN new_col SET NOT NULL;        -- uses the valid CHECK, no table scan
 ALTER TABLE t DROP CONSTRAINT chk_t_new_col;
 ```

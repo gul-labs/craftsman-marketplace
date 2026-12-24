@@ -36,7 +36,7 @@ nothing needs little here. A sign-up form, contact form or analytics tag is enou
 | Rule | Reaches a product when | Typical app with a few hundred users? |
 |---|---|---|
 | US contract formation | It wants its terms to hold: arbitration, refund limits, acceptable use, liability caps | Yes, if it has accounts or takes payment |
-| California online privacy policy rule | A commercial site or app collects personal information online from people living in California. No size threshold | Yes, for almost any US product with a signup |
+| California online privacy policy rule | A commercial site or app collects personal information online from people living in California who use it for personal, family or household purposes. No size threshold | Yes, for almost any US consumer product with a signup. A business-only tool is outside it unless such people use it |
 | Promises must be true (US) | It publishes any privacy or security claim | Yes |
 | App store rules | It ships through Apple or Google | Yes, if it has a mobile app |
 | EU and UK privacy notice and request rules | It targets or monitors people there (see `applicability.md`) | Only if the repo shows it |

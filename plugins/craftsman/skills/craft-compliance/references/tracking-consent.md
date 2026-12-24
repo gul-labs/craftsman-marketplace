@@ -180,7 +180,7 @@ asked; embeds, captcha and CDNs are skipped)
 
 | Resource | Reading |
 |---|---|
-| `fonts.googleapis.com`, `fonts.gstatic.com`, Typekit, icon kits | The visitor's IP address goes to that company on load. Self-hosting removes the question |
+| `fonts.googleapis.com`, `fonts.gstatic.com`, Typekit, icon kits | The visitor's IP address goes to that company on load. Self-hosting removes the question (Adobe Fonts does not allow it: license the font from its foundry or use an open one) |
 | `next/font/google`, an installed `@fontsource/*` package | Self-hosted. **Do not flag** (a `@fontsource` file loaded by URL from a CDN is remote: the row above) |
 | YouTube or Maps `<iframe>` | Loads a third party before any click. YouTube's privacy-enhanced domain limits personalisation but is still a call to Google |
 | `recaptcha/api.js` in the root layout | An Austrian court is reported to have required consent (2024). Load it only on the form that needs it |

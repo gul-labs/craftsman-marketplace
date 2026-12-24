@@ -139,7 +139,9 @@ Read `supabase/migrations/*.sql` in order and work out the final state of each t
 - **Edge Functions** (`supabase/functions/`) are ordinary handlers. One that uses the secret or
   `service_role` key skips RLS, so it must check the caller and filter by them. `verify_jwt = false` in
   `config.toml` is right for a public endpoint, a signed webhook, or a function whose own code verifies the
-  caller (a user token or a secret key). Read the handler before you report it.
+  caller (a user token or a secret key). Read the handler before you report it. Left on, it does not prove
+  a signed-in user: a request that carries only the project's public key passes it (Supabase's function
+  auth page, read 2026-12), so the handler still has to read the user.
 - **Keys.** The public key (`sb_publishable_…`, or the legacy `anon` key) in browser code is expected.
   The secret key (`sb_secret_…`, or legacy `service_role`) reachable from client code is 🔴 → `secrets.md`.
 

@@ -49,7 +49,8 @@ For each file, confirm what a search cannot see:
    several lines. The fingerprint has four non-empty parts separated by ` · `, inside backticks.
 3. **Values.** Last-checked is `YYYY-MM-DD · <sha>` (4 to 40 lower-case hex characters) or
    `YYYY-MM-DD · none (no git)`. After it come only Confidence, then Deployment-state, at most once
-   each, then any Fix-attempt lines, with the values the format allows.
+   each, then any Fix-attempt lines, with the values the format allows. A `fixed` finding has no
+   Deployment-state other than `active` or `not-applicable`.
 4. **Stamp.** The file has its `> Generated: … · commit … · driven by craft-<domain> · scope: …` line.
    A file with no findings is valid if it has this line.
 

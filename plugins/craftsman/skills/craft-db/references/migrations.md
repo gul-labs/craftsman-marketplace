@@ -110,7 +110,9 @@ constraint behind.
 
 A rename, a type change or a table split breaks whichever app version does not match the schema, and
 during a deploy both versions run. Add the new shape beside the old one, move over, then remove the old.
-Each step below is its own deploy or migration. Go on only when the previous one is complete.
+Each step below is its own deploy or migration. Go on only when the previous one is complete. Where the
+migrator applies all pending files in one transaction (Drizzle's does), a separate file is not a separate
+step: apply each in its own run, or the first statement's lock is held through the next one's scan.
 
 **With no real users yet,** a direct rename with a short downtime is fine. Say that it was a choice.
 

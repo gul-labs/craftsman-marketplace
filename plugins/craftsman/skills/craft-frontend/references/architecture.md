@@ -109,6 +109,6 @@ analytics components. For each, trace what must be true before it runs.
 - **Global Privacy Control.** Read `navigator.globalPrivacyControl === true` on the client, or the
   `Sec-GPC: 1` request header on the server, and where the project honours opt-outs treat it as an
   opt-out of advertising and data-sharing scripts without waiting for a click. Report whether the
-  code reads it at all.
+  code reads it and whether those scripts then stop.
 - **Confirm when the app runs:** load it with cleared storage and watch the Network tab before
   touching the banner.

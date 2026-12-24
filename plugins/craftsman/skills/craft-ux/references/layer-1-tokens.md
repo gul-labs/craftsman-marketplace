@@ -160,8 +160,8 @@ A hex or `oklch()` value inside `hsl(var(--primary))` is invalid, and the color 
 
 ## Target size
 
-- **Floor: 24×24 CSS px** (WCAG 2.2 AA, 2.5.8), or enough space around a smaller one that 24 px
-  circles do not overlap. Exempt: links inside a sentence, a control the browser draws unstyled, a
+- **Floor: 24×24 CSS px** (WCAG 2.2 AA, 2.5.8), or enough space around a smaller one that a
+  24 px circle centred on it touches no other target and no other small target's circle. Exempt: links inside a sentence, a control the browser draws unstyled, a
   target with an equivalent that meets the floor on the same page, and a size the content needs (a map
   pin). Below the floor is a 🟡 finding.
 - **Aim, when building: 44×44 for main actions on touch.** An audit does not report a target of 24 px

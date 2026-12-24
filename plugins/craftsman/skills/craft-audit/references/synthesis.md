@@ -51,7 +51,7 @@ It exists because "no duplicates" is easy to claim and hard to notice when wrong
 5. **A zero is explained.** If there is more than one raw finding and no candidate was reviewed, the
    attestation says what the search basis was, followed by the words `0 candidates after review`.
 6. **Every candidate has a decision.** The Semantic reconciliation table has at least as many rows as
-   the candidate count.
+   the candidate count, and each row fills all four columns.
 
 The gate does not recount the exact-key groups or the distinct total. Check those yourself. If the gate
 fails, correct the map and check again. Until then, do not fill in the climb sequence or the overall
@@ -69,7 +69,8 @@ Run this in step 8, after writing `master-tracker.md` and before telling the use
 disagrees with the findings is the most damaging mistake this audit can make.
 
 1. Each row of the Audit status table shows the grade that the rules in `templates.md` give for that
-   `findings.md`, and its counts match the file.
+   `findings.md`, and its counts match the file. A row reads N-A only if `applicability.md` says so and
+   its file has no open finding.
 2. Every applicable (scope, domain) without a `findings.md` reads ❔ Unaudited, and one whose file has
    a `<!-- coverage: ... -->` line reads ❔ Incomplete.
 3. The overall grade is the worst one in the table, in the order 🔴, 🟡, ❔, ⚪, 🟢, counting the open

@@ -155,7 +155,8 @@ mapper stays small:
 
 **Finding the driver error.** Drizzle wraps it: `err.code` is undefined on the outer error, so walk the
 `cause` chain and test `code === "23505"` and the constraint name (checked on drizzle-orm 0.45, 2026-12).
-Prisma throws code `P2002`; the shape of `meta.target` is not documented per adapter, so trigger one
+Prisma up to version 7 throws code `P2002` (its newer documentation describes another error model: read
+the installed version's error reference); the shape of `meta.target` is not documented per adapter, so trigger one
 violation with made-up data in development and read it before relying on it. Do not log the raw error in
 production: it can hold emails or tokens. `INSERT … ON CONFLICT (columns) DO NOTHING RETURNING` avoids the
 exception altogether.
