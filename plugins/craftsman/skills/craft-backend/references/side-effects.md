@@ -244,23 +244,28 @@ What makes this hold:
 ```ts
 // stripe-node 23: record the intent, call with a stable key, record the result
 // markPending: UPDATE orders SET status = 'payment_pending' WHERE id = $1
-//   AND status IN ('unpaid', 'payment_pending') RETURNING payment_intent_id
+//   AND status IN ('unpaid', 'payment_pending') RETURNING payment_intent_id, amount
 const pending = await orders.markPending(order.id);
 if (!pending) return orders.getPaymentResult(order.id); // already paid or cancelled: never move it back
 let intent = pending.payment_intent_id
   ? await stripe.paymentIntents.retrieve(pending.payment_intent_id) // a repeat reuses the first one
   : await stripe.paymentIntents.create(
-      { amount: order.amount, currency: "usd", metadata: { orderId: order.id } },
+      { amount: pending.amount, currency: "usd", metadata: { orderId: order.id } },
       { idempotencyKey: `order:${order.id}` },
     ); // let it throw
 await orders.attachPayment(order.id, intent.id); // stores the id only, not a status
-if (intent.amount !== order.amount) { // the order changed after the intent was created
+// The order may change at any time. Read its amount from the database, and again after each update, so that a
+// slow request corrects itself instead of leaving an old total on the intent.
+let amount = await orders.readAmount(order.id);
+while (intent.amount !== amount) {
   if (intent.status !== "requires_payment_method") // a payment at the old price is under way or done
     throw new AppError(ErrorCode.CONFLICT, "A payment for this order is already in progress", 409);
-  intent = await stripe.paymentIntents.update(intent.id, { amount: order.amount });
+  intent = await stripe.paymentIntents.update(intent.id, { amount });
+  amount = await orders.readAmount(order.id);
 }
-// The order becomes paid when the verified webhook says so, not here. Creating an intent moves no money. A
-// server that also confirms it (`confirm: true`) charges, and needs the record and age limit above.
+// The order becomes paid in the verified webhook, not here, and only if `amount_received` equals the order's
+// amount: otherwise release nothing and alert a person. Creating an intent moves no money. A server that also
+// confirms it (`confirm: true`) charges, and needs the record and age limit above.
 ```
 
 - **Notice failures that do not throw.** `supabase-js` and Resend return `{ data, error }`. A call whose

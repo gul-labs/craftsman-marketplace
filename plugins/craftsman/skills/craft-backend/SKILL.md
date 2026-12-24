@@ -39,10 +39,11 @@ has, add no second style.
 
 When building, follow that order and the project's layout, then try the endpoint (ask first if
 the user says the code, or a change under review, is not theirs, config files included): valid, invalid,
-no session, another tenant's data, and the same request twice.
+no session, another tenant's data, and the same request twice. If it deletes, charges, sends or calls a paid
+or outside service, use a local database and stubbed providers, or ask first.
 
-Adding, changing or reviewing an endpoint is not complete until `craft-security` → `references/authz.md`
-(authorization) and `craft-db` → `references/access-patterns.md` (tenant scoping) have been applied. That
+An endpoint added, changed or reviewed also needs `craft-security` → `references/authz.md`
+(authorization) and `craft-db` → `references/access-patterns.md` (tenant scoping) applied. That
 includes lists, exports and bulk updates. In an audit that includes
 `craft-security`, that domain applies them, and a record another user or team can read or change today is its
 finding alone. In an audit without it, load both and report each gap here (one inside a database policy, grant, view
@@ -51,14 +52,14 @@ or SQL function is `craft-db`'s when that skill is in the run).
 ## Scope boundaries
 
 - **Who may touch which record,** token criteria, login abuse, secrets, CORS policy → `craft-security`. This
-  skill checks that the handler structure makes the check hard to skip.
+  skill checks that the structure makes the check hard to skip.
 - **Schema, constraints, query speed, row-level security, SQL functions** → `craft-db`.
 - **Scheduler and worker deployment, platform timeouts, backoff values, edge limits, DNS for email** →
   `craft-infra`. This skill owns what the job does when it runs, and `missing-timeout` on a call to another
   service (email, payment, HTTP; a model call's is `craft-ai`'s when it runs).
 - **Failure alerts, logging** → `craft-observability`. **AI spend limits** → `craft-ai`.
 - **The legal reading of a gap in marketing email, SMS or consent records** → `craft-compliance`, emit once.
-  This skill owns the mechanisms: suppression check, unsubscribe endpoint, consent events.
+  The mechanisms are ours: suppression check, unsubscribe endpoint, consent events.
 - **An action that failed but looks done:** a server answering success is ours. A client ignoring the
   failed response, or a form's server error the user never sees → `craft-frontend`; any other screen
   that says nothing or the wrong thing → `craft-ux`.
@@ -71,10 +72,10 @@ functions. Read `references/auth.md`, "Edge functions and database functions".
 
 | Checklist items | On a hosted backend |
 | --- | --- |
-| Authentication, permission structure, input, side effects, outside failures, webhooks, email, rate limits | Apply to every edge function. For `rpc()` functions, check who can execute them and whether they validate arguments. Their SQL defects and repeat safety, like that of direct client writes, are `craft-db`'s (a reachable leak: `craft-security`'s when it is in the run): name them under "Seen outside this domain" (with neither `craft-db` nor `craft-security` in the run, report them here) |
+| Authentication, permission structure, input, side effects, outside failures, webhooks, email, rate limits | Apply to every edge function. For `rpc()` functions, check who can execute them and whether they validate arguments. Their SQL defects and repeat safety, like that of direct client writes, are `craft-db`'s (a reachable leak: `craft-security`'s when it is in the run): name them under "Seen outside this domain" (neither in the run: report them here) |
 | Error shape, CORS wiring | Apply to edge functions the browser calls |
 | Collections | Server routes only; a client query with no limit is `craft-db`'s |
-| Layering, Server Actions | N-A: "no server layer". Newer Lovable apps on TanStack Start do have server functions: treat them as Server Actions |
+| Layering, Server Actions | N-A: "no server layer". Newer Lovable apps (TanStack Start) have server functions: treat them as Server Actions |
 | Body size | N-A: the platform sets it |
 | Jobs and schedules | Apply to `cron.schedule` in migrations. A schedule not in the repo is a dashboard setting (below) |
 | JWT check per function, bucket limits, API row cap, auth settings | Read `supabase/config.toml` and migrations. A value only in a dashboard is a dashboard setting (below) |
@@ -116,15 +117,14 @@ reason in `plan.md` (no plan file: under "Skipped checks" in your reply).
 
 Reading rule: open a reference only for an item that applies. Read its opening (down to the Contents list), the sections the item names, its Quick-reject checklist if it has one, and any other section whose heading names something this project has; list the headings with `grep -n '^##' <file>`. A pointer with no § means the whole file. Samples and walkthroughs elsewhere are for building and fixing.
 
-Write findings in the format defined in
-craft-audit `workspace.md`, "Canonical findings.md emission format", the authority:
+Write findings as craft-audit `workspace.md`, "Canonical findings.md emission format", defines:
 
 `## <scopeLabel>-BE-<NNN> · severity <🔴|🟡|🟢> · status <open|fixed|regressed|wontfix (reason)|fixed (merged into <ID>)>`
 
 Fields in this order, with exact labels: `**What breaks (plain language):**` · `**Technical:**` ·
 `**Fix:**` · `**Fingerprint:**` · `**Last-checked:**`, then optional `**Confidence:**`
 (`verified | inferred | unverified-from-repo`, absent means `verified`), then optional
-`**Deployment-state:**` when the fix counts only once live, then optional `**Fix-attempt:**`, written by whoever implements the fix (craft-fix or a person), never by an audit. Number NNN per scope and domain.
+`**Deployment-state:**` when the fix counts only once live, then optional `**Fix-attempt:**`, written by whoever fixes it (craft-fix or a person), never by an audit. Number NNN per scope and domain.
 
 - One finding per defect: list the first five places, then a count. Different defects in one file stay
   separate.
@@ -132,7 +132,7 @@ Fields in this order, with exact labels: `**What breaks (plain language):**` · 
   consequence under "Seen outside this domain" in your reply, never in `findings.md`, unless an item makes it yours.
 - A finding needs a consequence for a user or the owner at the project's current stage, shown in the repo.
   Preferring another setup is not one.
-- Every item can be checked by reading code. If the deciding value is outside the repo, use
+- Check items by reading code. If the deciding value is outside the repo, use
   `unverified-from-repo`, not a guess.
 - Each item's slug is its suggested fingerprint `class`.
 
