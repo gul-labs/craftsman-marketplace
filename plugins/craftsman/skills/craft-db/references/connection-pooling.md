@@ -265,7 +265,7 @@ export async function inTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   try {
     const result = await drizzle(client).transaction(async (tx) => {
       const value = await fn(tx)
-      await tx.execute(sql`select 1`) // fails with 25P02 if fn swallowed a failed statement: no silent rollback
+      await tx.execute(sql`select 1`) // fails with 25P02 if fn swallowed an error Postgres raised: no silent rollback
       return value
     })
     failed = false
@@ -286,9 +286,12 @@ What it guarantees, and what it does not:
 - **Callers see the original error.** ORMs often throw the rollback failure instead, which hides the
   cause. Here it is attached as `rollbackError`. If the deadline wins while rollback is pending, the
   rollback result cannot be reported.
-- **A swallowed statement error still fails the transaction.** A callback that catches a failed statement
-  and returns normally would otherwise be told "committed" when Postgres rolled everything back (Drizzle's
-  own `transaction` does that). The helper's last statement makes it throw `25P02` instead.
+- **A swallowed Postgres error still fails the transaction.** A callback that catches a statement Postgres
+  refused and returns normally would otherwise be told "committed" when Postgres rolled everything back
+  (Drizzle's own `transaction` does that). The helper's last statement makes it throw `25P02` instead.
+  That covers errors Postgres raised, not one raised on the client: a statement that outlasts `pg`'s
+  `query_timeout` can still finish on the server, and if the callback swallowed that timeout the write
+  was committed and reported as success (tested). A callback rethrows every statement error.
 - **A deadline before COMMIT prevents the commit.** The server may need a moment to notice the
   disconnect, so tests check that the change is absent.
 - **After COMMIT may have been sent, a failure means "unknown".** The helper may say unknown when nothing
