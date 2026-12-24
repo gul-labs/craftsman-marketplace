@@ -86,8 +86,9 @@ Sentry filters values whose key looks sensitive (`password`, `token`). Do not re
 JSON request body is sent as one string, so a password inside it goes out in clear text. We confirmed
 this on 11.29 with an in-memory transport.
 
-Where the installed major cannot be read (a range such as `latest` and no lockfile), judge by the
-newest major, which a fresh install gets, and mark the finding `inferred`.
+Where the installed major cannot be read (a range such as `latest` and no lockfile), check the
+settings against every major the manifest allows and report what any of them would send, marked
+`inferred` (craft-audit `workspace.md`, the no-lockfile rule).
 
 Two leaks remain even with `userInfo: false`:
 
