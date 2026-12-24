@@ -181,7 +181,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
   branches and pipes for trusted and fork pull requests; flag success or skipped with the work
   bypassed (`ci-gate-bypassed`). What JavaScript or TypeScript lint and typecheck scripts contain (`|| true`, a loosened
   `--max-warnings`, `ignoreBuildErrors`) is `craft-lint`'s when it runs; a Python, Go or Rust linter
-  that is missing or cannot fail is this item's (`ci-gate-bypassed`, or `no-ci-quality-gate` with none). N-A with no CI →
+  that is missing or cannot fail is this item's (`ci-gate-bypassed`, or `no-ci-quality-gate` with none or with no CI). Otherwise N-A with no CI →
   `references/ci-cd.md § A required check must do substantive work`
 - [ ] **Workflow hardening:** third-party actions in a workflow lockfile or pinned to a commit SHA,
   least-privilege `permissions:`, no `pull_request_target` or `workflow_run` job that runs PR code,

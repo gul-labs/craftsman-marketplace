@@ -40,7 +40,7 @@ depends on who can reach the database, so settle that first.
 > emitted by `craft-security`. Under `craft-audit`, name it with file and line under "Seen outside this domain". When
 > craft-db runs with no security audit, report it here, with the class of the item that found it (`no-row-level-security` for a table with RLS
 > off, `rls-policy-too-open` for an open policy) and `no-tenant-scoping` for a server query with no tenant
-> filter (a reachable
+> filter, or `authz-check-skippable` where its only permission check sits in middleware or Proxy (a reachable
 > server-side query that lets one tenant reach another's rows, whether it has no tenant filter or
 > trusts a tenant id from the caller, is `craft-backend`'s when that skill is in the run and
 > craft-security is not: name it there. A gap inside a policy, grant, view or SQL function stays here). craft-db

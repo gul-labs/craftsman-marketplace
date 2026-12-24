@@ -64,7 +64,7 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
 1. Confirm the files exist, and run the findings gate on them (`findings-gate.md`).
 2. Update that pair's row in the tracker.
 3. Do not check "Seen outside this domain" lines yourself: the domain that owns a line answers for it.
-   When every worker has returned and the discovery review has answered (a worker that review adds
+   When every worker has returned and the discovery review, if one ran, has answered (a worker that review adds
    returns first too), group the lines by owning domain (and by scope, where
    the audit has several) and send each owning worker its lines in one follow-up:
 
