@@ -327,7 +327,7 @@ lost work), otherwise 🟡. The domain whose code hides the failure writes it: b
 returns success on failure, frontend when the client ignores a failed response, ux when the code
 handles it but the screen says nothing or the wrong thing. Observability writes its own finding only as
 the owner table below allows. Compliance adds its own finding only when a stated promise is
-contradicted with the code working as written (a published claim, or an on-screen confirmation of a deletion, unsubscribe or cancellation; the owner table below has the split); other domains name that for compliance in the reply. An untrue confirmation of a deletion, with the code working as written, is compliance's alone (craft-security's when compliance is not in the run): ux hands it on. One shown because a failure went unchecked is the cause's owner's, as the table says.
+contradicted with the code working as written (a published claim, or an on-screen confirmation of a deletion, unsubscribe or cancellation; the owner table below has the split); other domains name that for compliance in the reply. An untrue confirmation of a deletion, with the code working as written, is compliance's alone (craft-security's when compliance is not in the run): ux hands it on while either is in the run. One shown because a failure went unchecked is the cause's owner's, as the table says.
 
 **What counts as a finding.** It needs a consequence for a user or the owner at the project's current
 stage, shown by evidence in the repo. A departure from the skill's preferred setup with no such

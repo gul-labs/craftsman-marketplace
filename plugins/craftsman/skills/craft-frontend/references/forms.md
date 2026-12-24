@@ -50,7 +50,7 @@ For anything larger, use the repo's form library (React Hook Form, TanStack Form
   error id to existing hint ids), in a `role="alert"` region that stays mounted while its text
   changes. `craft-ux` owns this standard.
 - A form that creates or changes a record, with no check in the browser, whose blank or junk values
-  the server also stores (as sent or after trimming) is a finding (`form-validation-broken`): blank or junk records are stored. A server that fills a new record's blank field with a valid default stores nothing wrong; one that overwrites a saved value with a default does. Native constraints
+  the server also stores (as sent or after trimming) is a finding (`form-validation-broken`): blank or junk records are stored. A server that fills a blank field with a valid default stores nothing wrong; one that replaces an invalid value the user typed with a default, over a saved value, does. Native constraints
   count as a check. The missing server check is `craft-backend`'s `missing-input-validation`; a
   server rejection the code detects but never shows the user, logged or not, is `form-error-swallowed`;
   one the code never detects at all (it reads neither the status nor an error in the body) is
