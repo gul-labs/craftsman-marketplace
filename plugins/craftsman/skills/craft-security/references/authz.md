@@ -106,7 +106,7 @@ Read `supabase/migrations/*.sql` in order and work out the final state of each t
   grants. Private data in such a table is 🔴, unless the `anon` and `authenticated` roles hold no grant on it. A policy without `enable row level security` on its table
   does nothing.
 - **Read each policy's condition; don't count policies.** `using (true)` or `auth.uid() is not null`
-  looks configured and separates nobody (unless a policy created `as restrictive` on the same table still
+  looks configured and separates nobody (unless a policy created `as restrictive` on the same table, for the same command, still
   limits rows to the tenant for every role the loose policy lets in). `using (true)` is correct only for data meant to be public,
   and without a `to` clause it includes signed-out visitors. An `insert` policy needs a `with check`
   that ties the row to the caller. On `update`, a missing `with check` falls back to the `using`
@@ -114,8 +114,10 @@ Read `supabase/migrations/*.sql` in order and work out the final state of each t
   else. Permissive policies for the same command combine with OR, so one loose policy undoes the other
   permissive ones; a policy created `as restrictive` still applies on top, to `using` and to `with check` alike, and
   where one limits rows to the tenant neither a loose policy nor `with check (true)` is a leak. A restrictive
-  policy binds only the roles in its `to` clause: one written `to authenticated` leaves a loose policy open to
-  `anon`, which is still the leak wherever `anon` holds a grant on the table.
+  policy binds only the commands and roles it names (members of those roles included): one for `select` does
+  not limit an `update`, and one written `to authenticated` does nothing for `anon`. A loose policy that
+  also lets `anon` in (no `to` clause, `to public` or `to anon`) is then still the leak, where `anon` holds a
+  grant on the table.
 - **RLS protects rows, not columns.** If users may update their own `profiles` row and that row holds
   `role`, `plan` or `credits`, they can make themselves admin or upgrade for free. Move those columns
   to a table users can't write, or revoke table-wide `update` and grant it on the safe columns only.
