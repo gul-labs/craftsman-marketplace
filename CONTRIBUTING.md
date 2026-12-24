@@ -37,7 +37,7 @@ style.
   orchestrator's parsing expectations.
 - **`description:` is the routing trigger.** It's the single field that decides whether a skill
   fires for a given request. Changes to it need explicit justification (what request should now
-  match, or stop matching, and why), and must stay **≤1,200 characters** (checked in CI).
+  match, or stop matching, and why), and must stay **≤1,024 characters** (checked in CI).
 - **Update `## Reference index` whenever a reference is added or renamed.** A skill's `SKILL.md`
   must list every file under its `references/` folder, and every file it lists must actually exist
   (also checked in CI).
@@ -52,6 +52,39 @@ style.
 Don't move depth into `SKILL.md` "for convenience." It breaks the split that keeps the skill fast
 to load and easy to route.
 
+## Reviewing the orchestrator itself
+
+`craft-audit` is not an audit domain, so its `SKILL.md` carries no audit checklist. Use this list when
+you change or review it. References are under `plugins/craftsman/skills/craft-audit/references/`.
+
+- [ ] The trigger description says when the skill fires and when it does not. Its hand-offs agree with
+      the descriptions of the skills it names.
+- [ ] The Reference index lists every file in `references/`, and only those.
+- [ ] Every domain skill has a `## Audit checklist (for craft-audit)` section that covers its most
+      serious findings. A missing section is a finding.
+- [ ] Steps 0 to 8 each point to the right reference, by headings that exist.
+- [ ] `quality.md` is used in a step, not only listed. Rule content goes to the lint plan; whether
+      checks run and block goes to the infra plan.
+- [ ] Every file the audit writes has a template: `templates.md` for the top of `.craftsman/`,
+      `workspace.md` for `audits/`. The `README.md` template makes sense to someone returning cold.
+- [ ] `rerun.md` keeps "not seen is not fixed", reviews the fix before closing a finding, covers a
+      partial audit, and defines the delta report.
+- [ ] The delegation threshold is the same everywhere: 3 pairs or fewer inline, more than 3 delegated.
+- [ ] No domain restates another's guidance. The orchestrator owns discovery, planning, ranking and
+      tracking; domain skills own findings.
+- [ ] Discovery covers every call site of each stated invariant and records how they were found.
+- [ ] Applicability rests on capabilities. Native UI and storage do not inherit browser, CSS or
+      Postgres checks by analogy.
+- [ ] Synthesis needs `dedup-map.md` and the synthesis gate, even when no names match.
+- [ ] The tracker keeps `unverified-from-repo` checks out of the totals, grades a surface that has only
+      those ⚪ Unconfirmed, and shows the distance to the next grade and overdue fix checks.
+- [ ] The written gates (`findings-gate.md`, `synthesis.md`, the grade rules in `templates.md`) agree
+      with `scripts/validate-findings.mjs` and `scripts/validate-synthesis.mjs`, and the worked example
+      satisfies both.
+- [ ] A new domain is present in the code table in `workspace.md`, the patterns in `findings-gate.md`,
+      the applicability tables in `discovery.md` and `templates.md`, the lists in `SKILL.md`, and
+      `DOMAIN_CODES` in `scripts/validate-findings.mjs` and `scripts/check-invariants.mjs`.
+
 ## Adding a new domain skill
 
 New domains **incubate in `drafts/` at the repository root**, outside the `craftsman/` plugin
@@ -62,7 +95,7 @@ once it has a **full reference set with concrete, adversarially-reviewed guidanc
 The reasoning: a skill that auto-triggers on high-risk work (auth, migrations, supply-chain) while
 routing to an empty reference file projects authority it doesn't have. **Empty authority is worse
 than no skill.** If you're proposing a new domain, expect the bar to be "this is as complete as the
-other ten domains," not "this is a placeholder to iterate on live."
+other eleven domains," not "this is a placeholder to iterate on live."
 
 ## Findings language
 
@@ -76,12 +109,16 @@ for whom before they need the technical category name.
 `scripts/check-invariants.mjs` (run via `.github/workflows/ci.yml` on every push/PR) mechanically
 enforces the invariants above: JSON manifests parse, every reference file is cross-linked from its
 `SKILL.md` and vice versa, the audit-checklist heading is present and exact, descriptions stay
-under the character limit, and no tracked doc leaks a local absolute path. Run it locally before
+under the character limit, frontmatter holds only `name` and `description`, references over 100
+lines open with a Contents list, and no tracked doc leaks a local absolute path. Run it locally before
 opening a PR:
 
 ```bash
 node scripts/check-invariants.mjs
 ```
+
+`evals/craftsman-routing/` holds routing eval cases: does a plain request fire the right skill?
+They are not run in CI, because each run makes paid model calls. See `evals/README.md`.
 
 ## Vendored third-party rules
 

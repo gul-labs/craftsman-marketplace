@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-One plugin (`craftsman`) with 12 skills: `craft-audit` (orchestrator) + `craft-fix` (action companion) + 10 domain skills. No build system: skills are declarative Markdown loaded directly by Claude Code.
+One plugin (`craftsman`) with 13 skills: `craft-audit` (orchestrator) + `craft-fix` (action companion) + 11 domain skills. No build system: skills are declarative Markdown loaded directly by Claude Code.
 
 ## Editing rules
 

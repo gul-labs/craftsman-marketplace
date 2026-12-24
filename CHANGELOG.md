@@ -40,8 +40,150 @@ check against it. Release 0.7.0 had removed `craft-ux`'s equivalent guards (the 
 the aesthetic library, the beige-and-brass warning) and added "cream … identities are not
 banned"; 14 of the 15 starter palettes sat within a few percent of white.
 
+### Added
+
+- New domain skill `craft-compliance` (finding code `COMP`, audit folder `compliance`) with eleven
+  references. It checks the code for what gets small apps demand letters, blocked email or rejected
+  apps: trackers before consent, marketing email and texts, subscription and checkout claims,
+  privacy policy and terms against what the code does, children's and sensitive data, user uploads
+  and shipped assets, AI disclosure and accessibility exposure. It gates every finding on whether
+  the rule reaches the product, reports facts for the owner or a lawyer to decide, gives no legal
+  advice and never says a product is compliant.
+- `craft-audit` references `templates.md` and `findings-gate.md`.
+- `craft-testing` references `hosted-backends.md` and `python-testing.md`.
+- Three gates in `scripts/check-invariants.mjs`: a `description:` of at most 1,024 characters, a
+  Contents list in any reference over 100 lines (the vendored guideline list is exempt), and
+  frontmatter limited to `name` and `description`.
+- `scripts/validate-synthesis.mjs` now checks the tracker's grades and counts, and runs in CI.
+- A 43-case skill-routing eval suite under `evals/`, outside the plugin. It has not been run, and
+  it is not part of CI because each run makes paid model calls.
+
 ### Changed
 
+- All twelve existing skills are rewritten to be shorter, with tool versions and rules dated
+  December 2026. Size of each whole skill in bytes, before and after (1,461,251 to 973,795 in
+  all, 33% less):
+
+  | Skill | Before | After |
+  | --- | --- | --- |
+  | `craft-audit` | 173,486 | 109,210 |
+  | `craft-fix` | 34,602 | 26,813 |
+  | `craft-ux` | 255,790 | 131,686 |
+  | `craft-frontend` | 76,269 | 49,210 |
+  | `craft-backend` | 113,130 | 83,025 |
+  | `craft-db` | 199,079 | 157,144 |
+  | `craft-security` | 92,902 | 87,513 |
+  | `craft-infra` | 130,432 | 67,971 |
+  | `craft-observability` | 180,040 | 129,043 |
+  | `craft-testing` | 130,399 | 62,991 |
+  | `craft-lint` | 24,469 | 28,851 |
+  | `craft-ai` | 50,653 | 40,338 |
+
+- Audit findings share one format, the domain skills share the same severity levels, and the rule
+  is one finding per defect, with a named owner for each defect class that two skills could report.
+- A finding now needs a consequence at the project's current stage: a practice that is only due
+  later (structured logs, alert drills, load tests before launch) is recorded as not applicable,
+  not reported. Settings that live in a vendor dashboard and cannot be read from the repo are one
+  low-level finding per domain, or a line in the reply when the repo's docs state them as set.
+- A defect one domain hands to another now carries its file, line and consequence, and the
+  orchestrator checks that each handed-on line ends as a finding or a recorded reason. Each audit
+  worker is told which domains are in the run.
+- `craft-audit` starts every domain's worker at once when the session does not stop for a
+  permission prompt on each call, so an audit takes as long as its slowest domain (about two to
+  three minutes on the test apps) instead of the sum of its waves. Where each call prompts, it
+  still runs four at a time.
+- Every audit-checklist item now names the sections of its reference that an audit needs, and the
+  worker reads the findings format as one file, so a worker no longer opens the shared format files
+  or reads a reference end to end. Named sections are the minimum: a worker also reads a
+  reference's Quick-reject checklist and any section whose heading matches what the project has.
+- The findings format every audit worker reads now holds one table, "One owner where two domains
+  see the same defect". Each worker loads only its own skill, so an ownership rule written in the
+  other skill's file never reached the worker that had to stand down; the table does. It covers
+  consent and replay, checkout claims, policy links, statements the code makes untrue, loading and
+  error states, input checks, uploads, client-set fields, model routes, request limits, timeouts,
+  unbounded lists, configuration, deletion leftovers, repeated payment events, read-then-write
+  counters, unchecked writes and calls, personal data in telemetry, and lint against CI gates.
+- `craft-audit` writes the worker brief once to `<workspace>/worker-brief.md`, copies the findings
+  format to `<workspace>/findings-format.md` with one command, and sends each worker three lines
+  that point at them. It used to retype the brief and paste the format into every worker's message.
+  When both `craft-ux` and `craft-compliance` have returned, compliance is sent its accessibility
+  item again with the path of the interface findings, which do not exist while the two run together.
+- `craft-audit` starts the plan review together with the domain workers instead of waiting for it,
+  and sends every follow-up (hand-offs between domains, plan corrections, the accessibility item)
+  in one message once the last worker is back. A correction to a plan whose worker has started
+  goes to that worker with the other follow-ups; only a misidentified stack restarts the workers.
+- Measured on three test apps with planted defects, two audit runs on the old text and seven on the
+  new (Sonnet workers, scored by separate agents against written answer keys; a single maintainer's
+  test, not a benchmark). Planted defects found on the largest app: 67 to 68.5 of 79 before, 76 to 77
+  after. False alarms on a clean app: 22 to 26 before, 0 or 1 after. The same defect reported by two
+  domains on the largest app: 50 pairs before, 3 to 6 after. Output files that pass the findings gate
+  as written: 2 of 28 before, 31 of 31 after in each of the last five rounds. A whole audit of the
+  smallest app, start to finish: 18 min 21 s before; 6 min 28 s to 7 min 42 s after over seven runs
+  (about 2.5 times faster), because the domain audits now start together. A single worker is no
+  faster (60 to 160 seconds) and uses about the same number of tokens.
+- Four checks no longer fire where they are not yet due: a bot check on a form that already has a
+  rate limit, a data export where no law or promise requires one, a base image on a version tag
+  with no digest, and a browser test suite on a server-rendered app tested through HTTP.
+- New detection rules: error tracking is checked per process entry point (a worker started on its
+  own needs its own init), ORM schema code is compared with what the migrations create (`schema-drift`), and
+  two unordered writes to one record are reported (`write-race`).
+- `postgres-standard.md` gains five clarifications, each checked against the vendor's own
+  documentation on 2026-12-23 and none reproduced on a database: the migration index covers
+  Drizzle 1.0's per-migration folders (1.0 is a release candidate), a one-connection pool makes
+  concurrent requests wait where one instance serves several at once, `set_config` pins on RDS
+  Proxy where `SET LOCAL` does not, which poolers now support named statements (the ban on them
+  stays), and postgres.js 4.x is untested under the profile. No number or prescription changed:
+  on RDS Proxy, `SET LOCAL` is offered as an alternative, not required.
+- Ownership of defects two skills could both report is settled in more places, from the contradictions
+  audit workers logged on three test apps and two rounds of outside review: lint scripts that cannot
+  fail are `craft-lint`'s and CI wiring is `craft-infra`'s; limits on routes that call a model are
+  `craft-ai`'s; an untrue deletion confirmation is `craft-compliance`'s (`craft-security`'s when
+  compliance is not in the run); a webhook event committed before an effect that calls another
+  service is `craft-backend`'s, before database-only writes `craft-db`'s; job heartbeats are
+  `craft-observability`'s; branch protection is `craft-infra`'s to list. Two findings in one domain
+  never share a class and a resource.
+- A further set of ownership and severity rules, taken from the errors left in the scored runs:
+  a record another user or team can reach today is `craft-security`'s finding alone when that skill
+  is in the run (`craft-backend` and `craft-db` name it and keep their own class for a gap nobody
+  can reach yet); a login check made only in middleware is `missing-authn`, a permission check made
+  only there `authz-check-skippable`; a missing timeout on a call to another service is
+  `craft-backend`'s and `craft-infra` keeps the platform's own limits; a missing staging environment
+  is not a finding before launch or where the docs defer it to a named point; text lost on leaving
+  a page is `craft-frontend`'s and only for long text or many fields; a removed focus outline is 🟡
+  unless a keyboard user cannot finish sign-in, checkout or the main action; a stock library default
+  is reported only with the loss it causes in this app; a worker process that never starts error
+  tracking is `craft-observability`'s `no-error-tracking`.
+- New checks from the same source: a plain Postgres `CREATE INDEX` on a table that holds rows and
+  takes user writes (🟢 before launch); an identifier column with no unique rule even before
+  anything looks it up (🟢); a sign-in or reset route that forwards to a hosted provider with no
+  limit of its own; a fetch in an effect with no abort or late-response guard (`fetch-race`); a
+  form that writes a record with no check in the browser while the server also accepts junk; a raw
+  ORM or driver error, which can carry a query's bound values, in a log line or a capture call. The
+  sample Sentry scrubber now blanks every exception message of an event whose error chain holds a
+  database error (node-postgres errors are recognised by class, since their `name` is "error"), and
+  drops the event's extra data and console breadcrumbs. `@typescript-eslint/ban-ts-comment` joins the
+  lint rule list, so a `@ts-ignore` is reported with the `any` uses.
+- `craft-security` now checks database grants and row-level security whenever the browser holds
+  the project's public key, even if the app's own code only signs users in there (anyone can take
+  the key from the page and query an unprotected table), and its server-side access check covers
+  jobs and scripts as well as routes, and follows a query into any view, SQL function or row-level
+  security policy it relies on. A raw database error in a log is 🟡 when it can carry only
+  contact details or a token that opens no account, 🔴 when the query binds a login secret or
+  payment, health, message or children's data.
+- `craft-compliance` answers the six "you can get sued before your first sale" traps that circulate
+  among people building with AI tools (no age question, remote Google Fonts, session replay on by
+  default, a launch email with no unsubscribe link or address, checkout without renewal terms, no
+  registered copyright agent): `references/applicability.md § The six traps people quote` gives what
+  each rule really says next to the quoted figure and the checklist item that tests it. Remote fonts
+  are now always reported, at 🟢 when the repo shows no EU or UK users.
+- Skill descriptions were tested for routing by simulation only: three independent runs chose the
+  expected skill in 43 of 43 cases from the descriptions of the thirteen skills and nine competing
+  ones. The `claude plugin eval` suite under `evals/` has not been run.
+- `claim-verification.md` moved from `craft-audit` to `craft-compliance`.
+- `craft-ux`: `redesign-audit.md` is merged into `review-protocol.md`.
+- `craft-fix` behaviour: it takes over another run's marker only if you confirm that run is
+  abandoned, it asks before every commit, and it writes a plan for your approval before any fix
+  that changes how data is deleted, how consent is recorded or what marketing is sent.
 - `craft-ux` `description:` now covers auditing, reviewing, and hardening UI and design systems.
   "Designing", "redesigning", "polishing", "make this look better", and "fix the styling" are
   gone; the description points page design at a style engine.
@@ -73,8 +215,8 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
   CSS entrances and hover effects gated on hover-capable devices (`layer-5-motion.md`); commit on
   release and pointer capture for custom drags (`layer-2-primitives.md` → Touch and Mobile);
   toast timers that pause while the tab is hidden (`layer-3-components.md`).
-- `foundations.md`, `redesign-audit.md`, `building-a-design-system.md`: direction comes from the
-  brand or a style engine; the redesign workflow is a hygiene pass before and after it.
+- `foundations.md`, `building-a-design-system.md` and the redesign workflow: direction comes from
+  the brand or a style engine; the redesign workflow is a hygiene pass before and after it.
 - `craft-frontend`: the hand-off line names UI hygiene, not visual polish.
 - `THIRD_PARTY_NOTICES.md`: the two removed sections give way to the MIT notice for the vendored
   `web-interface-guidelines.md`, which was missing.
@@ -98,7 +240,7 @@ machine. `plugins/craftsman` now ships only Markdown, JSON and one PNG.
 - `craft-audit`: `validate-findings.mjs` and `validate-synthesis.mjs` moved out of the plugin to
   the repo's `scripts/` (maintainer and CI use only). Every rule they enforced is now a written,
   mandatory checklist the orchestrator applies by reading the workspace: the Findings gate in
-  `references/workspace.md` and the Synthesis gate in `references/synthesis.md`.
+  `references/findings-gate.md` and the Synthesis gate in `references/synthesis.md`.
 - `craft-lint`: `eslint-rule-audit.mjs` moved to the repo's `scripts/`. The new reference
   `references/resolved-rule-extraction.md` gives the same extraction as manual steps using the
   target project's own installed ESLint.

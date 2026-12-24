@@ -3,9 +3,13 @@
 The engineering review you'd get from the technical co-founder you don't have.
 
 `craftsman` is a whole-project production-readiness audit plugin: a front-door skill
-(`craft-audit`), ten domain craft skills (ux, frontend, backend, db, security, infra,
-observability, testing, lint, ai), and an action companion (`craft-fix`) that drives fixes off an
-existing audit. Security is one of the ten domains, not the whole product.
+(`craft-audit`), eleven domain craft skills (ux, frontend, backend, db, security, infra,
+observability, testing, lint, ai, compliance), and an action companion (`craft-fix`) that drives
+fixes off an existing audit. Security is one of the eleven domains, not the whole product.
+
+`craft-compliance` checks the code for what gets small apps demand letters, blocked email or
+rejected apps, and reports facts for the owner or a lawyer to decide. It gives no legal advice and
+never says a product is compliant.
 
 **Full docs, the skill table, and a worked example: see the [repo root README](../README.md).**
 
@@ -48,7 +52,7 @@ From a local clone, replace `gul-labs/craftsman-marketplace` with the absolute p
 If your Codex build predates marketplace support, use the direct-skill fallback instead:
 
 ```bash
-for skill in craft-ai craft-backend craft-audit craft-fix craft-db craft-frontend craft-infra craft-lint craft-observability craft-security craft-testing craft-ux; do
+for skill in craft-ai craft-backend craft-audit craft-compliance craft-fix craft-db craft-frontend craft-infra craft-lint craft-observability craft-security craft-testing craft-ux; do
   ln -sfn "/absolute/path/to/craftsman/skills/$skill" "$HOME/.codex/skills/$skill"
 done
 ```
@@ -66,10 +70,12 @@ directory.
 craftsman/
 ├── .claude-plugin/plugin.json
 ├── .codex-plugin/plugin.json
-├── skills/            ← SKILL.md + references/ per skill (source of truth for behavior);
-│                        craft-audit and craft-lint also ship a scripts/ helper
+├── skills/            ← SKILL.md + references/ per skill (source of truth for behavior)
 └── examples/          ← a worked end-to-end .craftsman/ audit
 ```
+
+The plugin ships no scripts. The maintainer checks for audit files and lint rules live in the
+repository's top-level `scripts/`.
 
 Incubating domains live in `drafts/` at the repository root, outside this directory — they are
 neither loaded nor shipped.
