@@ -180,8 +180,8 @@ the routes and states that show or carry a secret.
 // init sets replaysSessionSampleRate: 0 and replaysOnErrorSampleRate: 1.0, without the integration.
 // Not recorded: a page whose URL, or any URL inside it, has a route in NO_REPLAY, a name in TOKEN_IN_URL,
 // `user:password@`, a long random segment, or text that cannot be decoded.
-// Still recorded: a short token on a route that is not listed, or under a parameter name that is not
-// listed (a long random one is refused there too), a screen named only in a parameter (`?view=checkout`), `data-*`, `id`, `class` and `name` attributes,
+// Still recorded: a short token on a route that is not listed, a token of any length under a parameter
+// name that is not listed (it reads like a click id, so add the name to TOKEN_IN_URL), a screen named only in a parameter (`?view=checkout`), `data-*`, `id`, `class` and `name` attributes,
 // stylesheet text, some URLs in inline styles, the value of `<input type="reset">`. The dependable control is
 // NO_REPLAY: name every route that shows a secret. A route whose URL carries one goes in TOKEN_PATH
 // (`safe-path.ts`) as well, with its whole prefix (`checkout/pay`): the next page's recording and spans name
