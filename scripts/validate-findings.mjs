@@ -531,6 +531,37 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
   return { rel, errors, counts: { total, bySeverity, byStatus } };
 }
 
+// A `merged into <ID>` record counts as closed, so its ID must lead, directly or through other merged
+// records, to one that is not merged itself. Merges cross domains; the same scope is tried first.
+function mergeTargetErrors(files) {
+  const records = files.flatMap(({ path: filePath, scope }) =>
+    readFileSync(filePath, "utf8")
+      .split("\n")
+      .flatMap((text, i) => {
+        const hm = text.match(HEADING_RE);
+        if (!hm) return [];
+        const into = hm[5].match(/^fixed \(merged into (.+)\)$/)?.[1].trim();
+        return [{ id: `${hm[1]}-${hm[2]}-${hm[3]}`, scope, into, filePath, line: i + 1 }];
+      }),
+  );
+  return records.flatMap((start) => {
+    const error = (message) => [{ filePath: start.filePath, line: start.line, message }];
+    const seen = new Set();
+    let record = start;
+    while (record.into) {
+      if (seen.has(record)) return error(`"merged into" runs in a circle from ${start.id}`);
+      seen.add(record);
+      const named = records.filter((r) => r.id === record.into);
+      const near = named.filter((r) => r.scope === record.scope);
+      const found = near.length > 0 ? near : named;
+      if (found.length === 0) return error(`merged into ${record.into}, which is not a finding under audits/`);
+      if (found.length > 1) return error(`merged into ${record.into}, an ID that more than one finding has`);
+      record = found[0];
+    }
+    return [];
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -556,8 +587,16 @@ let totalErrors = 0;
 let filesPassed = 0;
 let totalFindings = 0;
 
+let mergeErrors = [];
+try {
+  mergeErrors = mergeTargetErrors(files);
+} catch (err) {
+  usageError(err.message);
+}
+
 for (const { path: filePath, scope, domain } of files) {
   const { rel, errors, counts } = validateFindingsFile(filePath, scope, domain, workspaceDir);
+  errors.push(...mergeErrors.filter((e) => e.filePath === filePath));
 
   if (errors.length > 0) {
     for (const e of errors) {

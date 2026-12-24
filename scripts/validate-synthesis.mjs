@@ -106,45 +106,67 @@ function tableRows(section) {
   return lines.slice(2).map((line) => Object.fromEntries(cells(line).map((cell, i) => [header[i] ?? `col${i}`, cell])));
 }
 
-// The Domain / Verdict rows of applicability.md, each with the scope its table is for: a Scope column,
-// the one known scope, or the scope named in the heading above the table. null when none of these says.
+// Markdown emphasis around a cell does not change what it says.
+const plain = (cell) => (cell ?? "").replace(/[`*]/g, "").trim();
+
+// The one scope a table is for, from the `## <scope>` heading above it. null when that cannot be told.
+function tableScope(heading, scopes, onlyTable) {
+  const words = heading.split(/[\s`*():,]+/);
+  const named = scopes.filter((scope) => words.includes(scope));
+  if (named.length > 0) return named.length === 1 ? named[0] : null;
+  // A heading that spells a path names that scope, even when nothing else has heard of it.
+  const path = words.find((word) => word.includes("/"));
+  if (path) return path;
+  // With several tables each heading is a scope; a lone table may go unheaded when there is one scope.
+  if (!onlyTable) return plain(heading) || null;
+  return scopes.length === 1 ? scopes[0] : null;
+}
+
+// The Domain / Verdict rows of applicability.md, each with its scope (a Scope column wins).
 function verdictRows(text, scopes) {
-  const out = [];
+  const tables = [];
   let heading = "";
-  let table = [];
+  let block = [];
   for (const line of [...text.split("\n"), ""]) {
     if (/^\s*\|/.test(line)) {
-      table.push(line);
+      block.push(line);
       continue;
     }
-    const words = heading.split(/[\s`*():,]+/);
-    const named = scopes.filter((scope) => words.includes(scope));
-    const headed = named.length === 1 ? named[0] : null;
-    for (const row of tableRows(table.join("\n"))) {
-      if (!row.Domain || !row.Verdict) continue;
-      const scope = row.Scope || (scopes.length === 1 ? scopes[0] : headed);
-      out.push({ domain: row.Domain, verdict: row.Verdict, scope });
-    }
-    table = [];
+    const rows = tableRows(block.join("\n"));
+    if (rows.some((row) => "Domain" in row && "Verdict" in row)) tables.push({ heading, rows });
+    block = [];
     heading = line.match(/^#{2,}\s+(.*)/)?.[1] ?? heading;
   }
-  return out;
+  return tables.flatMap(({ heading, rows }) => {
+    const scope = tableScope(heading, scopes, tables.length === 1);
+    return rows
+      .filter((row) => plain(row.Domain))
+      .map((row) => ({ domain: plain(row.Domain), verdict: plain(row.Verdict), scope: plain(row.Scope) || scope }));
+  });
 }
 
 // A finding may be left off the climb sequence only when dedup-map.md rolls it up, directly or through
 // other roll-ups, with one that is on it.
 function checkNothingDropped(map, findings, climb) {
+  const key = (scope, id) => `${scope} ${id}`;
   let groups = [];
   for (const line of map.split("\n")) {
     if (!/^\s*\|/.test(line) || !line.split("|").some((cell) => /^\W*roll(ed)?[ -]up\b/i.test(cell.trim()))) continue;
-    const ids = line.match(/[A-Za-z0-9][A-Za-z0-9-]*-[A-Z]+-\d{3}/g) ?? [];
-    const joined = groups.filter((group) => ids.some((id) => group.has(id)));
-    const merged = new Set([...ids, ...joined.flatMap((group) => [...group])]);
+    // Two scopes can share a label, so an ID that both use counts only for a scope the row also names.
+    const words = line.split(/[\s`*():,;|·]+/).map((word) => word.replace(/\.$/, ""));
+    const members = (line.match(/[A-Za-z0-9][A-Za-z0-9-]*-[A-Z]+-\d{3}/g) ?? []).flatMap((id) => {
+      const same = findings.filter((f) => f.id === id);
+      const meant = same.length > 1 ? same.filter((f) => words.includes(f.scope)) : same;
+      return meant.map((f) => key(f.scope, f.id));
+    });
+    const joined = groups.filter((group) => members.some((member) => group.has(member)));
+    const merged = new Set([...members, ...joined.flatMap((group) => [...group])]);
     groups = [...groups.filter((group) => !joined.includes(group)), merged];
   }
   for (const f of findings) {
     if (!f.eligible || climb.some((row) => row.ID === f.id && row.Scope === f.scope)) continue;
-    if (groups.some((group) => group.has(f.id) && climb.some((row) => group.has(row.ID)))) continue;
+    const onClimb = (group) => climb.some((row) => group.has(key(row.Scope, row.ID)));
+    if (groups.some((group) => group.has(key(f.scope, f.id)) && onClimb(group))) continue;
     fail(`master-tracker.md: ${f.id} (scope ${f.scope}) is not on the climb sequence, and dedup-map.md does not roll it up with a finding that is`);
   }
 }
@@ -164,7 +186,8 @@ function checkTracker(workspace, map, distinct) {
     const pair = `${scope} ${domain}`;
     scopes.add(scope);
     byPair.set(pair, openFindings(file).map((finding) => ({ ...finding, scope })));
-    if (/^<!-- coverage:/m.test(readFileSync(file, "utf8"))) partialPairs.add(pair);
+    // rerun.md keeps the older form with one more word, `<!-- pass coverage: -->`, valid.
+    if (/^<!--\s*(?:[\w-]+\s+)?coverage:/m.test(readFileSync(file, "utf8"))) partialPairs.add(pair);
   }
 
   const statusRows = tableRows(sectionOf(tracker, "Audit status"));
@@ -175,19 +198,25 @@ function checkTracker(workspace, map, distinct) {
   const discoveryPath = join(workspace, "discovery.md");
   if (existsSync(discoveryPath)) {
     for (const line of (sectionOf(readFileSync(discoveryPath, "utf8"), "Scopes") ?? "").split("\n")) {
-      const scope = line.match(/^-\s+`?([^\s`]+)/)?.[1];
+      const scope = line.match(/^-\s+[`*]*([^\s`*:]+)/)?.[1];
       if (scope) scopes.add(scope);
     }
   }
   const applicabilityPath = join(workspace, "applicability.md");
   const verdicts = existsSync(applicabilityPath) ? verdictRows(readFileSync(applicabilityPath, "utf8"), [...scopes]) : [];
   if (verdicts.length === 0) fail("applicability.md is missing or has no Domain / Verdict table");
+  if (verdicts.some((v) => v.scope === null)) {
+    fail("applicability.md: a table cannot be tied to one scope; put each under a `## <scope>` heading");
+  }
   // Every surface that applies has a row, so that one nobody audited still reads Unaudited.
   for (const v of verdicts) {
-    if (!/^(applies|partial)/i.test(v.verdict)) continue;
-    if (statusRows.some((row) => row.Domain === v.domain && (v.scope === null || row.Scope === v.scope))) continue;
-    const where = v.scope === null ? "" : ` in ${v.scope}`;
-    fail(`master-tracker.md: applicability.md says ${v.domain} applies${where}, but there is no Audit status row for it`);
+    if (!/^(applies|partial|n-a)\b/i.test(v.verdict)) {
+      fail(`applicability.md: the ${v.domain} verdict is "${v.verdict}", not applies, partial or N-A`);
+      continue;
+    }
+    if (/^n-a/i.test(v.verdict) || v.scope === null) continue;
+    if (statusRows.some((row) => row.Domain === v.domain && row.Scope === v.scope)) continue;
+    fail(`master-tracker.md: applicability.md says ${v.domain} applies in ${v.scope}, but there is no Audit status row for it`);
   }
   const seen = new Set();
   const grades = [];
@@ -196,11 +225,10 @@ function checkTracker(workspace, map, distinct) {
     seen.add(pair);
     if (/^N-A/i.test(row.Applies ?? "")) {
       // N-A takes a row out of grading, so it has to agree with applicability.md and the findings.
-      // Only this scope's verdict counts. Where the tables do not say which scope is which, all must agree.
-      const forDomain = verdicts.filter((v) => v.domain === row.Domain);
-      const own = forDomain.filter((v) => v.scope === row.Scope);
-      const about = own.length > 0 ? own : forDomain.filter((v) => v.scope === null);
-      if (about.length === 0 || !about.every((v) => /^N-A/i.test(v.verdict))) {
+      // Only this scope's verdict counts. A deleted scope has no table left: rerun.md marks it archived.
+      const about = verdicts.filter((v) => v.domain === row.Domain && v.scope === row.Scope);
+      const unmarked = about.length === 0 && !/archived/i.test(row.Applies);
+      if (unmarked || !about.every((v) => /^N-A/i.test(v.verdict))) {
         fail(`master-tracker.md: ${pair} is marked N-A, but applicability.md does not mark ${row.Domain} N-A for that scope`);
       }
       const hidden = byPair.get(pair)?.length ?? 0;
