@@ -4,7 +4,7 @@ Every file the orchestrator writes outside `audits/` has its template here. The 
 `audits/<scope>/<domain>/` are in `workspace.md`. Fill in every section. Write "none found" where
 there is nothing to say, because a later step reads these headings. Keep each template's shape: every
 heading once, at the margin, at the level shown; one table to a section, with its outer pipes and the
-column names shown, each once; one verdict per domain per scope and one status row per pair.
+column names shown, each once; one verdict per domain per scope and one status row per pair; no raw HTML outside code.
 
 ## Contents
 
@@ -259,7 +259,8 @@ here means `open` or `regressed`. "Eligible" means not marked `unverified-from-r
 | ❔ **Incomplete** | only partly checked, so no readiness grade | `findings.md` has a `<!-- coverage: ... -->` line, whatever is open |
 | — **N-A** | does not exist here | marked N-A in `applicability.md` |
 
-- **Overall readiness** is stated once, as `**Overall readiness: <mark> <grade>**`, and is the worst
+- **Overall readiness** is stated once, as `**Overall readiness: <mark> <grade>**` (the words appear
+  nowhere else in the tracker), and is the worst
   applicable grade, in this order: 🔴, 🟡, ❔, ⚪, 🟢. A project is
   not solid while part of it is unchecked. Open 🔴 and 🟡 found in an ❔ Incomplete area still count.
 - An ❔ Incomplete cell names what was not covered: `❔ Incomplete · not covered: routes F–H`.

@@ -35,8 +35,22 @@
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-// Line ends, tabs and a byte-order mark do not change what Markdown says.
-const readText = (path) => readFileSync(path, "utf8").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/\t/g, " ");
+// Line ends, tabs, no-break spaces and invisible characters do not change what a reader sees.
+const readText = (path) =>
+  readFileSync(path, "utf8").replace(/\p{Cf}/gu, "").replace(/\r\n?/g, "\n").replace(/[\t\u00A0]/g, " ");
+
+// Raw HTML joins, hides or restates what is read line by line, so a file that is read has none outside
+// code. Comments are the exception (coverage notes). Returns the indexes of the lines that have it.
+const RAW_HTML_RE =
+  /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>|<\/?[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z-]+=[^<>]*)?\s*$|<[!?]|&(?:#\d+|#x[0-9a-f]+|[A-Za-z][A-Za-z0-9]*);/i;
+function rawHtmlLines(text) {
+  const blank = (found) => found.replace(/[^\n]/g, "");
+  const shown = text
+    .replace(/^ {0,3}(```|~~~)[\s\S]*?^ {0,3}\1.*$/gm, blank)
+    .replace(/(`+)(?:(?!\1)[^\n])+\1/g, "")
+    .replace(/<!--[\s\S]*?-->/g, blank);
+  return shown.split("\n").flatMap((line, i) => (RAW_HTML_RE.test(line) ? [i] : []));
+}
 
 // ---------------------------------------------------------------------------
 // Domain-code table — mirrors the table under "Finding identity" in workspace.md. The
@@ -261,6 +275,9 @@ function preambleErrors(lines, end) {
     /^(\s*|# .*|> Generated: .*|\s*(?:none found|no findings)\.?\s*)$/i.test(line) ? [] : [i],
   );
 }
+
+// These labels change a grade, and one further along a line is read by nothing.
+const MIDLINE_LABEL_RE = /\S.*(?:\*\*|__)(?:Confidence|Deployment-state|Fingerprint|Last-checked|Fix-attempt):(?:\*\*|__)/i;
 
 function isLabelLine(line) {
   return LABEL_LINE_RE.test(line.replace(/^\s+/, ""));
@@ -509,7 +526,9 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
   }
   lines.forEach((line, i) => {
     if (isLabelLookalike(line)) addError(i, `not a label as the format writes it: ${line.trim()}`);
+    else if (MIDLINE_LABEL_RE.test(line.replace(/`[^`]*`/g, ""))) addError(i, `a label starts its own line: ${line.trim()}`);
   });
+  for (const i of rawHtmlLines(content)) addError(i, `raw HTML outside a code span: ${lines[i].trim()}`);
 
   // check 5: header stamp, on every file (staleness on a re-run is measured from it)
   const stamp = content.match(HEADER_STAMP_RE);

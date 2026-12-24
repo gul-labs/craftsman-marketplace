@@ -28,8 +28,22 @@ function workspaceFrom(input) {
   usage(`no .craftsman workspace found at ${input}`);
 }
 
-// Line ends, tabs and a byte-order mark do not change what Markdown says.
-const readText = (path) => readFileSync(path, "utf8").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/\t/g, " ");
+// Line ends, tabs, no-break spaces and invisible characters do not change what a reader sees.
+const readText = (path) =>
+  readFileSync(path, "utf8").replace(/\p{Cf}/gu, "").replace(/\r\n?/g, "\n").replace(/[\t\u00A0]/g, " ");
+
+// Raw HTML joins, hides or restates what is read line by line, so a file that is read has none outside
+// code. Comments are the exception (coverage notes). Returns the indexes of the lines that have it.
+const RAW_HTML_RE =
+  /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>|<\/?[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z-]+=[^<>]*)?\s*$|<[!?]|&(?:#\d+|#x[0-9a-f]+|[A-Za-z][A-Za-z0-9]*);/i;
+function rawHtmlLines(text) {
+  const blank = (found) => found.replace(/[^\n]/g, "");
+  const shown = text
+    .replace(/^ {0,3}(```|~~~)[\s\S]*?^ {0,3}\1.*$/gm, blank)
+    .replace(/(`+)(?:(?!\1)[^\n])+\1/g, "")
+    .replace(/<!--[\s\S]*?-->/g, blank);
+  return shown.split("\n").flatMap((line, i) => (RAW_HTML_RE.test(line) ? [i] : []));
+}
 
 // What this run read, for test-validator-mutations.mjs: a rewrite that still passes must read the same.
 const reading = {};
@@ -103,15 +117,19 @@ function headingOf(line) {
   return m && { level: m[1].length, title: (m[2] ?? "").replace(/\s+/g, " ") };
 }
 
+// A heading or phrase as a reader sees it: link targets and emphasis, code and escape marks gone.
+const rendered = (text) => text.replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, "$1").replace(/[`*_~\\[\]]/g, "");
+
 function sectionOf(text, heading) {
   const lines = text.split("\n");
   const name = heading.toLowerCase();
-  // However a heading is spaced, closed or levelled, a second one by this name is a second section.
+  // However a heading is spaced, marked up, closed or levelled, a second one that names the section
+  // is a second section.
   const starts = lines.flatMap((line, i) => {
     const found = headingOf(line);
     if (!found) return [];
-    const title = found.title.toLowerCase();
-    return title === name || title.startsWith(`${name} (`) || (found.level <= 2 && title.startsWith(name)) ? [i] : [];
+    const title = rendered(found.title).replace(/\s+/g, " ").trim().toLowerCase();
+    return title === name || title.startsWith(`${name} (`) || (found.level <= 2 && title.includes(name)) ? [i] : [];
   });
   if (starts.length === 0) return null;
   if (starts.length > 1) fail(`more than one "## ${heading}" section: only one is read`);
@@ -124,7 +142,10 @@ function sectionOf(text, heading) {
 function readRecord(workspace, name) {
   const path = join(workspace, name);
   if (!existsSync(path)) return "";
-  const text = readText(path).replace(/<!--[\s\S]*?-->/g, "");
+  const raw = readText(path);
+  for (const i of rawHtmlLines(raw)) fail(`${name}: raw HTML outside a code span: ${raw.split("\n")[i].trim()}`);
+  // Keep the line breaks of a comment, so that removing it joins nothing.
+  const text = raw.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ""));
   const lines = text.split("\n");
   lines.forEach((line, i) => {
     // A quoted, listed or pipeless table row would be passed over. Every table has a "--- | ---" row,
@@ -158,6 +179,7 @@ function tablesIn(text, where) {
       const [first, separator = "", ...rest] = block;
       const header = cells(first);
       if (!/^\|?[\s:|-]*-[\s:|-]*$/.test(separator.trim())) fail(`${where}: a table has no "| --- |" row under its header: ${first.trim()}`);
+      if (cells(separator).length !== header.length) fail(`${where}: the "| --- |" row does not match its header: ${first.trim()}`);
       // Rows are keyed by column name, so a repeated one would silently replace the cell before it.
       const names = header.map((cell) => cell.replace(/[`*_]/g, "").toLowerCase());
       const starting = (word) => names.filter((column) => column.startsWith(word)).length;
@@ -326,6 +348,9 @@ function checkTracker(workspace, map, distinct) {
     .flatMap((line) => {
       const scope = line.match(/^\s*[-*+]\s+[`*]*([^\s`*:,]+)[`*]*(?:\s*(?:—|–|:)|\s+-\s|\s*$)/)?.[1];
       if (!scope) fail(`discovery.md: this line under ## Scopes is not "- <scope> — …": ${line.trim()}`);
+      if (/\s[-*+]\s+[`*]*[\w./-]+[`*]*\s+[—–]/.test(line.trimStart().slice(1))) {
+        fail(`discovery.md: two scope entries on one line: ${line.trim()}`);
+      }
       return scope ?? [];
     });
   if (discovered.length === 0) fail("discovery.md is missing or lists no scope under ## Scopes");
@@ -427,12 +452,11 @@ function checkTracker(workspace, map, distinct) {
 
   const overall = GRADES.find((grade) => grades.includes(grade.name));
   // A second statement of readiness, however it is written, is one a reader may believe.
-  const claims = tracker.split("\n").filter((line) => {
-    const bare = line.replace(/^[\s>#|]*(?:(?:[-*+]|\d+[.)])\s+)?/, "").replace(/[*_`]/g, "");
-    return /^\s*overall\s+readiness\b/i.test(bare) || /(?:\*\*|__)\s*overall\s+readiness/i.test(line);
-  });
-  if (claims.length > 1) fail("master-tracker.md states overall readiness more than once");
-  const headline = claims[0]?.match(/^\*\*Overall readiness: ([^*]+)\*\*/)?.[1].trim();
+  // Claims are counted, not lines: two of them can share one.
+  if ((rendered(tracker).match(/overall[\s-]+readiness/gi) ?? []).length > 1) {
+    fail("master-tracker.md states overall readiness more than once");
+  }
+  const headline = tracker.match(/^\*\*Overall readiness: ([^*]+)\*\*/m)?.[1].trim();
   if (!headline) fail("master-tracker.md has no **Overall readiness: ...** line");
   else if (overall && headline !== `${overall.mark} ${overall.name}`) {
     fail(`master-tracker.md: overall readiness is "${headline}", but the worst surface is ${overall.mark} ${overall.name}`);

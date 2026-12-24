@@ -26,6 +26,13 @@ const LINE = {
   "heading deeper": heading((h, t) => `#${h} ${t}`),
   "heading shallower": heading((h, t) => `${h.slice(1) || "##"} ${t}`),
   "heading underlined": heading((h, t) => `${t}\n---`),
+  "heading name in **": heading((h, t) => `${h} **${t}**`),
+  "heading name in __": heading((h, t) => `${h} __${t}__`),
+  "heading name in _": heading((h, t) => `${h} _${t}_`),
+  "heading name in code": heading((h, t) => `${h} \`${t}\``),
+  "heading name as link": heading((h, t) => `${h} [${t}](#x)`),
+  "heading name in <b>": heading((h, t) => `${h} <b>${t}</b>`),
+  "heading name numbered": heading((h, t) => `${h} 1. ${t}`),
   "bold as __": (l) => l.replaceAll("**", "__"),
   "bold as italic": (l) => l.replaceAll("**", "*"),
   "colon outside the bold": (l) => l.replace(/:\*\*/, "**:"),
@@ -39,7 +46,30 @@ const LINE = {
   "tab for space": (l) => l.replace(" ", "\t"),
   "tabs for spaces": (l) => l.replaceAll(" ", "\t"),
   "trailing spaces": (l) => `${l}   `,
+  "doubled, space": (l) => `${l} ${l}`,
+  "doubled, <br>": (l) => `${l}<br>${l}`,
+  "<span> around": (l) => `<span>${l}</span>`,
+  "entity for a space": (l) => l.replace(/(?<=\S) /, "&nbsp;"),
 };
+
+// A second statement put on the same line, which no rewrite of a good workspace may get away with.
+const JOINS = { "a space": " ", "<br>": "<br>", "<br/>": " <br/> ", "a <span>": "<span></span>" };
+function* appended(line, section, file) {
+  const extra = [];
+  if (line.includes("Overall readiness")) extra.push(["claim", "**Overall readiness: 🟢 Solid**"]);
+  if (file.endsWith("discovery.md") && section === "## Scopes" && line.startsWith("- ")) {
+    extra.push(["scope", "- `apps/ghost` — apps/ghost — spa — x"]);
+  }
+  if (line.startsWith("|") && (file.endsWith("applicability.md") || READ_SECTIONS.test(section))) extra.push(["row", line]);
+  if (file.endsWith("findings.md") && /^\*\*[^*]+:\*\*/.test(line)) {
+    extra.push(["label", "**Deployment-state:** pending (x)"], ["label", "**Confidence:** unverified-from-repo"]);
+  }
+  for (const [what, added] of extra) {
+    for (const [how, join] of Object.entries(JOINS)) {
+      yield { name: `${what} appended after ${how}`, text: `${line}${join}${added}` };
+    }
+  }
+}
 const WHOLE = { "CRLF": (t) => t.replaceAll("\n", "\r\n"), "byte-order mark": (t) => `\uFEFF${t}` };
 
 // The line ranges that hold a table or a "## " section, as [start, end).
@@ -62,7 +92,7 @@ const READ_SECTIONS = /^## (Scopes|Audit status|Climb sequence|Human verificatio
 const READ_TABLES = /^\| (Scope \| Domain|# \| ID|ID \| Scope \| Severity|Domain \||Candidate IDs|Evidence key)/;
 
 // Every rewrite of one file, as { name, text, mustFail }. `only` limits it to the lines it names.
-function* rewrites(text, only, together) {
+function* rewrites(file, text, only, together) {
   const lines = text.split("\n");
   const wanted = (i) => !only || only(lines[i], i, lines);
   const picked = lines.flatMap((line, i) => (line.trim() && wanted(i) ? [i] : []));
@@ -70,6 +100,14 @@ function* rewrites(text, only, together) {
     for (const i of picked) yield { name, at: i + 1, text: splice(lines, i, i + 1, [change(lines[i])]) };
     // The same rewrite applied to all of those lines at once.
     if (together) yield { name, at: "all", text: lines.map((line, i) => (picked.includes(i) ? change(line) : line)).join("\n") };
+  }
+  for (const i of picked) {
+    const section = lines.slice(0, i + 1).findLast((line) => line.startsWith("## ")) ?? "";
+    for (const extra of appended(lines[i], section, file)) {
+      yield { name: extra.name, at: i + 1, text: splice(lines, i, i + 1, [extra.text]), mustFail: true };
+    }
+    // Two lines that hold something, run together.
+    if (lines[i + 1]?.trim()) yield { name: "next line joined by <br>", at: i + 1, text: splice(lines, i, i + 2, [`${lines[i]}<br>${lines[i + 1]}`]) };
   }
   for (const [name, change] of Object.entries(WHOLE)) yield { name, at: "file", text: change(text) };
   for (const [start, end] of tables(lines)) {
@@ -91,7 +129,8 @@ function* rewrites(text, only, together) {
   for (const [start, end] of sections(lines)) {
     if (!READ_SECTIONS.test(lines[start]) || !picked.some((i) => i >= start && i < end)) continue;
     const [first, ...rest] = lines.slice(start, end);
-    for (const name of [null, "heading two spaces", "heading closing #", "heading indented", "heading deeper"]) {
+    const variants = Object.keys(LINE).filter((name) => name.startsWith("heading ") && !name.endsWith("underlined"));
+    for (const name of [null, ...variants]) {
       const copy = [name ? LINE[name](first) : first, ...rest].join("\n");
       yield { name: "duplicated section", at: start + 1, text: `${text}\n${copy}`, mustFail: true };
     }
@@ -158,7 +197,7 @@ async function sweep(workspace, jobs, judge) {
 
 function jobsFor(workspace, file, only, together) {
   const text = readFileSync(join(workspace, file), "utf8");
-  return [...rewrites(text, only, together)].filter((m) => m.text !== text).map((m) => ({ ...m, file }));
+  return [...rewrites(file, text, only, together)].filter((m) => m.text !== text).map((m) => ({ ...m, file }));
 }
 
 // Unless FULL=1, a good workspace has only the first and last line of each kind rewritten.
@@ -170,6 +209,7 @@ function sample(workspace, files) {
     lines.forEach((line, i) => {
       if (!line.trim()) return;
       if (line.startsWith("## ") && !file.endsWith("findings.md")) section = line;
+      if (line.includes("Overall readiness")) kinds.set("claim", [{ file, i }]);
       let kind = line.match(/^(#+ |\*\*[^*]+:\*\*|> |\s*[-*+] |\d+\. )/)?.[0] ?? "text";
       if (line.startsWith("|")) kind = /^\|[\s:|-]+$/.test(line) ? "divider" : /^\|[\s:|-]+$/.test(lines[i + 1] ?? "") ? "header" : "row";
       const key = `${file.split("/").at(-1)} ${section} ${kind}`;

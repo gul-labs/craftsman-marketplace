@@ -57,7 +57,8 @@ For each file, confirm what a search cannot see:
 4. **Stamp.** The file has its `> Generated: … · commit … · driven by craft-<domain> · scope: …` line.
    A file with no findings is valid if it has this line. `<domain>` and `scope:` in it are the folder's
    own (`<domain>-craft` from an older version also counts). Above the first finding there is only the
-   title, this line, comments or `None found.`, and every label is written exactly as the format shows.
+   title, this line, comments or `None found.`, and every label is written exactly as the format shows, at the start of its own line. No raw HTML tag
+   or entity stands outside code: write `<img>` in backticks, or it vanishes when the file is rendered.
 
 ## Files the search cannot judge
 
