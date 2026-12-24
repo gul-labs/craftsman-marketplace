@@ -23,7 +23,8 @@ file.
   such as tests or a server-function folder, which may resolve a different rule set.
 - **Directory and config:** copy the lint gate. Run from the folder its lint command runs in (the
   repository root when CI lints from there, else the package directory), with the same options
-  that change rules or coverage (`--config`, `--flag`, `--rule`, `--ignore-pattern`, `--no-ignore`).
+  that change rules or coverage (`--config`, `--flag`, `--rule`, `--ext`, `--ignore-pattern`,
+  `--no-ignore`).
   ESLint 9 chooses the flat config from the working directory, ESLint 10 looks up
   from the linted file, and `--config` replaces both searches.
 
@@ -43,8 +44,8 @@ below, and give a hanging command about 30 seconds.
 - `plugins`: the plugins that actually loaded.
 - `linterOptions.reportUnusedDisableDirectives`: `2` fails, `1` (the default) only warns. A
   `--report-unused-disable-directives` flag or `--max-warnings` in the lint script does not show here.
-- The word `undefined` instead of JSON: the file is ignored or no config block matches it, so it is
-  not linted. For real source or components, that is a finding.
+- The word `undefined` instead of JSON: the file is ignored, or neither a config block nor `--ext`
+  covers it, so it is not linted. For real source or components, that is a finding.
 
 A config that fails to load is a finding when the project's own lint command fails the same way. A
 failure caused by your checkout (dependencies missing or partly installed) is a blocked check.

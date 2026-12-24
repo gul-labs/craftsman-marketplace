@@ -22,8 +22,9 @@ more than the gap it closes.
 error and empty paths.
 
 **Auditing:** work from the checklist below, read-only: trace the code and change no product
-code. Run a project script only when its dependencies are installed and after reading what it runs;
-ask before anything that resets data, deploys or calls a paid or external service.
+code. Run a project script only with its dependencies installed and after reading what it runs; ask
+before anything that resets data, deploys or calls a paid or external service. If the user says the
+code is not theirs, ask before running anything from it.
 
 Open a reference only when a checklist item or build step needs it.
 
@@ -170,7 +171,7 @@ severity or status bullets in the body.
   (`personal-data-in-storage`). → `references/state.md § Where each kind lives, § How far to lift,
   § Browser storage, § Context re-renders`
 - [ ] **View state in the URL.** Filters, tab, page, sort or selected id held only in component
-  state, so refresh, back and shared links lose it (`state-not-in-url`). N-A with no such views.
+  state, so refresh, back and shared links lose it (`state-not-in-url`).
   → `references/state.md § URL state`
 - [ ] **Fetch correctness.** A response used without reading its status (`res.ok`, supabase
   `error`): on a read it is `missing-async-states`, on a write `unchecked-response`. Untrusted
@@ -187,7 +188,7 @@ severity or status bullets in the body.
 - [ ] **Caching.** A result-affecting variable, above all user or tenant id, missing from a query or
   server cache key (`cache-key-incomplete`); a `QueryClient` shared across requests on a server
   (`shared-server-cache`); a query refetching on every mount or focus for data that rarely changes
-  (`needless-refetch`). N-A with no cache. → `references/data-fetching.md § Query keys,
+  (`needless-refetch`). → `references/data-fetching.md § Query keys,
   § Staleness and invalidation, § Server prefetch and server caching`
 - [ ] **Async states.** Each fetch reaches pending, error and empty, and none renders blank: errors not
   swallowed, a failure not rendered as "no results", one slow query not blanking the page, requests
@@ -242,6 +243,6 @@ severity or status bullets in the body.
   `craft-compliance` writes it: owner table). An unconditional load
   is a verified finding unless the SDK's configured mode sends nothing before opt-in; confirm in the
   Network tab when the app runs.
-  N-A with no such scripts. → `references/architecture.md § Consent before tracking`
+  → `references/architecture.md § Consent before tracking`
 - [ ] **Test cache isolation.** Only with component tests that use TanStack Query: a fresh
   `QueryClient` per test with retries off (`shared-test-cache`). → `references/testing.md`
