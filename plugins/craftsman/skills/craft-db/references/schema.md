@@ -94,16 +94,19 @@ CREATE TABLE shipments (
 
 **Adding a Postgres enum value:** `ALTER TYPE … ADD VALUE` may run inside a transaction (before
 Postgres 12, only outside one), but the new value cannot be used until that transaction commits.
-Using it in the same migration fails with `unsafe use of new value`. Put it in its own migration,
-before the one that uses it. Enum values cannot be removed, so a set that shrinks fits a CHECK or a
-lookup table better.
+Using it in the same migration fails with `unsafe use of new value`. Put it in its own migration, and
+have that one committed before the one that uses it runs. With Drizzle a separate file is not enough: its
+migrator applies all pending files in one transaction, so apply the enum file in an earlier run. A fresh
+database on Postgres 16 or older needs the same two runs. Enum values cannot be removed, so a set that
+shrinks fits a CHECK or a lookup table better.
 
 ### Money
 
 Never store money as a float: most decimal fractions have no exact form, and the errors add up in totals.
 
-- **Integer minor units:** `amount_cents BIGINT NOT NULL`. Simple and exact in JavaScript. Not every
-  currency has two decimals (JPY 0, KWD 3).
+- **Integer minor units:** `amount_cents BIGINT NOT NULL`. Simple, and exact in a JavaScript `Number` up to
+  `Number.MAX_SAFE_INTEGER` (about 90 trillion dollars in cents). Raw driver reads return `BIGINT` as a
+  string: convert it before adding. Not every currency has two decimals (JPY 0, KWD 3).
 - **`NUMERIC(19, 4)`:** exact in the database. The driver returns a string; use a decimal library, not
   `Number`.
 
@@ -163,8 +166,9 @@ CREATE UNIQUE INDEX uq_users_live_email ON users (tenant_id, (IF(deleted_at IS N
 ```
 
 `UNIQUE (email, deleted_at)` enforces nothing for live rows: NULLs count as different from each other,
-so two live accounts with the same email are accepted. Flag it, except where the column only copies an
-email that an auth provider already keeps unique.
+so two live accounts with the same email are accepted. Flag it, except where the rule is declared
+`NULLS NOT DISTINCT` (Postgres 15+), which does reject them, or where the column only copies an email that
+an auth provider already keeps unique.
 
 Filtering deleted rows in queries is `access-patterns.md`. Erasing them later is `integrity.md`.
 
@@ -203,7 +207,7 @@ transaction pooler; set it on the role or qualify the name.
 | Closed value set in plain `TEXT` | Enum, CHECK or lookup table |
 | Id column with no foreign key | Add it with an explicit `ON DELETE` |
 | Tenant table with no tenant column (in an audit, where another tenant can already read or change its rows, that leak is one finding, written by its owner in the `craft-audit` owner table; its fix scopes the queries or policies by tenant and names this column as part of that: write it here only when you are that owner) | Add it, NOT NULL, with a foreign key; the column alone separates nobody until queries or policies filter by it |
-| `UNIQUE (…, deleted_at)` (not on an email copied from an auth provider that keeps it unique) | Unique rule over live rows only |
+| `UNIQUE (…, deleted_at)` without `NULLS NOT DISTINCT` (not on an email copied from an auth provider that keeps it unique) | Unique rule over live rows only |
 | Lists or JSON in a text column | Child table or `JSONB` |
 | `updated_at` set by both a trigger and the ORM | Keep one owner |
 | Email or phone as a primary key or in a URL | A generated id |

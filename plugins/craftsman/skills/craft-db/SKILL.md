@@ -138,9 +138,9 @@ severity or status bullets.
   trusts `user_metadata` (`no-row-level-security`, `rls-policy-too-open`, `rls-trusts-user-metadata`).
   See the rule above → `references/access-patterns.md § Row-Level Security (RLS)`
 - [ ] **Ways around RLS** (same condition). Flag a browser-readable view of private rows without `security_invoker` or its own caller filter; a
-  `security definer` function with no fixed `search_path`, or one that `anon` or `authenticated`
+  `security definer` function with no safe `search_path`, or one that `anon` or `authenticated`
   can call that does not check the caller; a public bucket of private files. Exposure: see the
-  rule above (`rls-bypass`). A missing `search_path` with no exposure is a 🟢 DB finding
+  rule above (`rls-bypass`). An unsafe `search_path` with no exposure is a 🟢 DB finding
   (`unpinned-search-path`) → same section
 - [ ] **RLS as schema** (same condition; DB findings). Policies, grants or tables that exist only in the
   dashboard (code uses a table no migration creates; `unverified-from-repo`, with the query to run);
@@ -179,7 +179,7 @@ severity or status bullets.
   users into orders, invoices or audit rows (`non-atomic-write`, `destructive-cascade`) →
   `references/integrity.md § Integrity rules`
 - [ ] **Migrations.** Every schema change has a committed file from the repo's tool, or hand-written
-  SQL in the same folder; risky changes have a rollback plan. Where ORM schema code and hand-written SQL both exist, compare the schema code with what the migrations create: a constraint in one only is `schema-drift`. Do not flag missing down files where
+  SQL in the same folder; risky changes have a rollback plan. Where ORM schema code and hand-written SQL both exist, compare the two: a constraint in one only is `schema-drift`, unless the ORM cannot express it. Do not flag missing down files where
   the tool creates none (`schema-not-in-migrations`, `migration-fails-on-data`, `no-rollback-plan`)
   → `references/migrations.md § Migration files`
 - [ ] **Staged changes.** Live-table renames, type changes, drops, NOT NULL and index builds are

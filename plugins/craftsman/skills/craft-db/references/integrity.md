@@ -116,9 +116,11 @@ await db.transaction(async (tx) => {
 
 ```sql
 UPDATE products SET stock = stock - $1
-WHERE  id = $2 AND stock >= $1
-RETURNING stock;            -- no row back means sold out
+WHERE  id = $2 AND $1 > 0 AND stock >= $1
+RETURNING stock;            -- no row back: not enough stock, or a bad quantity
 ```
+
+Without `$1 > 0`, a quantity of -3 adds stock. Reject it in the input check too.
 
 The same goes for counters and balances: `SET credits = credits - 1`, not a value computed in
 JavaScript. For a rule that spans rows, lock the parent first (`SELECT … FOR UPDATE`), or use
@@ -180,8 +182,12 @@ NULL; otherwise they match again every time and the loop never ends:
 UPDATE t SET new_col = lower(old_col)
 WHERE  id IN (SELECT id FROM t
               WHERE new_col IS NULL AND old_col IS NOT NULL
-              ORDER BY id LIMIT 5000);
+              ORDER BY id LIMIT 5000)
+  AND  new_col IS NULL;
 ```
+
+The repeated `new_col IS NULL` matters: without it, a batch that waited for the app's write to the same
+row overwrites the new value with the old one.
 
 On very large tables also remember the last id (`AND id > $last_id`), so each batch does not re-read the
 finished part. Rows whose source was NULL are still empty. Decide their value before the next stage, or

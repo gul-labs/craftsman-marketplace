@@ -32,8 +32,8 @@ safe first, and split any change that the running app could not survive.**
    | Alembic | `alembic revision --autogenerate -m "<name>"` | The revision file |
 
    Hand-written SQL in the migrations folder is a normal workflow, not a finding. Where schema code exists
-   too, a rule only in the SQL is a 🟢 `schema-drift`; one only in the code is 🟡, because the database
-   does not enforce it.
+   too, a rule only in the SQL is a 🟢 `schema-drift`, unless the ORM's schema language cannot express it
+   (then the SQL is its right home); one only in the code is 🟡, because the database does not enforce it.
 2. **Read the whole file.** Look for a drop you did not ask for. Generators see a rename as a drop plus an
    add, which deletes the column's data. Alembic never detects renames; Drizzle and Prisma may ask or
    guess.
@@ -216,10 +216,14 @@ build holds its lock for minutes on a table in use, such as a measured build tim
 4. **Move the rules to the new column.** Build its unique index `CONCURRENTLY` and attach the constraint
    (previous section), then add NOT NULL without a long lock (`integrity.md`).
 5. **Read new, still write both.** Deploy. The previous version still works, so rolling back is safe.
-6. **Relax the old column.**
+6. **Relax the old column,** once no instance from step 2 is running.
    ```sql
-   ALTER TABLE users ALTER COLUMN email_address DROP NOT NULL;
+   ALTER TABLE users
+     ALTER COLUMN email_address DROP NOT NULL,
+     DROP CONSTRAINT users_email_address_key;   -- use the constraint's real name
    ```
+   The old unique rule goes too: during step 7 some instances stop updating `email_address`, and a stale
+   value there would reject someone who may use that address. The rule on `email` still protects you.
    Also drop any CHECK that a missing value would break, and any trigger or view that reads the column.
    **Without this step every sign-up fails** as soon as step 7 stops writing the column.
 7. **Use only the new column.** Deploy, and wait until no older instance is running. From here a rollback

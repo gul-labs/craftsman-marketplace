@@ -29,7 +29,9 @@ Most audits only have the repo. That is enough for these, marked `inferred`:
 - A tenant or owner column used in filters or RLS policies with no index that starts with it. A key on
   `(team_id, user_id)` does not help a filter on `user_id`.
 - The main list query's filter and sort columns with no matching index, on a table that will grow.
-- Two indexes with the same columns in the same order.
+- Two indexes with the same whole definition: columns and their order, sort direction, method, operator
+  class, `INCLUDE` and `WHERE`. A plain index beside a unique one that matches in all of these is redundant
+  too; the plain one is the one to drop.
 
 Leave small tables out: below a few thousand rows a full scan is usually faster. Do not write that a
 query is slow without a measurement.

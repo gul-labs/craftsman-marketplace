@@ -81,7 +81,7 @@ definer`, `create view`, `grant`. Drizzle projects may declare policies in the s
 | --- | --- |
 | Policies, grants or tables that exist only in the dashboard | A rebuilt or staging database comes up without them |
 | `auth.uid()` without `(select …)`, or a policy column with no index led by it | The policy runs or scans for every row, so lists slow down as the table grows. 🟡 on a list that grows, else 🟢; no finding when no query runs through the policy |
-| A `security definer` function without `set search_path = ''` | A caller may redirect the names inside it. 🟢 when no exposure follows |
+| A `security definer` function without a safe `search_path`. Safe is `set search_path = ''` with every table, view and type in the body written with its schema, or trusted schemas with `pg_temp` written last | A caller may redirect the names inside it. An empty path alone is not enough: Postgres still looks for a bare table name among the caller's temporary tables first. 🟢 when no exposure follows |
 | RLS switched on in one migration, policies in a later one | The app is blocked in between. Ship both together |
 | RLS on, but no policy for a command the client runs | Broken rather than exposed. Inserts fail; updates and deletes report success and change nothing. Compare with the client's `.insert`, `.update`, `.upsert` and `.delete` calls. An update also needs a select policy |
 
@@ -104,8 +104,9 @@ select c.oid::regclass as object, c.relkind, c.relrowsecurity as rls_on,
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
 order by 1;
--- then read the rules themselves
-select tablename, policyname, roles, cmd, qual, with_check from pg_policies where schemaname = 'public';
+-- then read the rules themselves. A RESTRICTIVE row grants nothing: it only narrows what the
+-- PERMISSIVE rows allow (see the `using (true)` row above)
+select tablename, policyname, permissive, roles, cmd, qual, with_check from pg_policies where schemaname = 'public';
 ```
 
 ---
