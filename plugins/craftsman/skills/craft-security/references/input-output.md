@@ -114,9 +114,9 @@ A hostile site makes the user's browser send a request that carries the user's l
 **Verdict:** explicit `SameSite`, an origin check or token, and no state-changing GET is a clean result.
 With neither check nor token the finding is 🟡, but 🔴 on a sensitive write that a stranger's page can make
 the browser send with the login: from any site with `None`, or with `Lax` when a GET makes the change; from
-a sibling subdomain strangers can use with `Lax` or `Strict`. The browser sends it when it
-needs no CORS preflight (a form post, or a `POST` the server accepts without a JSON content type) or when
-the app's CORS answer allows that page.
+a sibling subdomain strangers can use with `Lax` or `Strict`. The browser sends it when the endpoint accepts
+a request that needs no CORS preflight (`GET` or `POST`, no custom header, and a form, `text/plain` or absent
+content type), or when the app answers the preflight by allowing that page, with credentials.
 
 ---
 

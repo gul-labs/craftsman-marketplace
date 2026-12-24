@@ -61,10 +61,12 @@ stays in old builds after you change it.
   AI provider keys, signing secrets, database URLs.
 - **A secret behind a public prefix that no client code reads,** now or in the git history, may not have
   leaked: Next.js fills in only the references it finds. Where a build exists, have a script search its
-  client files for the whole value and print only yes or no; different keys can start the same way. No: 🟡,
-  rename it before a client file uses it, with no emergency rotation. Yes: it has leaked. With no build to
-  search, report 🟡 as `inferred` and name that search as the check. Two frameworks also send public values
-  while the app runs, so there make the same yes-or-no check on what the running app sends: SvelteKit at
+  client files for the whole value and print only yes or no; different keys can start the same way. If the
+  value holds anything but letters, digits, `-`, `_` and `.`, a bundler may escape it: search for its longest
+  run of those instead, and treat a yes as `inferred`. No: 🟡, rename it before a client file uses it, with
+  no emergency rotation. Yes on the whole value: it has leaked. With no build to search,
+  report 🟡 as `inferred` and name that search as the check. Two frameworks also send public values while the
+  app runs, so there make the same yes-or-no check on what the running app sends: SvelteKit at
   `/_app/env.js`, Nuxt (`runtimeConfig.public`) in each page (verified 2026-12).
 - **Telling Supabase's legacy keys apart:** both are JWTs. Decode the middle part locally and read the
   `role` claim. Record the role, not the key.
