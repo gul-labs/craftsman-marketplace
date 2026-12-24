@@ -351,6 +351,7 @@ import { safePath } from './safe-path'; // masks tokens in paths: logging.md, "S
 
 function report({ name, value, id, rating }: Metric) {
   // INP and CLS are final only when the page is hidden, when a plain fetch may be cancelled.
+  // A string body arrives as text/plain, so the handler reads the text and parses it (a JSON body parser skips it).
   navigator.sendBeacon('/api/vitals', JSON.stringify({ name, value, id, rating, path: safePath(location.pathname) }));
 }
 // With a consent banner, call these from the consent handler.
