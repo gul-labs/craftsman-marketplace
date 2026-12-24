@@ -33,13 +33,16 @@ write one finding, under the first of those three classes that applies, listing 
 
 One question decides the first half: **can one user see something another user put in?** Private
 files, a user's own avatar shown only to them, and form entries read only by the owner do not count.
-If the answer is no, skip to [Shipped assets](#shipped-assets), which applies to every product.
+If the answer is no, skip to [Shipped assets](#shipped-assets), which applies to every product. One
+exception: the US child sexual abuse reporting duty turns on what the operator knows, not on who can see
+the file. When users can upload anything, private files included, read that paragraph in
+[US hosting duties](#us-hosting-duties) and use its line in "Human checks"; it is not a finding of its own.
 
 | Rule | Reaches a product when | A typical pre-revenue app with a few hundred users? |
 |---|---|---|
 | US copyright safe harbour | Users store content that others can see. It is optional protection, not a duty | Yes if users upload images, audio, video or text for others |
 | US 48-hour intimate-image removal | The service is open to the public and **mainly** provides a forum for user content (messaging and gaming services can count), or it regularly publishes such images. Exempt: email, and sites made mostly of the owner's own content where comments or chat are incidental. No size floor | A community, gallery or social app with US users: yes. A shop with reviews: normally no |
-| US child sexual abuse reporting | The operator learns of such material. No duty to scan | Yes once it knows |
+| US child sexual abuse reporting | The operator learns of such material, in private files too. No duty to scan | Yes once it knows |
 | EU content rules (Digital Services Act) | It stores content for users and has a real EU connection: an EU base, many EU users for its size, or EU targeting. Firms under 50 staff and €10M skip the extra platform duties, **not** the basic ones below | Only with an EU market signal |
 | UK online-safety rules | Users can meet other users' content, and it has many UK users, targets the UK, or can be used there and poses a material risk of significant harm. Exempt: email-only services, and services where users can only comment on or review the owner's content. No size floor | A UK-facing community or chat: yes. A blog with comments: no |
 
@@ -173,7 +176,7 @@ licences, and about 20% about trade marks.
 | Icon sets from a paid tier, such as Font Awesome Pro, in a public repo | `verified` |
 | Other companies' logos under "Trusted by", "As seen in" or "Works with" | `verified` for display; permission is `unverified-from-repo` |
 | Another company's name in the product name, domain, app title or ad keywords | `verified` |
-| Terms or privacy text naming a different company | `verified`. It was copied → `policies-terms.md` |
+| Terms or privacy text naming a different company as the operator or contracting party (vendors do not count) | `verified` for the text; `inferred` that it was copied → `policies-terms.md` |
 
 **What good looks like.** A short `ASSETS.md` with one line per image, font and icon set: file,
 source, licence, date, receipt location. Replace anything that cannot be traced with something from
@@ -186,6 +189,8 @@ its colours or its name inside yours is what draws letters.
 - Is the agent registered and current? Search the [public directory](https://www.copyright.gov/dmca-directory/).
   Every name the product uses should be listed. Registration needs a street address, not a PO box.
 - Who reads the report inbox at weekends? The owner.
+- If users can upload files, private ones included: who would report child sexual abuse material, and can
+  the file and account data be hidden and preserved instead of deleted? The owner.
 - Were images, fonts and logos licensed or permitted? The owner's receipts and emails.
 - Has a letter arrived? It goes to a lawyer before anyone replies, pays or deletes evidence.
 

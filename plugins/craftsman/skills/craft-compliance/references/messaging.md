@@ -165,8 +165,9 @@ Düsseldorf court reportedly found rows with an address, IP and time not enough 
 
 ## What good looks like
 
-- Two send functions, `sendTransactional` and `sendMarketing`. Only the second one checks consent and
-  the suppression list, adds the footer and headers, and accepts promotional templates.
+- Two send functions, `sendTransactional` and `sendMarketing`. Both skip addresses that hard-bounced, unless
+  the provider already does. Only the second one checks consent and marketing opt-outs, adds the footer
+  and headers, and accepts promotional templates.
 - A separate, unticked marketing checkbox at signup. Store the wording version, source and time.
 - A footer with the business name, a valid postal address (a PO box or registered private mailbox
   works in the US) and a visible unsubscribe link that needs no login.

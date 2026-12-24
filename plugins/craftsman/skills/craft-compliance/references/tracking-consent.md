@@ -33,7 +33,8 @@ finding, 🟡, only when all three hold:
    ads from activity across different businesses' sites, paid for or not. Pixels that build ad audiences
    (Meta, TikTok, LinkedIn, Google Ads remarketing) can count, as can server-side sends (conversion APIs,
    audience uploads); analytics for the owner's own use is weaker.
-3. **Nothing reads it** before the ad tags load or the server-side send: no `Sec-GPC` or `navigator.globalPrivacyControl`. Use
+3. **It changes nothing.** Either no code reads `Sec-GPC` or `navigator.globalPrivacyControl`, or code reads
+   it and the ad tags or the server-side send still share the data. Trace both paths to the send. Use
    `inferred` when a consent tool may handle it in its dashboard.
 
 First gate not shown: no finding of its own. Add one line to the related tracker finding ("some US states
@@ -48,22 +49,23 @@ nothing to partners server-side, and save the opt-out to the account.
 Settle the market with `applicability.md` first. Three different ideas get mixed up here:
 
 - **EU and UK: ask first.** Storing or reading anything on the visitor's device needs consent unless
-  it is strictly necessary for what they asked for. It covers `localStorage`, pixels and SDK
-  identifiers as well as cookies.
+  it is strictly necessary for what they asked for, or a narrow UK or French exemption fits (below). It
+  covers `localStorage`, pixels and SDK identifiers as well as cookies.
 - **Most US states: let people opt out**, and only from businesses above a size threshold.
 - **US lawsuits: handing a conversation to another company without asking.** No law requires a cookie
   banner across the US, but private claimants use wiretap laws over what visitors type or read.
 
 | Rule | Reaches the product when | Typical pre-revenue app with a few hundred users? |
 |---|---|---|
-| EU device-storage rule, and the UK version | Non-essential storage or tracking, and the EU or UK gate is met. No size exemption | Yes, with an EU or UK signal; otherwise no |
+| EU device-storage rule, and the UK version | Non-essential storage or tracking that no exemption below covers, and the EU or UK gate is met. No size exemption | Yes, with an EU or UK signal; otherwise no |
 | California wiretap law | A third party receives the content of a Californian's messages, searches, typing or reading without consent. No size threshold. Identifier-only trackers are a separate, weaker case (next table) | Possible. Usually a demand letter |
 | US opt-out signal (Global Privacy Control) | A state privacy law covers the business and it sells or shares data; see [its section](#the-browsers-opt-out-signal) | Usually no. Cheap to honour anyway |
 | US video-privacy law | Video is part of the product and what an identifiable viewer watched goes to someone else | Only for courses, classes, media |
 | US health-data rules | Health information reaches an analytics or ad company | Only if such data exists. No size exemption in Washington |
 
 **Content or identifiers? Decide this before rating a tracker for a US audience.** Courts draw the line case
-by case. For an EU or UK audience the split does not matter: both need consent first.
+by case. For an EU or UK audience the split does not matter: both need consent first unless
+an exemption below fits.
 
 | | Content reaches another company | Identifiers only |
 |---|---|---|
@@ -75,7 +77,12 @@ by case. For an EU or UK audience the split does not matter: both need consent f
 
 - *Strictly necessary:* login session, form-forgery token, cart, a language the visitor picked, load
   balancing, fraud prevention, the stored consent choice itself. Do not flag these. Regulators do not
-  extend this to analytics, A/B tests, ads, affiliate tracking or replay.
+  extend this to analytics (France's narrow case is next), A/B tests, ads, affiliate tracking or replay.
+- *UK and French visitors only:* the site's own statistics, and in the UK adapting how the site looks or
+  works. Check the conditions in [EU/UK rules](#euuk-rules) before rating. All met: not a finding. One shown
+  to fail (in the UK, no clear notice or no way to object): rate as usual. Only the vendor's reuse of the
+  data unknown: 🟡 `inferred`. Advertising is never covered, and visitors from other EU countries need
+  their own answer.
 
 ### What to look for in the code
 

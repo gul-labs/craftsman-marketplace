@@ -7,10 +7,12 @@ belong to `craft-security`; health text in prompts to `craft-ai`; how trackers a
 
 All verified 2026-12 at the linked source unless the row says otherwise.
 
-Rate 🔴 when the code itself works out that a user is under 13 and continues. A rule that belongs to one
-state (Illinois face or voice data, Washington health data) is 🔴 only with that state shown; a US market
-alone is 🟡 `inferred`. Name the rule in `**Technical:**` either way. Health data sent to an ad platform is
-🔴 without a particular state: the federal regulator has acted on it. A missing store age signal is 🟡.
+Rate 🔴 when the code itself works out that a user is under 13 and goes on collecting personal data with no
+verified parental consent and no sign of one of the rule's narrow exceptions
+([16 CFR 312.5](https://www.law.cornell.edu/cfr/text/16/312.5)), such as contact details used only to ask the
+parent. A rule that belongs to one state (Illinois face or voice data, Washington health data) is 🔴 only
+with that state shown; a US market alone is 🟡 `inferred`. Name the rule in `**Technical:**`
+either way. Health data sent to an ad platform is 🔴 without a particular state: the federal regulator has acted on it. A missing store age signal is 🟡.
 
 ## Contents
 
@@ -104,7 +106,7 @@ parental-consent flow is 🔴. Copy aimed at all ages ("fun for every age") with
 |---|---|
 | No age field in a general-audience product | Not a finding. Record "no issue seen in the code" |
 | `dob`, `birthdate`, `birthYear`, `age` or `grade` stored and never compared with 13 | `verified` that nothing acts on it; whether a child has signed up is `unverified-from-repo` |
-| Code works out that the user is under 13 and still creates the account | `verified` |
+| Code works out that the user is under 13 and still creates the account, with no parental-consent step first | `verified`. With such a step, check that nothing beyond what it needs is collected before the parent agrees |
 | Terms say "13 and over"; nothing in the code acts on a lower age | Not a COPPA finding by itself. With a UK market signal it matters: the regulator fined Imgur's owner £247,590 in February 2026 where under-13s used the service with no age check |
 | Child-directed app with no parental-consent route, or with `react-native-fbsdk-next`, AdMob or another ad SDK loading | `verified` for the code |
 | Mobile app that never requests the store's age signal: no `DeclaredAgeRange` (Apple), no `com.google.android.play:age-signals` (Google Play) | `verified` for absence; which states it serves is `unverified-from-repo` |

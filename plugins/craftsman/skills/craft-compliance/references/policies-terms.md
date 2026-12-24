@@ -122,7 +122,8 @@ monitored mailbox and a written routine are enough at this size.
 | No `terms_version`, `terms_accepted_at` or equivalent in the schema | Agreement cannot be shown later | `verified`; `inferred` if the auth or payment provider stores it |
 | No `/terms`, `/privacy` or `/legal` route and no external policy link | Policy missing | `verified`; `unverified-from-repo` if a separate marketing site exists |
 | `lastUpdated = new Date()` on the policy page | The date changes daily and proves nothing | `verified` |
-| Policy with no date, or with `[Company Name]`, `example.com`, another company's name | Unfinished template | `verified` |
+| Policy with no date, or with `[Company Name]` or `example.com` | Unfinished template | `verified` |
+| Another company named as the operator or contracting party. Naming vendors is normal | Possibly copied | `verified` for the text; `inferred` that it is wrong: it may be the owner's legal entity or parent, so ask |
 | No email or form for privacy requests in the policy | No route | `verified`; whether the mailbox is read is `unverified-from-repo` |
 | Mobile app with signup and no delete-account screen | Store rejection | `verified` |
 | `locales/de` or `.de` domain with no `/impressum` route | Legal notice missing where the market is shown | `verified` for the absence, `inferred` for the duty |

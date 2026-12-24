@@ -71,7 +71,7 @@ Raise it to 🔴 when the product is live in a market whose rule is already in f
 | Landing page: "replaces your lawyer", "as good as a doctor", "99% accurate", "earn $10k a month", "bias-free" | `verified` that the claim is made; support for it is `unverified-from-repo` |
 | "Powered by AI" on a feature with no model call, or run by people | `verified` |
 | Voice cloning or face upload with no consent step; celebrity names in presets | `verified` |
-| Training or fine-tuning job, or embeddings built across customers, where the policy says data is not used for training | `verified` when both files are cited → `claim-verification.md` |
+| Customer data fed to a training or fine-tuning job, where the policy says data is not used for training | `verified` when both files are cited → `claim-verification.md`. Embeddings made by calling a fixed model train nothing; an index shared across customers contradicts only a promise to keep their data separate |
 
 **Disclosure and professional claims are two checks.** First, does the screen say it is AI? Whether it must
 depends on the market rules above. Second, does a name, persona or line of copy present the AI as a

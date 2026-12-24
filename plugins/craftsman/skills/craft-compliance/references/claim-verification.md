@@ -5,9 +5,9 @@ message an endpoint returns. Those claims are written once by a human and then l
 code underneath them keeps moving. Nobody diffs them. That's the gap this file audits.
 
 Detecting the mismatch is mechanical. "Your privacy policy says analytics respects Do Not Track; the
-analytics init sets no such option" is a **discrepancy you can prove by citing two files**. Detecting
-it needs no statute and no lawyer. *Resolving* it may well need both — which is why this file is
-strict about handing the resolution back to whoever owns the document.
+installed SDK ignores that signal unless told otherwise, and neither the init nor any wrapper tells it to"
+is a **discrepancy you can prove by citing files**. Detecting it needs no statute and no lawyer. *Resolving*
+it may well need both — which is why this file is strict about handing the resolution back to whoever owns the document.
 
 > **Pairs with:** `craft-audit` → `references/prioritization.md` for the finding voice. Domain skills own the underlying
 > surfaces — `craft-security` → `data-rights.md` for PII/deletion mechanics, `craft-frontend` for

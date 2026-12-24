@@ -78,7 +78,8 @@ Three common myths:
 
 ### Sales claims the code can disprove
 
-- **Countdowns that restart.** The deadline is computed from page load, so nothing ends.
+- **Countdowns that restart.** The deadline is computed from page load, so nothing ends. Trace where it is
+  first created, whether it is saved, and what happens to the offer when it runs out.
 - **Sales that never end.** A crossed-out price with no end date in the data and no record that the
   higher price was ever charged.
 - **Invented proof.** Testimonials, star ratings, "verified" badges, "12 people are viewing" or
@@ -102,7 +103,8 @@ reasonable shipping. The EU "lowest price in the last 30 days" rule covers goods
 | Portal link present | Customers can reach the portal | `inferred`: cancellation must be switched on in the dashboard |
 | No trial-end email or `trial_will_end` handler | Reminder may be missing | `unverified-from-repo`: a dashboard setting can send it |
 | A subscription starts and no code mails the buyer the terms and how to cancel (no template, no handler on the paid event that sends one) | The confirmation the buyer can keep is missing | `inferred`, 🟡: the provider's receipt is a dashboard setting and does not say how to cancel |
-| `Date.now() + 15 * 60 * 1000`, or a timer kept in component state or `localStorage` | Countdown restarts per visit or visitor | `verified` |
+| `Date.now() + 15 * 60 * 1000` on page load, or a timer kept only in component state | Countdown restarts on every visit | `verified` once no saved deadline is read back |
+| A deadline saved in `localStorage` | It can hold across visits. False only if it is reset, or the offer goes on after it ends | `verified` if the code shows either; otherwise not a finding |
 | `compareAtPrice`, `originalPrice` or "50% off" as a literal with no end date | Sale with no end | `verified` for the code; price history needs the owner |
 | `const testimonials = [`, `rating: 4.9`, `verified: true`, `Math.random()` near viewer or stock counts | Unsupported social proof | `verified` for random numbers; `unverified-from-repo` for quotes |
 | `eur` or `gbp` prices, EU locales, EU countries in checkout | The EU or UK gate | `inferred` |
@@ -190,7 +192,8 @@ small-business exemption was found in the text read.
 - A trial reminder 7 or more days ahead. For trials shorter than that, put the date in the first email.
 - EU consumers: a button that states the payment, and a withdrawal page reachable without support.
 - Countdown deadlines stored on the server with one real end. Otherwise remove the timer.
-- Testimonials kept with a source and permission. Delete any that nobody can trace.
+- Testimonials kept with a source and permission. List any with no source in the repo and ask the owner;
+  remove one only after the owner confirms it cannot be traced.
 
 ## Human checks
 

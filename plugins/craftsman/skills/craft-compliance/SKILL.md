@@ -38,7 +38,7 @@ what condition, and what the repo shows about that condition.
 
 ## Learn the product first
 
-Map these from the repo before any rule.
+Map these before any rule.
 
 - **Features.** Analytics, ad pixels, session replay, chat widgets and tag managers (dependencies
   and script tags); email and SMS senders; payments and recurring prices; uploads and public
@@ -51,7 +51,7 @@ Map these from the repo before any rule.
 - **Declarations.** Privacy policy, terms, cookie notice, pricing page, README, and success or
   confirmation messages.
 
-Ask a present owner the five questions in `references/applicability.md` instead of guessing;
+Ask a present owner the five questions in `references/applicability.md`;
 unattended, list them under "Questions that change the result" and rate what the repo supports.
 
 Evidence maps onto `**Confidence:**`: `verified` when the code proves the
@@ -93,8 +93,8 @@ contradicts, the table says who writes what.
 
 - 🔴 The code does the thing, the repo shows the rule's gate is met, and the exposure is counted
   per person or per message or is one that regularly reaches small operators: trackers or replay
-  before consent with an EU or UK market shown; replay, chat or a pixel that sends what a visitor
-  types or reads to another company before consent with a California audience shown
+  before consent with an EU or UK market shown and no exemption; replay, chat or a pixel that
+  sends what a visitor types or reads to another company before consent with a California audience shown
   (`references/applicability.md` says what counts as shown; a US-wide app with no state evidence
   is `inferred`, so 🟡, and so is identifier-only tracking); marketing calls or texts with a recorded
   voice or machine-generated numbers and no recorded consent; marketing email with no working unsubscribe; a recurring charge with
@@ -170,7 +170,7 @@ Read a market-named section only with that market shown or inferred.
 - [ ] Third-party resources on first load: fonts, video and map embeds, captcha and CDN scripts
   fetched from another company before any choice. Signal: `fonts.googleapis.com`, `<iframe>`
   sources, script hosts. Gate: an EU or UK market signal. Without one, remote fonts are still one 🟢 `inferred` finding
-  (the host gets visitors' IP addresses; a ten-minute fix; not the 🟡 for an unshown gate); skip the rest →
+  (the host gets visitors' IP addresses; not the 🟡 for an unshown gate); skip the rest →
   `references/tracking-consent.md § Audit, § Third-party resources, § EU/UK rules`
 - [ ] Marketing email: sort each send into transactional or marketing; every marketing send has a
   working opt-out (usually a link), a postal address, a suppression check before sending, and a
@@ -208,7 +208,7 @@ Read a market-named section only with that market shown or inferred.
   `references/children-sensitive-data.md § Audit, § Sensitive data: signals, § US rules, § Sensitive data: what good looks like`
 - [ ] User content shown to others: a takedown contact and policy, a report control, repeat-abuser
   handling, a way to remove content quickly; parts missing together are one finding. N-A: no
-  user content visible to other users →
+  user content visible to other users (private uploads: § US hosting duties only) →
   `references/user-content.md § Audit, § US hosting duties, § US rules, § EU/UK basics, § EU/UK rules, § What good looks like, § Not serving a market`
 - [ ] Shipped assets: images, fonts, icons and copied text with no licence record; other
   companies' names or logos used as branding. Signal: files under `public/` or `assets/` with
@@ -221,7 +221,7 @@ Read a market-named section only with that market shown or inferred.
 - [ ] Accessibility exposure: whether the product sells to the public or is run by a public body,
   and what the repo shows of an AA effort (craft-ux findings, tests, a statement); an overlay
   widget is not evidence of one. Open barriers become one `accessibility-legal-exposure` finding
-  that cites craft-ux IDs, never a copy of each. If craft-ux findings are not available, skip
+  that cites craft-ux IDs, never a copy of each. If craft-ux findings are missing, skip
   with that reason and do not open the reference: this skill does not assess accessibility itself →
   `references/accessibility-exposure.md § Audit, § US rules, § EU/UK rules`
 - [ ] Human checks the present features make relevant (copyright agent, sender registration, tax,

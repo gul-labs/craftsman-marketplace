@@ -113,7 +113,7 @@ does not describe.
 | A recurring price or a converting trial | `checkout-subscriptions.md` |
 | Any checkout, countdown, sale price or testimonial | `checkout-subscriptions.md`; tax in `outside-the-repo.md` |
 | Any signup, or any personal data collected | `policies-terms.md`, `claim-verification.md` |
-| Uploads, posts, profiles or messages others can see | `user-content.md`; copyright agent in `outside-the-repo.md` |
+| Uploads, posts, profiles or messages others can see | `user-content.md`; copyright agent in `outside-the-repo.md`. Private uploads only: its child-abuse reporting duty |
 | Images, fonts or logos shipped with the app | `user-content.md` |
 | A chatbot, AI persona or generated media | `ai-disclosure.md` |
 | Anything sold to the public | `accessibility-exposure.md` |
