@@ -35,6 +35,9 @@
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
+// Line ends, tabs and a byte-order mark do not change what Markdown says.
+const readText = (path) => readFileSync(path, "utf8").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/\t/g, " ");
+
 // ---------------------------------------------------------------------------
 // Domain-code table — mirrors the table under "Finding identity" in workspace.md. The
 // regexes below derive from it.
@@ -179,7 +182,7 @@ function unwrapMarkdownContainers(line) {
   for (let guard = 0; guard < 12; guard++) {
     let next = s.replace(/^\s+/, "");
     next = next.replace(/^(?:> ?)+/, "");
-    next = next.replace(/^(?:[-*+]|\d+\.)\s+/, "");
+    next = next.replace(/^(?:[-*+]|\d+[.)])\s+/, "");
     if (next === s) break;
     s = next;
   }
@@ -478,7 +481,7 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
 
   let content;
   try {
-    content = readFileSync(filePath, "utf8");
+    content = readText(filePath);
   } catch (err) {
     return { rel, errors: [{ line: 1, message: `could not read file: ${err.message}` }], counts: null };
   }
@@ -564,7 +567,7 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
 // so that a merge cannot lift a grade.
 function mergeTargetErrors(files) {
   const records = files.flatMap(({ path: filePath, scope }) =>
-    readFileSync(filePath, "utf8")
+    readText(filePath)
       .split("\n")
       .flatMap((text, i, lines) => {
         const hm = text.match(HEADING_RE);

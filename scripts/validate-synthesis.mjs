@@ -28,6 +28,12 @@ function workspaceFrom(input) {
   usage(`no .craftsman workspace found at ${input}`);
 }
 
+// Line ends, tabs and a byte-order mark do not change what Markdown says.
+const readText = (path) => readFileSync(path, "utf8").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/\t/g, " ");
+
+// What this run read, for test-validator-mutations.mjs: a rewrite that still passes must read the same.
+const reading = {};
+
 function findingsFiles(workspace) {
   const root = join(workspace, "audits");
   const out = [];
@@ -53,7 +59,7 @@ const FINDING_HEADING = /^## \S+ · severity (?:🔴|🟡|🟢) · status (?:ope
 
 // Every finding that is still open, with what grading and counting need to know about it.
 function openFindings(file) {
-  const lines = readFileSync(file, "utf8").split("\n");
+  const lines = readText(file).split("\n");
   const headings = [];
   for (let i = 0; i < lines.length; i++) {
     if (/^## .+ · severity [🔴🟡🟢] · status /u.test(lines[i])) headings.push(i);
@@ -92,13 +98,25 @@ function gradeOf(open) {
 }
 
 // Every parser below reads one shape of Markdown. Another shape must fail, never be passed over.
+function headingOf(line) {
+  const m = line.match(/^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/);
+  return m && { level: m[1].length, title: (m[2] ?? "").replace(/\s+/g, " ") };
+}
+
 function sectionOf(text, heading) {
   const lines = text.split("\n");
-  const starts = lines.flatMap((line, i) => (line.startsWith(`## ${heading}`) ? [i] : []));
+  const name = heading.toLowerCase();
+  // However a heading is spaced, closed or levelled, a second one by this name is a second section.
+  const starts = lines.flatMap((line, i) => {
+    const found = headingOf(line);
+    if (!found) return [];
+    const title = found.title.toLowerCase();
+    return title === name || title.startsWith(`${name} (`) || (found.level <= 2 && title.startsWith(name)) ? [i] : [];
+  });
   if (starts.length === 0) return null;
   if (starts.length > 1) fail(`more than one "## ${heading}" section: only one is read`);
   const rest = lines.slice(starts[0] + 1);
-  const end = rest.findIndex((line) => line.startsWith("## "));
+  const end = rest.findIndex((line) => headingOf(line)?.level <= 2);
   return (end === -1 ? rest : rest.slice(0, end)).join("\n");
 }
 
@@ -106,13 +124,22 @@ function sectionOf(text, heading) {
 function readRecord(workspace, name) {
   const path = join(workspace, name);
   if (!existsSync(path)) return "";
-  const text = readFileSync(path, "utf8").replace(/<!--[\s\S]*?-->/g, "");
-  for (const line of text.split("\n")) {
-    // A quoted, listed or pipeless table row would be passed over.
-    if (!/^\s*\|/.test(line) && line.replace(/`[^`]*`|\\\|/g, "").split("|").length > 2) {
+  const text = readText(path).replace(/<!--[\s\S]*?-->/g, "");
+  const lines = text.split("\n");
+  lines.forEach((line, i) => {
+    // A quoted, listed or pipeless table row would be passed over. Every table has a "--- | ---" row,
+    // which finds a two-column one that has a single "|" to a line.
+    const bare = line.replace(/^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)?/, "");
+    const divider = bare.includes("|") && bare.includes("-") && /^[\s|:-]*$/.test(bare);
+    if (!/^\s*\|/.test(line) && (divider || line.replace(/`[^`]*`|\\\|/g, "").split("|").length > 2)) {
       fail(`${name}: this table row does not start with "|": ${line.trim()}`);
     }
-  }
+    // Such a heading ends no section and starts none, so what is under it joins the section above.
+    if (/^(?: {4,}| *(?:(?:>|(?:[-*+]|\d+[.)]) ) *)+)#{1,6} /.test(line)) fail(`${name}: this heading is listed, quoted or indented: ${line.trim()}`);
+    if (/^ {0,3}(=+|-+) *$/.test(line) && /^(?!\s*\|)\s*\S/.test(lines[i - 1] ?? "")) {
+      fail(`${name}: write headings with "#", not underlined: ${lines[i - 1].trim()}`);
+    }
+  });
   return text;
 }
 
@@ -131,6 +158,14 @@ function tablesIn(text, where) {
       const [first, separator = "", ...rest] = block;
       const header = cells(first);
       if (!/^\|?[\s:|-]*-[\s:|-]*$/.test(separator.trim())) fail(`${where}: a table has no "| --- |" row under its header: ${first.trim()}`);
+      // Rows are keyed by column name, so a repeated one would silently replace the cell before it.
+      const names = header.map((cell) => cell.replace(/[`*_]/g, "").toLowerCase());
+      const starting = (word) => names.filter((column) => column.startsWith(word)).length;
+      if (new Set(names).size !== names.length || starting("grade") > 1 || starting("open") > 1) {
+        fail(`${where}: a table names a column twice: ${first.trim()}`);
+      }
+      // Markdown reads a line straight under a table as one more row of it.
+      if (line.trim() && !headingOf(line)) fail(`${where}: this line under a table needs a blank line or a "|": ${line.trim()}`);
       const rows = rest.map((row) => {
         const values = cells(row);
         if (values.length !== header.length) fail(`${where}: this row has ${values.length} cell(s), its header ${header.length}: ${row.trim()}`);
@@ -139,12 +174,18 @@ function tablesIn(text, where) {
       tables.push({ heading, header, rows });
       block = [];
     }
-    heading = line.match(/^ {0,3}#{2,}\s+(.*)/)?.[1] ?? heading;
+    const next = headingOf(line);
+    if (next?.level >= 2) heading = next.title;
   }
   return tables;
 }
 
-const tableRows = (section, where) => tablesIn(section, where).flatMap((table) => table.rows);
+// A section that is read holds one table. A second one would add rows its reader may take as other ones.
+function sectionRows(text, heading, where) {
+  const tables = tablesIn(sectionOf(text, heading), where);
+  if (tables.length > 1) fail(`${where}: "## ${heading}" holds more than one table`);
+  return tables.flatMap((table) => table.rows);
+}
 
 // Markdown emphasis around a cell does not change what it says.
 const plain = (cell) => (cell ?? "").replace(/[`*]/g, "").trim();
@@ -226,7 +267,9 @@ function rollUpRows(map) {
 function checkNothingDropped(map, findings, climb, scopes) {
   const key = (scope, id) => `${scope} ${id}`;
   let groups = [];
-  for (const named of rollUpRows(map)) {
+  const rollUps = rollUpRows(map);
+  reading.rollUps = rollUps.map((named) => [...named].map(([id, beside]) => [id, ...beside]));
+  for (const named of rollUps) {
     const members = [...named].flatMap(([id, beside]) => {
       const same = findings.filter((f) => f.id === id);
       // Words in brackets that are no scope are a description, not an association.
@@ -263,14 +306,16 @@ function checkTracker(workspace, map, distinct) {
     scopes.add(scope);
     byPair.set(pair, openFindings(file).map((finding) => ({ ...finding, scope })));
     // A heading openFindings cannot read would count as no finding.
-    for (const line of readFileSync(file, "utf8").split("\n")) {
+    const content = readText(file);
+    for (const line of content.split("\n")) {
       if (line.startsWith("## ") && !FINDING_HEADING.test(line)) fail(`audits/${scope}/${domain}: unrecognized finding heading: ${line.trim()}`);
     }
     // rerun.md keeps the older form with one more word, `<!-- pass coverage: -->`, valid.
-    if (/^[\s>*+-]*<!--\s*(?:[\w-]+\s+)?coverage:/im.test(readFileSync(file, "utf8"))) partialPairs.add(pair);
+    // Any comment that speaks of coverage counts: the safe reading of an odd one is "not finished".
+    if (/<!--(?:(?!-->)[\s\S])*?\bcoverage\b/i.test(content)) partialPairs.add(pair);
   }
 
-  const statusRows = tableRows(sectionOf(tracker, "Audit status"), "master-tracker.md");
+  const statusRows = sectionRows(tracker, "Audit status", "master-tracker.md");
   if (statusRows.length === 0) fail("master-tracker.md has no Audit status table");
 
   // A scope is known from the tracker, the findings folders, or the Scopes list in discovery.md.
@@ -290,6 +335,8 @@ function checkTracker(workspace, map, distinct) {
   if (verdicts.some((v) => v.scope === null)) {
     fail("applicability.md: a table cannot be tied to one scope; put each under a `## <scope>` heading");
   }
+  const judged = verdicts.map((v) => `${v.scope} ${v.domain}`);
+  if (new Set(judged).size !== judged.length) fail("applicability.md gives one domain two verdicts in a scope");
   // A scope in use has a verdict for every domain, or it could drop out of grading unnoticed. A scope
   // that only an archived row still names is gone.
   const active = new Set([
@@ -327,6 +374,7 @@ function checkTracker(workspace, map, distinct) {
   const grades = [];
   for (const row of statusRows) {
     const pair = `${row.Scope} ${row.Domain}`;
+    if (seen.has(pair)) fail(`master-tracker.md: ${pair} has two Audit status rows`);
     seen.add(pair);
     if (!/^(yes|partial|n-a( \(archived\))?)$/i.test(plain(row.Applies))) {
       fail(`master-tracker.md: ${pair} has Applies "${row.Applies ?? ""}", not yes, partial, N-A or N-A (archived)`);
@@ -378,16 +426,20 @@ function checkTracker(workspace, map, distinct) {
   }
 
   const overall = GRADES.find((grade) => grades.includes(grade.name));
-  const headlines = [...tracker.matchAll(/\*\*Overall readiness: ([^*]+)\*\*/g)];
-  if (headlines.length > 1) fail("master-tracker.md has more than one **Overall readiness: ...** line");
-  const headline = headlines[0]?.[1].trim();
+  // A second statement of readiness, however it is written, is one a reader may believe.
+  const claims = tracker.split("\n").filter((line) => {
+    const bare = line.replace(/^[\s>#|]*(?:(?:[-*+]|\d+[.)])\s+)?/, "").replace(/[*_`]/g, "");
+    return /^\s*overall\s+readiness\b/i.test(bare) || /(?:\*\*|__)\s*overall\s+readiness/i.test(line);
+  });
+  if (claims.length > 1) fail("master-tracker.md states overall readiness more than once");
+  const headline = claims[0]?.match(/^\*\*Overall readiness: ([^*]+)\*\*/)?.[1].trim();
   if (!headline) fail("master-tracker.md has no **Overall readiness: ...** line");
   else if (overall && headline !== `${overall.mark} ${overall.name}`) {
     fail(`master-tracker.md: overall readiness is "${headline}", but the worst surface is ${overall.mark} ${overall.name}`);
   }
 
   const all = [...byPair.values()].flat();
-  const climb = tableRows(sectionOf(tracker, "Climb sequence"), "master-tracker.md");
+  const climb = sectionRows(tracker, "Climb sequence", "master-tracker.md");
   if (climb.length !== distinct) {
     fail(`master-tracker.md: climb sequence has ${climb.length} row(s), dedup-map.md records ${distinct} distinct eligible defects`);
   }
@@ -400,7 +452,18 @@ function checkTracker(workspace, map, distinct) {
     else if (!finding.eligible) fail(`master-tracker.md: ${id} is unverified-from-repo and belongs under Human verification required`);
   }
   checkNothingDropped(map, all, climb, scopes);
-  const human = tableRows(sectionOf(tracker, "Human verification required"), "master-tracker.md");
+  const human = sectionRows(tracker, "Human verification required", "master-tracker.md");
+  Object.assign(reading, {
+    findings: all.map((f) => `${f.scope} ${f.id} ${f.severity} ${f.eligible}`).sort(),
+    partial: [...partialPairs].sort(),
+    scopes: discovered,
+    verdicts: verdicts.map((v) => `${v.scope} ${v.domain} ${v.verdict.toLowerCase()}`),
+    rows: statusRows.map((row) => `${row.Scope} ${row.Domain} ${plain(row.Applies).toLowerCase()}`),
+    grades,
+    headline,
+    climb: keys,
+    human: human.map((row) => `${row.Scope} ${row.ID}`),
+  });
   for (const f of all) {
     if (!f.eligible && !human.some((row) => row.ID === f.id && row.Scope === f.scope)) {
       fail(`master-tracker.md: ${f.id} (scope ${f.scope}) is missing from Human verification required`);
@@ -428,13 +491,15 @@ if (!summary) {
   const semantic = Number(summary[3]);
   const actualRaw = findingsFiles(workspace).reduce((total, file) => total + openFindings(file).filter((f) => f.eligible).length, 0);
   if (raw !== actualRaw) fail(`dedup-map raw eligible count ${raw} does not match workspace count ${actualRaw}`);
+  for (const name of ["Exact-key groups", "Semantic reconciliation"]) sectionRows(map, name, "dedup-map.md");
+  sectionOf(map, "Attestation");
   if (!map.includes("## Semantic reconciliation")) fail("dedup-map.md is missing the Semantic reconciliation section");
   if (!map.includes("## Attestation")) fail("dedup-map.md is missing the Attestation section");
   if (raw > 1 && semantic === 0 && !/search basis.+0 candidates after review/is.test(map)) {
     fail("zero semantic candidates requires an attestation with search basis and '0 candidates after review'");
   }
   if (semantic > 0) {
-    const semanticSection = map.split("## Semantic reconciliation")[1]?.split("## Attestation")[0] ?? "";
+    const semanticSection = sectionOf(map, "Semantic reconciliation") ?? "";
     const rows = semanticSection.split("\n").filter((line) => /^\|/.test(line) && !/^\|\s*-/.test(line)).slice(1);
     // A row counts only with all four cells: candidate IDs, evidence, decision, canonical ID or reason.
     const decided = rows.filter((line) => {
@@ -447,4 +512,5 @@ if (!summary) {
 }
 
 if (process.exitCode) process.exit(process.exitCode);
+if (process.env.CRAFTSMAN_PRINT_READING) console.log(`READING ${JSON.stringify(reading)}`);
 console.log(`OK: synthesis evidence and tracker grades validated for ${relative(process.cwd(), workspace) || "."}`);
