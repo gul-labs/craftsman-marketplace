@@ -65,8 +65,8 @@ definer`, `create view`, `grant`. Drizzle projects may declare policies in the s
 | Pattern | Why it matters |
 | --- | --- |
 | No `enable row level security` on a table in an exposed schema (`public` by default) | Anyone holding the public key can use whatever the grants allow |
-| `using (true)` for `anon` or `authenticated` on private data | Looks configured, separates nobody. Permissive policies for the same command are combined with OR, so one of them undoes the other permissive ones. A policy created `as restrictive` still applies on top: where one limits rows to the tenant, this is not a leak. Fine for data meant to be public |
-| `with check (true)` on insert or update | A user can create rows as someone else, or hand their row to another account, unless a restrictive policy's check on the same command limits the new row to the tenant |
+| `using (true)` for `anon` or `authenticated` on private data | Looks configured, separates nobody. Permissive policies for the same command are combined with OR, so one of them undoes the other permissive ones. A policy created `as restrictive` still applies on top, but only to the roles in its `to` clause: where one limits rows to the tenant for every role the loose policy lets in, this is not a leak (one written `to authenticated` leaves `anon` open). Fine for data meant to be public |
+| `with check (true)` on insert or update | A user can create rows as someone else, or hand their row to another account, unless a restrictive policy's check on the same command limits the new row to the tenant for the same roles |
 | `auth.uid() is null or …` in a policy | Every request without a user id matches |
 | A policy reads `user_metadata` or `raw_user_meta_data` | Users can edit it. Use `app_metadata` or a membership table |
 | No `to` clause | The policy applies to every role, `anon` included |
