@@ -211,6 +211,8 @@ client is a request, not proof of ownership.**
   // Prisma-style; use the repo's own data layer
   db.invoice.findUnique({ where: { id: params.id } })                                        // wrong
   db.invoice.findFirst({ where: { id: params.id, workspaceId: session.workspaceId } })       // right
+  // Prisma drops a filter whose value is `undefined` (tested on 7.10: the "right" line then returned another
+  // tenant's row), so refuse the request before the query when the session carries no tenant.
   ```
 
 - **Treat ids and fields from request bodies, headers and AI tool-call arguments the same way.** If a
