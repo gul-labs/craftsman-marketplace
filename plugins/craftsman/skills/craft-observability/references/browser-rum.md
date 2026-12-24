@@ -174,32 +174,32 @@ the routes and states that show or carry a secret.
 ```ts
 // @sentry/react 11: call onAnalyticsConsent from the consent handler and, for a stored "yes", at startup.
 // init sets replaysSessionSampleRate: 0 and replaysOnErrorSampleRate: 1.0, without the integration.
-// NO_REPLAY is your app's own list, like TOKEN_PATH in safe-path.ts: name every route that shows or carries
-// a secret. A route missing here is recorded.
+// Not recorded: a page whose URL, or any URL inside it, has a route in NO_REPLAY, a name in TOKEN_IN_URL,
+// `user:password@`, a long random segment, or text that cannot be decoded.
+// Still recorded: a short token on a route or under a parameter name that is not listed, `data-*` attributes, the
+// page title, URLs in inline styles. The dependable control is NO_REPLAY: name every route that shows or carries
+// a secret.
 const NO_REPLAY = /\/(reset-password|verify-email|invite|sign-in|checkout)/i; // also after /en or /app
 // A sign-in callback, for example. No Replay hook sees the page URL, so add your own parameter names. Matching
 // too much is the safe side: a landing page with `promo_code=` is not recorded, and PostHog does not start there.
 const TOKEN_IN_URL = /[?&#;][^?&#;=]*((token|ticket|secret|signature|password|otp|jwt|session)[^&=]*|(code|key|sig)\]?)=/i;
 // Links and labels can hold a token or a name. PostHog's replay then shows no images, and a stylesheet from
-// another origin may be missing. `data-*` attributes, the page title and URLs in inline styles are still
-// recorded: keep secrets out of them.
+// another origin may be missing.
 const HIDDEN_ATTRIBUTES = ['href', 'src', 'srcset', 'srcdoc', 'data', 'action', 'formaction', 'content',
   'title', 'placeholder', 'aria-label', 'alt'];
 let consented = false;
 
 function mustNotRecord(url: string) {
-  const { pathname, search, hash, username, password } = new URL(url, location.href);
-  if (username || password) return true;
-  let text = pathname + search + hash.replace(/^#!?\/?/, '#/'); // a hash router's path: /#/reset-password/...
-  // ?next=%2Finvite%2F...: decode until nothing changes. What cannot be decoded is not recorded.
-  for (let round = 0, before = ''; text !== before; round += 1) {
-    if (round === 6) return true;
+  const { href, origin } = new URL(url, location.href);
+  let text = href.replace(origin, ''); // with credentials in it, the address does not match and stays
+  for (let round = 0, before = ''; text !== before; round += 1) { // ?next=%2Finvite%2F...: decode to the end
+    if (round === 6 || /(:|\/\/).*@/s.test(text)) return true; // before any split: a password can hold `&` or `=`
     before = text;
     try { text = decodeURIComponent(text.replace(/%(?![\da-f]{2})/gi, '%25')); } catch { return true; }
   }
-  // Every piece can be a route or a URL of its own: ?next=/invite/..., ?next=invite/..., ?u=https://...
-  return TOKEN_IN_URL.test(text) || text.split(/[?#&=;]/).some((piece) => {
-    const path = /^[\w-]+\//.test(piece) ? `/${piece}` : piece;
+  // Every piece can be a route or a URL of its own: #!/invite/..., ?next=invite/..., ?u=https://...
+  return TOKEN_IN_URL.test(text) || text.split(/[?#!&=;]/).some((piece) => {
+    const path = piece.includes('/') ? `/${piece}` : piece;
     return NO_REPLAY.test(path) || safePath(path) !== path;
   });
 }
