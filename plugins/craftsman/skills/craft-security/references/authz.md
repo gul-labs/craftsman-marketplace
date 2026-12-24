@@ -114,8 +114,10 @@ Read `supabase/migrations/*.sql` in order and work out the final state of each t
   else. Permissive policies for the same command combine with OR, so one loose policy undoes the other
   permissive ones; a policy created `as restrictive` still applies on top, to `using` and to `with check` alike, and
   where one limits rows to the tenant neither a loose policy nor `with check (true)` is a leak. A restrictive
-  policy binds only the commands and roles it names (members of those roles included): one for `select` does
-  not limit an `update`, and one written `to authenticated` does nothing for `anon`. A loose policy that
+  policy binds only the commands and roles it names (members of those roles included): one written `to
+  authenticated` does nothing for `anon`, and one for `select` does not limit an `insert` that returns
+  nothing. Postgres does apply `select` policies to an `update` or `delete` that reads the row (a `where`
+  clause or `returning`), so a restrictive `select` policy that limits rows to the tenant covers those. A loose policy that
   also lets `anon` in (no `to` clause, `to public` or `to anon`) is then still the leak, where `anon` holds a
   grant on the table.
 - **RLS protects rows, not columns.** If users may update their own `profiles` row and that row holds

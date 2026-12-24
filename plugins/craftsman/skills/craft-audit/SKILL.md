@@ -125,7 +125,9 @@ step 6 needs, then start the review and step 6's workers together, in one messag
 answers, confirm by search any claim that something is missing before you accept it, and correct
 `discovery.md` and `applicability.md`. A correction that changes what a started worker should check
 goes to that worker with the other follow-ups (`references/delegation.md`, "When a worker returns"). A
-domain the review adds gets its worker then; one it removes is marked N-A and its findings are dropped;
+domain the review adds gets its worker then, and a finding an earlier worker wrote for a defect that
+domain owns is merged into the owner's in step 7 (`references/prioritization.md`, "Merging
+duplicates"), so each defect still has one finding; one it removes is marked N-A and its findings are dropped;
 either way update the tracker rows. Only a misidentified stack restarts the
 workers. Where the session prompts for each subagent call, wait for the review first: it is cheaper than
 approving workers twice.

@@ -207,7 +207,7 @@ severity or status bullets in the body.
   checks the same state; only a script-driven submit counts, since a native form post repeated by a
   double click is `craft-backend`'s, a write that is not safe to repeat); input wiped after a failed
   submit, or typed text lost on navigating away with no warning or draft, the latter only for long text
-  or many fields (an editor, a multi-step form), since a short server-rendered form needs no leave warning
+  or many fields (an editor, a multi-step form), as a short server-rendered form needs none
   (`form-input-lost`; a dialog that closes in place, with no navigation, and discards its input is `craft-ux`'s);
   server errors the user never sees, logged or not (`form-error-swallowed`); validation
   scattered in handler `if`s or a hand-written type drifting from the schema, errors on first
@@ -216,8 +216,8 @@ severity or status bullets in the body.
   `missing-input-validation`). A one- or two-field form using native validation needs no
   library. Missing `aria-invalid`, error text association or first-error focus is `craft-ux`: name
   it under "Seen outside this domain". Symptoms of one fault in a submit handler are one finding,
-  under the class for the consequence the user meets (a status the code never reads: always
-  `unchecked-response`), naming the others in Technical; faults that need
+  under the class for the consequence the user meets (a failed write the code never detects, by status or body: always
+  `unchecked-response`; detected but never shown is `form-error-swallowed`), naming the others in Technical; faults that need
   separate fixes are separate. →
   `references/forms.md § One schema, § Validation timing and errors, § Submit lifecycle` (form actions:
   also `§ React 19 form actions`; multi-step or saved drafts: `§ Long forms`)
