@@ -20,7 +20,8 @@ length, none of which you control unless you bound them. Secret storage and rota
 
 A key the browser or device can read is a full account compromise. Look for:
 
-- a key behind a client-exposed env prefix (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`, `REACT_APP_`);
+- a key behind a client-exposed env prefix (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`, `REACT_APP_`) that
+  client code reads or the built client files contain;
 - `dangerouslyAllowBrowser: true` on an SDK client, or an SDK import in client code;
 - a key compiled into a mobile app, which is extractable;
 - a key written into a prompt or a log line (the log line is `craft-security`'s `secret-in-logs` when that

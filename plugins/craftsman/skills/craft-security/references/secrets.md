@@ -48,8 +48,8 @@ system first, and Supabase says it will retire the old `anon` and `service_role`
 
 ## What may be in the browser
 
-Bundlers copy prefixed variables into the browser bundle: `NEXT_PUBLIC_*`, `VITE_*`, `EXPO_PUBLIC_*`,
-`REACT_APP_*`, `PUBLIC_*` (Astro, SvelteKit 2). Two frameworks also expose by declaration, whatever the
+Bundlers copy prefixed variables into the browser bundle where client code uses them: `NEXT_PUBLIC_*`,
+`VITE_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`, `PUBLIC_*` (Astro, SvelteKit 2). Two frameworks also expose by declaration, whatever the
 name: SvelteKit 3 for a variable marked `public: true` in `src/env.ts`, and Astro for an `astro:env`
 field with `context: "client"` (verified 2026-12). Anything there is public, and stays in old builds
 after you change it.
@@ -59,6 +59,10 @@ after you change it.
   Supabase and Firebase that is safe only if the access rules are right → `authz.md`.
 - **Must not be there (🔴):** Stripe `sk_…` or `rk_…`, Supabase `sb_secret_…` or legacy `service_role`,
   AI provider keys, signing secrets, database URLs.
+- **A secret behind a public prefix that no client code reads** may not have leaked: Next.js fills in only
+  the references it finds (verified 2026-12). Where a build exists, search its client files for the start
+  of the value. Absent: 🟡, rename it before a client file uses it, with no emergency rotation. Present:
+  it has leaked. With no build to search, report 🟡 as `inferred` and name that search as the check.
 - **Telling Supabase's legacy keys apart:** both are JWTs. Decode the middle part locally and read the
   `role` claim. Record the role, not the key.
 - **Judge by what the vendor says the key can do**, not by its name.
@@ -144,7 +148,7 @@ Flag with `file:line` and the variable name, never the value:
 
 | Pattern | Fix |
 | --- | --- |
-| Secret behind a public prefix, or reachable from client code | Move the call to the server; rotate the key |
+| Secret read by client code, by public prefix or import | Move the call to the server; rotate the key |
 | Secret hardcoded in source or committed `.env` | Move to the store; rotate; then consider history |
 | Fallback value for a signing secret | Remove it; fail at startup |
 | Check skipped when its secret is missing | Fail closed |

@@ -111,7 +111,8 @@ A hostile site makes the user's browser send a request that carries the user's l
 - **`SameSite=None` sends the cookie everywhere**, so the origin check or token is the only defense.
 
 **Verdict:** explicit `SameSite`, an origin check or token, and no state-changing GET is a clean result.
-`Lax` or `Strict` with neither check nor token is 🟡. `None` with neither on a sensitive write is 🔴.
+`Lax` or `Strict` with neither check nor token is 🟡, but 🔴 on a sensitive write where strangers can run a
+page on a sibling subdomain. `None` with neither on a sensitive write is 🔴.
 
 ---
 

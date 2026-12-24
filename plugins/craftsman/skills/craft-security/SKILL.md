@@ -15,9 +15,9 @@ description: >-
 
 # Security Craft
 
-Defensive hardening of a web app. **Audit the project's own design:** find where each
-control lives in this stack, check that it works, and close the gap with the smallest change that fits
-the code already there. Don't demand a rewrite or a second library.
+**Audit the project's own design:** find where each control lives in this stack, check that it works,
+and close the gap with the smallest change that fits the existing code. Don't demand a rewrite or a
+second library.
 
 ## Rules that hold throughout
 
@@ -27,7 +27,8 @@ the code already there. Don't demand a rewrite or a second library.
   project. With none, read the code and mark it `inferred`.
 - **Ask the user before** rotating or revoking a key, deleting or anonymizing data, running a migration
   on a real database, rewriting git history, or changing login or dashboard settings. Reading,
-  searching and running project checks you have read need none.
+  searching and running project checks you have read need none. If the code is not theirs, ask before
+  running it.
 - **Dashboard-only settings** never get a finding each: craft-audit `workspace.md` puts them in one
   `unconfirmed-dashboard-settings` finding, or in the reply when the repo's docs state them as set.
 
@@ -64,7 +65,7 @@ CORS on the vendor's own API is N-A.
 
 ## Workflow
 
-Discover, then propose the gaps worst first, then implement in the repo's existing patterns, then prove
+Discover, propose the gaps worst first, implement in the repo's existing patterns, then prove
 it: show the denied request, the response header, the scan result. A control nobody has seen
 refuse something is not done.
 
@@ -87,7 +88,7 @@ refuse something is not done.
 
 ## Reference index
 
-Read only the files your applicable checklist items or the current task point to.
+Read only the files the checklist or current task points to.
 
 - `references/authz.md` — read for access to data, Supabase RLS, Firebase and Convex rules, IDOR, roles,
   login review, login abuse limits, token verification
@@ -107,7 +108,7 @@ Read only the files your applicable checklist items or the current task point to
   with no row-level security, IDOR, a server secret in the browser or repo, price or role trusted from
   the client, injection, a framework with a known remote exploit, pull-request code run with secrets.
 - 🟡 **A layer is missing but something else still holds, or the team is exposed:** no login throttling,
-  no CSRF check behind `SameSite` cookies, no CSP on an app with logins, no scanner, incomplete
+  no CSRF check behind `SameSite` cookies (🔴 if strangers control a subdomain), no CSP on an app with logins, no scanner, incomplete
   deletion (🔴 when the user is told it succeeded, see workspace.md), no retention limit.
 - 🟢 **Hygiene:** scattered environment reads, missing `Permissions-Policy` for a feature in use,
   no CSP on a static site with no login.
@@ -179,7 +180,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       per-IP limit exists (when the provider's default counts: `authz.md`, login limits). 🔴 `open-mail-relay` needs caller-controlled
       content to a caller-chosen recipient; unescaped user text mailed to a fixed address is 🟡
       (`email-content-injection`) → `references/input-output.md § Abuse limits`
-- [ ] **Secrets.** Server secrets behind a public prefix or imported by client code (`secret-in-client`),
+- [ ] **Secrets.** Server secrets reaching client code by public prefix or import (`secret-in-client`),
       tracked in git (`secret-in-repo`), in logs (`secret-in-logs`), or with a hardcoded fallback
       (`secret-fallback`); error stacks sent to clients are 🟡 (`error-details-exposed`). Publishable and
       `anon` keys are expected in the browser. Raw `process.env.X` reads (Python: `os.getenv` outside the

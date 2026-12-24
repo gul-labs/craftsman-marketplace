@@ -84,9 +84,12 @@ link in `plan.md`, or in the reply under "Skipped checks" when there is none.
 - **Keep the advisory data current;** a cached database stays green while new advisories appear. If the
   main scan skips development dependencies, scan them separately: build tools run beside CI's secrets.
 - Scan container base images too, if the project ships images.
-- **In an audit,** run the project's own scanner if dependencies resolve. It sends the dependency list
-  to the registry, which is normal for a public one. If it can't run (offline), record the command as a
-  skipped check the same way, and don't list vulnerabilities from memory.
+- **In an audit,** run the project's own scanner if dependencies resolve. If the user says the code is not
+  theirs, ask before running anything from it, config files included. `pip-audit -r` has pip resolve
+  the packages, which can run their build code: add `--disable-pip` with `--no-deps` (every version pinned)
+  or a hashed file, or read a `pylock.toml` with `--locked`. A scanner sends the dependency list to the
+  registry, which is normal for a public one. If it can't run (offline), record the command as a skipped
+  check the same way, and don't list vulnerabilities from memory.
 
 ---
 
