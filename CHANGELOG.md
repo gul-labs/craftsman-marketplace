@@ -61,12 +61,12 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
 ### Changed
 
 - All twelve existing skills are rewritten to be shorter, with tool versions and rules dated
-  December 2026. Size of each whole skill in bytes, before and after (1,461,251 to 1,046,693 in
+  December 2026. Size of each whole skill in bytes, before and after (1,461,251 to 1,046,938 in
   all, 28% less):
 
   | Skill | Before | After |
   | --- | --- | --- |
-  | `craft-audit` | 173,486 | 122,886 |
+  | `craft-audit` | 173,486 | 123,131 |
   | `craft-fix` | 34,602 | 30,640 |
   | `craft-ux` | 255,790 | 138,064 |
   | `craft-frontend` | 76,269 | 50,438 |
