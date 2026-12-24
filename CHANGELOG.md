@@ -103,15 +103,17 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
   error states, input checks, uploads, client-set fields, model routes, request limits, timeouts,
   unbounded lists, configuration, deletion leftovers, repeated payment events, read-then-write
   counters, unchecked writes and calls, personal data in telemetry, and lint against CI gates.
-- `craft-audit` writes the worker brief once to `<workspace>/worker-brief.md`, copies the findings
-  format to `<workspace>/findings-format.md` with one command, and sends each worker three lines
-  that point at them. It used to retype the brief and paste the format into every worker's message.
-  When both `craft-ux` and `craft-compliance` have returned, compliance is sent its accessibility
-  item again with the path of the interface findings, which do not exist while the two run together.
-- `craft-audit` starts the plan review together with the domain workers instead of waiting for it,
-  and sends every follow-up (hand-offs between domains, plan corrections, the accessibility item)
-  in one message once the last worker is back. A correction to a plan whose worker has started
-  goes to that worker with the other follow-ups; only a misidentified stack restarts the workers.
+- `craft-audit` ships the worker brief as a file (`references/worker-brief.md`), copies it and the
+  findings format into the workspace with one command, and sends each worker a few lines with its
+  own values. It used to retype the brief and paste the format into every worker's message. Each
+  worker writes its own `plan.md` from `discovery.md` and its skill's checklist; the orchestrator no
+  longer writes ten plans before any audit starts.
+- `craft-audit` has discovery reviewed while the domain workers run instead of reviewing plans
+  first; only a misidentified stack restarts the workers. After the workers return, each "seen
+  outside this domain" line goes to the worker of the domain that owns it, which answers with the
+  finding that covers it, a new finding, or the reason it is not one. Those follow-ups (with the
+  accessibility item for compliance, which needs the interface findings) go out once, in one
+  message, and run while the orchestrator gates and pools the findings.
 - Measured on three test apps with planted defects, two audit runs on the old text and seven on the
   new (Sonnet workers, scored by separate agents against written answer keys; a single maintainer's
   test, not a benchmark). Planted defects found on the largest app: 67 to 68.5 of 79 before, 76 to 77
