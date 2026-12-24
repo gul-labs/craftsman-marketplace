@@ -88,13 +88,13 @@ an exemption below fits.
 
 **The best single test:** open the site in a clean browser profile, touch nothing, and list the cookies,
 storage keys and third-party requests. If the app cannot run, trace the code and mark `inferred`.
-If the user says the code is not theirs, ask before running it.
+`SKILL.md` ("Running a check") says when to ask first.
 
 | Signal | Reading | Confidence |
 |---|---|---|
 | `<Script>` or SDK init in the root layout with no consent condition: `gtag(`, `googletagmanager.com`, `fbq('init'`, `ttq.load`, `posthog.init`, `clarity.ms/tag`, `static.hotjar.com`, `px.ads.linkedin.com` | Runs before any choice | `verified` when nothing gates it; check wrappers and the consent tool's script-blocking first |
 | Server-side conversion calls (`graph.facebook.com/…/events`) that never read the choice | Refusal does not reach the server. Easy to miss | `verified` |
-| Pixel in a `<noscript><img>` | Fires with scripts off, so a banner run by scripts cannot stop it | `verified` when the tag is in the HTML the server sends before any stored yes. One that only browser code adds never reaches a visitor with scripts off |
+| Pixel in a `<noscript><img>` | Fires with scripts off, so a banner run by scripts cannot stop it | `verified` when the tag is in the HTML the server sends before any stored yes and no content security policy blocks its address, or when you saw the request with scripts off. One that only browser code adds never reaches a visitor with scripts off |
 | Tag manager container | What it loads is configured elsewhere. In a 2025 German ruling the tag manager itself needed consent | `inferred` for its contents |
 | Mobile SDKs that start on launch: Firebase Analytics and the Facebook SDK collect by default unless switched off in the app's config | Runs before any choice | `inferred` until the config files are read |
 | A chat widget on every page | Loads a third party and may store an identifier. A chat the visitor opens is easier to defend | `verified` for the load |

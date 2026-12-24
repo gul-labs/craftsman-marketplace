@@ -32,13 +32,11 @@ what condition, and what the repo shows about that condition.
 3. **Say what it really costs.** Beside any penalty figure write "maximum", who can enforce it (a
    regulator, a private claimant, an inbox or carrier), and the reference's verified date. For a
    small app the first consequence is usually practical: mail going to spam, texts blocked by
-   carriers, an app-store rejection, chargebacks. Scare figures lose the owner's trust.
+   carriers, an app-store rejection, chargebacks.
 4. **Hand the conclusion to a person.** Whether a rule is broken, and what to do about a demand
-   letter, is for a lawyer. The finding gives them the facts, file and line.
+   letter, is for a lawyer.
 
 ## Learn the product first
-
-Map these before any rule.
 
 - **Features.** Analytics, ad pixels, session replay, chat widgets and tag managers (dependencies
   and script tags); email and SMS senders; payments and recurring prices; uploads and public
@@ -59,19 +57,23 @@ behaviour; `inferred` when it depends on an SDK default in the pinned version, a
 or the market; `unverified-from-repo` when the fact lives outside the repo (a registration, a
 signed vendor agreement, who the users are).
 
+**Running a check** (opening the app, calling an endpoint). If the user says the code, or a change under
+review, is not theirs, ask before running anything from it, config files included. Always ask before a
+call that deletes data, sends or charges.
+
 ## Building, not only auditing
 
 When asked to build a signup, checkout, mailing, consent banner, upload or AI chat feature, build
 that reference's "what good looks like" shape by default and say in a line what was added and why.
 
-Ask before doing any of these, because they change what the business says or measures: editing
+Ask before any of these: editing
 the text of a privacy policy or terms page (draft plain factual statements, marked as a
 draft for review, never as legally reviewed); removing a tracker or gating one
 behind consent (the owner's analytics numbers will drop); deleting stored personal data.
 
 ## Scope boundaries
 
-Compliance owns the legal-exposure reading; each mechanism stays with its owner:
+Each mechanism stays with its owner:
 
 | Mechanism | Owner |
 |---|---|
@@ -83,7 +85,7 @@ Compliance owns the legal-exposure reading; each mechanism stays with its owner:
 | Personal data in prompts, vendor retention settings | `craft-ai` |
 
 **Emit once.** When nothing is technically broken and the only problem is legal exposure (an
-email with no unsubscribe link, a font served from another company, a signup that never records
+email with no unsubscribe link, a signup that never records
 agreement to terms), this skill alone emits the finding. In an audit the owner table (findings
 format) gives consent, replay capture and cancellation to this skill: the mechanism owners name
 what they saw; the Fix cites their reference. For a claim the code

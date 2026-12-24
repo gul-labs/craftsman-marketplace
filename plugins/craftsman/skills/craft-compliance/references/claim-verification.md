@@ -45,7 +45,7 @@ Sort each claim first, and **only pursue the first two categories**:
 | Category | Example | What you can do |
 | --- | --- | --- |
 | **Source-verifiable** | "We don't set advertising cookies"; "analytics respects DNT"; "deletion cascades to related records" | Compare against code and config; cite both sides |
-| **Runtime-verifiable** | "No tracking before consent"; "the export endpoint returns your profile and workspaces" | Observe actual behaviour — cold load, network panel, run the endpoint. Verifies what an execution *does*, never that nothing was missed |
+| **Runtime-verifiable** | "No tracking before consent"; "the export endpoint returns your profile and workspaces" | Observe actual behaviour — cold load, network panel, run the endpoint (`SKILL.md`, "Running a check", says when to ask first). Verifies what an execution *does*, never that nothing was missed |
 | **Operational-evidence-required** | "99.9% uptime"; "backups every 6 hours"; "we respond to requests in 30 days" | Out of scope from source alone. Note that the claim exists and needs operational evidence; do not grade it |
 | **Not assessable here** | "SOC 2 certified"; "GDPR compliant"; "reviewed by counsel" | Record as unverifiable from the repo. Never affirm and never deny |
 
