@@ -28,8 +28,8 @@ Use the schema library the project has. Without one, use
 Zod in TypeScript; FastAPI has Pydantic, which does this when the handler declares a model.
 
 Return every failing field in one response, and write messages a user can act on ("Name is required").
-A Zod `.refine` on the whole object (passwords match) runs only once every field passes, so its message
-arrives in a second response.
+A Zod `.refine` on the whole object (passwords match) is skipped while a field is missing or has the wrong
+type, so its message can arrive in a second response; Zod 4's `when` option controls when it runs.
 
 ## The parse helpers
 
@@ -118,7 +118,7 @@ what the route needs: 🟡, `missing-upload-limit`, for JSON bodies too. Values 
 | Hono | None by default: `bodyLimit({ maxSize })` |
 | FastAPI | Unlimited by default. Current versions take `FastAPI(max_body_size=…)`; otherwise set it at the proxy |
 | Next.js Server Actions | 1 MB by default (`experimental.serverActions.bodySizeLimit`) |
-| Next.js route handlers | No Next.js setting refuses a large body. Where `proxy.ts` matches the path, the body is cut at 10 MB (`experimental.proxyClientMaxBodySize`) and the handler answers 200 on the cut body (tested on Next 16.5): keep upload and import routes out of its matcher. On Vercel the platform refuses more than 4.5 MB (up to 20 MiB is an opt-in beta). Self-hosted: set the limit at the reverse proxy |
+| Next.js route handlers | No Next.js setting refuses a large body. Where `proxy.ts` matches the path, the body is cut at 10 MB (`experimental.proxyClientMaxBodySize`) and the handler answers 200 on the cut body (tested on Next 16.5): do not send a larger upload or import through a matched route. A route outside the matcher receives the whole body, but loses every check the proxy made, so sign-in and CSRF checks must then be in the handler (`auth.md`). On Vercel the platform refuses more than 4.5 MB (up to 20 MiB is an opt-in beta). Self-hosted: set the limit at the reverse proxy |
 | Next.js Pages Router API routes | `export const config = { api: { bodyParser: { sizeLimit: "1mb" } } }`. This export does nothing in the App Router |
 
 ## File uploads

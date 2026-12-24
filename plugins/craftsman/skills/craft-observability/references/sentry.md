@@ -80,9 +80,10 @@ because `@sentry/nextjs` can resolve to a build without the Node exports there.
 | | v10 and earlier | v11 and later |
 | --- | --- | --- |
 | Setting | `sendDefaultPii` (`dataCollection` from 10.57) | `dataCollection`; `sendDefaultPii` was removed |
-| When unset | No AI content, but request bodies, cookies, headers (`Authorization` included) and query strings still go out on error events (tested on 8.55, 9.47 and 10.78; on 10.78 the block's `dataCollection` did not stop the body or `Authorization` either) | Collects user info with IP address, cookies, headers, bodies, database query data, queue arguments, AI prompts and outputs |
+| When unset | No AI content, but request bodies, cookies, headers (`Authorization` included) and query strings still go out on a server's error events (tested with `@sentry/node` on Express, 8.55, 9.47 and 10.78; on 10.78 the block's `dataCollection` did not stop the body or `Authorization` either) | Collects user info with IP address, cookies, headers, bodies, database query data, queue arguments, AI prompts and outputs |
 
-So on v10 and earlier the setting is not the control. Remove request data in code:
+So on a server running v10 or earlier the setting is not the control (the browser SDK captures no incoming
+request, so this does not apply to a browser-only app). Remove request data in code:
 `Sentry.httpIntegration({ maxIncomingRequestBodySize: 'none' })`, and one hook used as both `beforeSend` and
 `beforeSendTransaction` that deletes `event.request.data`, `.cookies`, `.headers` and `.query_string` and
 cuts the URL at `?` (tested on those three versions: the body, `Authorization`, session cookie and API key
@@ -419,7 +420,7 @@ To verify either one, log a line and capture an error inside one request, and co
 | --- | --- |
 | v11 with no `dataCollection` | Set it on purpose; unset collects IPs, cookies, bodies and prompts |
 | v10 or earlier with `sendDefaultPii: true` and no stated reason | Remove it |
-| v10 or earlier with no hook that deletes request data | Unset still sends bodies, cookies and `Authorization`: delete them in `beforeSend` and `beforeSendTransaction` |
+| A server SDK on v10 or earlier with no hook that deletes request data, where a route receives credentials or personal data | Unset still sends bodies, cookies and `Authorization`: delete them in `beforeSend` and `beforeSendTransaction` |
 | Scrubbing only in `beforeSendTransaction` on v11 | Move it to `beforeSendSpan`; the old hook runs only with `traceLifecycle: 'static'` |
 | `setUser` with an email, name or IP | `setUser({ id })` |
 | `Sentry.init` in one runtime of several, or twice in one | One per process, in every process |

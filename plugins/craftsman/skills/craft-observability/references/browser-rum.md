@@ -68,7 +68,7 @@ docs (verified 2026-12), so do not propose it as the default for a web app.
 
 ## Next.js files
 
-A Next.js App Router app on 15.3 or later needs all of these. Each missing file is a class of error that
+A Next.js App Router app on 15.3 or later needs all of these. Each missing file costs what its row says, most often a class of error that
 never arrives. Read the installed version first: before 15.3 the browser init may sit in
 `sentry.client.config.ts`, and `onRequestError` does not exist before 15. An init that works from another
 file is not a finding.
@@ -77,8 +77,8 @@ file is not a finding.
 | --- | --- | --- |
 | `instrumentation-client.ts` | Browser init, and navigation spans | No browser errors |
 | `sentry.server.config.ts` | Server init | No server errors |
-| `instrumentation.ts` | Loads the server config and exports `onRequestError` | Errors in server components and route handlers are lost on Turbopack builds (the Next 16 default); a webpack build still wraps some of them |
-| `app/global-error.tsx` | Reports errors in the root layout | The user sees Next's default error page. A browser error of this kind still arrives through the SDK's window handler |
+| `instrumentation.ts` | Loads the server config and exports `onRequestError` | No file: no server init, so no server errors. File without the `onRequestError` export: errors in server components and route handlers are lost on a Turbopack build (tested on Next 16.5); a Next 15.5 webpack build with `withSentryConfig` still captured them |
+| `app/global-error.tsx` | Reports errors in the root layout | The user sees Next's default error page. An error a client component throws in the root layout still arrives through the SDK's window handler (tested on Next 16.5 and 15.5); one thrown on the server there was not tested |
 | `sentry.edge.config.ts` | Edge init | Matters only with edge routes or `middleware.ts` on edge |
 | `next.config.ts` | `withSentryConfig` | No sourcemaps |
 

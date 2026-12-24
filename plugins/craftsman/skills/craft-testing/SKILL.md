@@ -147,7 +147,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
 
 - [ ] **Runner and existing tests.** Map runner, configs, test files and any coverage report already
       present. Flag tests that cannot fail: no assertion, only "a mock was called" on own code, only
-      truthiness, an un-awaited `findBy*` (on Jest an un-awaited `expect(promise)` too; Vitest fails that one), the unit under test mocked, a
+      truthiness, an un-awaited `findBy*`, the unit under test mocked, a
       refusal asserted only as "not allowed" that an earlier check (CSRF, sign-in, validation) already
       causes (`test-cannot-fail`; on a critical path, the family's class, as above). Missing coverage tooling is not a finding →
       `references/test-design.md § Behavior, not implementation, § Assertions`

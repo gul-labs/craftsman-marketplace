@@ -65,6 +65,13 @@ def session(engine):
 
 `parts.query` is refused because a driver can take a different host from the query string.
 
+The fixture sets `DATABASE_URL` when it first runs. That covers an `env.py` that reads the environment
+when it is called (tested). It is too late where `env.py` takes the URL from the application's settings
+object and that module is imported while pytest collects: make the same check and assignment at the top
+of `conftest.py`, above the first application import. An `env.py` that passes its URL to
+`set_main_option` itself needs the same `%` doubling, or a `%` in the password stops the run and the
+error prints the URL.
+
 ## Driving the app
 
 ```python

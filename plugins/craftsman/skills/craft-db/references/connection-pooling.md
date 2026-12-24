@@ -260,7 +260,11 @@ export async function inTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   const client = await getPool().connect()
   let failed = true
   try {
-    const result = await drizzle(client).transaction(fn)
+    const result = await drizzle(client).transaction(async (tx) => {
+      const value = await fn(tx)
+      await tx.execute(sql`select 1`) // fails with 25P02 if fn swallowed a failed statement: no silent rollback
+      return value
+    })
     failed = false
     return result
   } finally {
