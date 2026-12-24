@@ -75,7 +75,7 @@ Look for capture in all of these:
 - model tracing tools (Langfuse, LangSmith, Helicone and similar);
 - AI SDK telemetry, which records inputs and outputs once enabled unless `recordInputs` and
   `recordOutputs` are false (verified 2026-12);
-- SDK debug logging, which includes request bodies;
+- SDK debug logging, which can include request bodies (Anthropic's SDK and OpenAI's before v7 do);
 - error trackers that capture AI calls or request bodies (`craft-observability`).
 
 Chat history the product shows to users is a feature, not a log. Check it has access control,

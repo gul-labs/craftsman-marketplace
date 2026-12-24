@@ -106,8 +106,9 @@ access: it only lets origins you trust read responses in a browser.
   breaks: 🟡. It is 🟢 when nothing cross-origin uses the API.
 - **`*` on public, login-free data is correct** (a public API, fonts, images). Flag it on anything else.
 - **Preflight** answers only for allowed origins, and names the real methods and headers. With
-  credentials, `*` in those lists is taken literally. `*` never covers `Authorization` in
-  `Allow-Headers`, so name it when clients send it. Name in `Access-Control-Expose-Headers` each response
+  credentials, `*` in those lists is taken literally. By the Fetch standard `*` does not cover
+  `Authorization` in `Allow-Headers` (Chrome 159 still lets it through, with a deprecation warning), so name
+  it when clients send it. Name in `Access-Control-Expose-Headers` each response
   header the client code must read.
 - On a hosted backend, CORS on the vendor's own API is the vendor's setting: N-A. Check the project's
   own functions.

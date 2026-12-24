@@ -154,7 +154,8 @@ Expensive routes (sending, exports, payments) need their own, much lower limit.
 ## Rate limiter example
 
 ```ts
-// express-rate-limit 8, Express 5
+// express-rate-limit 8, Express 5. It counts in fixed windows: across a window's edge a client gets up to twice
+// `limit` (19 requests accepted within 0.3 s in a test with limit 10). Where that matters, use a sliding-window limiter.
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 
 app.set("trust proxy", 1); // your real number of proxies; `true` lets clients choose their own address

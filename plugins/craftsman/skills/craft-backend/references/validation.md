@@ -28,6 +28,8 @@ Use the schema library the project has. Without one, use
 Zod in TypeScript; FastAPI has Pydantic, which does this when the handler declares a model.
 
 Return every failing field in one response, and write messages a user can act on ("Name is required").
+A Zod `.refine` on the whole object (passwords match) runs only once every field passes, so its message
+arrives in a second response.
 
 ## The parse helpers
 
@@ -116,7 +118,7 @@ what the route needs: 🟡, `missing-upload-limit`, for JSON bodies too. Values 
 | Hono | None by default: `bodyLimit({ maxSize })` |
 | FastAPI | Unlimited by default. Current versions take `FastAPI(max_body_size=…)`; otherwise set it at the proxy |
 | Next.js Server Actions | 1 MB by default (`experimental.serverActions.bodySizeLimit`) |
-| Next.js route handlers | No Next.js setting. On Vercel the platform refuses more than 4.5 MB (up to 20 MiB is an opt-in beta). Self-hosted: set it at the proxy |
+| Next.js route handlers | No Next.js setting refuses a large body. Where `proxy.ts` matches the path, the body is cut at 10 MB (`experimental.proxyClientMaxBodySize`) and the handler answers 200 on the cut body (tested on Next 16.5): keep upload and import routes out of its matcher. On Vercel the platform refuses more than 4.5 MB (up to 20 MiB is an opt-in beta). Self-hosted: set the limit at the reverse proxy |
 | Next.js Pages Router API routes | `export const config = { api: { bodyParser: { sizeLimit: "1mb" } } }`. This export does nothing in the App Router |
 
 ## File uploads
@@ -138,7 +140,8 @@ and the server never sees the bytes. Check:
 
 1. Set the size limit in the multipart parser, so an oversized file is refused before it is buffered.
 2. Detect the type from the content, not from `Content-Type`. `file-type` reads binary signatures and
-   returns `undefined` for text formats such as SVG and CSV: refuse those unless you handle them.
+   returns `undefined` for CSV and bare SVG, and `application/xml` for an SVG that starts with an XML
+   declaration: accept only the types you list.
 3. Store under a key the server generates. Keep the client's filename only as a display label, with a
    length limit.
 
@@ -148,7 +151,7 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { // fields and parts are unlimited by default, and memory storage buffers them all
     fileSize: 5 * 1024 * 1024, files: 1, fields: 10, fieldSize: 10 * 1024,
-    parts: 12, // one above files + fields: the parser refuses on reaching this number
+    parts: 12, // one above files + fields: multer before 2.4 refuses on reaching this number, later ones above it
   },
 });
 const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp"]);

@@ -36,7 +36,7 @@ not an `inferred` finding.
   and the advisory page open, judge an advisory by the range: if any version it allows is affected,
   report it `inferred` and say the installed
   version is unknown.
-- **CI installs from the lockfile and fails if it is stale:** `npm ci`, `pnpm install
+- **CI installs from the lockfile and fails if it cannot satisfy the manifest:** `npm ci`, `pnpm install
   --frozen-lockfile`, `yarn install --immutable` (Yarn 1: `--frozen-lockfile`), `uv sync --locked`.
 - **Published libraries are different:** they keep ranges, because their lockfile doesn't bind
   consumers.

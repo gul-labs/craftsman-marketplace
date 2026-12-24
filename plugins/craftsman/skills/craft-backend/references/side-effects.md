@@ -62,7 +62,8 @@ In a serverless function, work started without `await` may be cut off when the r
   hosted runner (Inngest, Trigger.dev, Vercel Workflows, Temporal). Choose the one that adds the fewest
   new parts to this project.
 
-FastAPI's `BackgroundTasks` runs in the web process and is lost on a restart: treat it like `after()`.
+FastAPI's `BackgroundTasks` runs in the web process and is lost in a crash, or in a restart that outlasts
+the platform's grace period: treat it like `after()`.
 
 ## The outbox
 
@@ -244,7 +245,7 @@ What makes this hold:
 
 ```sql
 -- Postgres. The invariant: an order's amount changes only while it is 'unpaid', so the claim freezes it.
-ALTER TABLE orders ADD COLUMN payment_attempt int NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN payment_attempt int NOT NULL DEFAULT 0, ADD COLUMN payment_intent_id text;
 -- reprice: no row means a payment is in progress or done
 UPDATE orders SET amount = $3 WHERE id = $1 AND account_id = $2 AND status = 'unpaid' RETURNING id;
 -- claim

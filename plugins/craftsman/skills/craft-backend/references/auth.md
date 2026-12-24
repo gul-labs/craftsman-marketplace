@@ -121,6 +121,7 @@ Each action, or the server-only data function it calls, does four things:
 ```ts
 // Next.js App Router Server Action, Zod 4
 "use server";
+import { unstable_rethrow } from "next/navigation";
 export async function renameProject(input: unknown) {
   try {
     const ctx = await requireContext();                      // 1. who: read the session inside the action
@@ -132,6 +133,7 @@ export async function renameProject(input: unknown) {
     if (rows.length === 0) throw new AppError(ErrorCode.NOT_FOUND, "Project not found", 404);
     return { ok: true as const, project: rows[0] };          // 4. only the fields the UI needs
   } catch (err) {
+    unstable_rethrow(err); // a redirect() or notFound() thrown inside the try, by requireContext for one
     return { ok: false as const, error: handleError(err).body.error }; // error-contract.md
   }
 }
