@@ -340,10 +340,11 @@ app.use(pinoHttp({
 // declined card (`craft-backend` → `error-contract.md`). Without it Express prints err.stack to stderr, past
 // the logger and its redaction, and the request line says only "failed with status code 500".
 app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
-  // A body parser's own refusals (malformed JSON 400, too large 413) stay what they are: it gives them a `type`
-  // that starts `entity.`. Any other error with a status, a provider's 401 or 429 included, is your failure:
-  // it gets the 500 and the report.
-  const clientError = !res.headersSent && !!err.type?.startsWith('entity.') && !!err.status && err.status >= 400 && err.status < 500;
+  // A body parser's own refusals (malformed JSON 400, too large 413, an unsupported charset 415) stay what they
+  // are: body-parser names them in `type`. Any other error with a status, a provider's 401 or 429 included, is
+  // your failure: it gets the 500 and the report.
+  const parserRefusal = /^(entity|parameters|charset|encoding|request)\./.test(err.type ?? '');
+  const clientError = !res.headersSent && parserRefusal && !!err.status && err.status >= 400 && err.status < 500;
   const status = clientError ? err.status! : 500;
   if (status === 500) res.err = err; // pino-http puts it through safeErr on the request line: its one log line
   if (res.headersSent) return void res.destroy(); // a response already begun cannot change its status
