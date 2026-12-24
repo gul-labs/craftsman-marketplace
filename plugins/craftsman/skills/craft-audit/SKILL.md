@@ -58,7 +58,8 @@ taking over a workspace another run has claimed; reading repos or folders outsid
 deleting or overwriting an existing `.craftsman/`. **No need to ask** to read or search the project,
 run `git fetch`, write inside `.craftsman/`, add the ignore line, or run the project's own lint,
 typecheck and test scripts after reading what they run. Ask before one that resets data, deploys or
-calls a paid or external service.
+calls a paid or external service. If the user says the code is not theirs, ask before running anything
+from it, config files included, and otherwise only read; tell each worker which case applies.
 
 A missing tool, a failed command or an absent file does not stop the audit. Work around it, record
 what could not be checked, and continue.
@@ -85,14 +86,15 @@ know whether certain fixes held, use its targeted verification mode.
   that the remote was not refreshed, what the project is, which domains apply, and the few most serious
   things already visible. Call it a preview, not an audit, and ask permission to create the workspace
   for the full run.
+- **Every run, before any other write:** check for symbolic links, then claim the workspace by writing
+  `.craftsman/.run-in-progress` (`references/workspace.md`, "Concurrency marker"). If the marker is
+  already there, ask before taking over.
 - **Fresh run:** tell the user in two or three sentences what will be audited, that results go in a
   git-ignored `.craftsman/` folder (they can choose to commit it), and that they will get a grade and
-  a short ordered list. Create the folder, add the ignore entry, confirm the ignore works, and write
-  the `README.md`.
+  a short ordered list. With the marker in place, add the ignore entry, confirm the ignore works, and
+  write the `README.md`.
 - **Re-run:** confirm `.craftsman` is still ignored and restore the entry if it is gone, unless the
   user chose to commit the folder.
-- **Every run:** claim the workspace by writing `.craftsman/.run-in-progress`. If the marker is
-  already there, ask before taking over.
 
 **2. Discover what the project is.** → `references/discovery.md`, `references/quality.md`
 

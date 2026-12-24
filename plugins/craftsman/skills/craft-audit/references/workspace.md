@@ -28,8 +28,9 @@ each `audits/<scope>/<domain>/` folder.
 
 ## Location and gitignore
 
-Create `.craftsman/`, add it to the project's `.gitignore` (create the file if there is none), and
-confirm it is ignored with `git check-ignore .craftsman` **before** writing anything into it. The
+Check for symbolic links and claim the marker first (next section); the marker is the first file in
+`.craftsman/`. Then add the folder to the project's `.gitignore` (create the file if there is none), and
+confirm it is ignored with `git check-ignore .craftsman` **before** writing anything else into it. The
 folder lists the app's security holes, so a later `git add .` must not publish it. If the user wants
 the findings committed, that is their choice. Offer it, but default to ignored.
 
@@ -43,7 +44,7 @@ findings.
   (`find .craftsman .gitignore -type l` lists them), stop and tell the user, because the write could
   land outside the project.
 - **Contents:** the skill name, date, time, a session label unique to this run and the current step.
-  Refresh it at the start of each step, reading it first: if the label is not yours, another run has
+  Read it back after writing it. Refresh it at the start of each step, reading it first: if the label is not yours, another run has
   taken over, so stop and tell the user.
 - **If it already exists:** tell the user what it says and ask before going on. If it has not been
   touched for more than an hour it is probably left over from a run that died. Say so when you ask.

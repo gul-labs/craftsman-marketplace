@@ -192,9 +192,10 @@ recompute the grades and the tracker rows for those pairs.
 
 ## Fix attempts that are due
 
-At the start of a run, scan open findings for Fix-attempt lines and work out when each is due (the
-periods are in `workspace.md`). List them under "Verification follow-up" in the tracker. Check overdue
-ones first, 🔴 before the rest. A due date prompts a check. It says nothing about whether the fix held.
+At the start of a run, take the latest Fix-attempt line of each `open` or `regressed` finding, leave
+out those marked `did not hold`, and work out when each is due (the periods are in `workspace.md`).
+List them under "Verification follow-up" in the tracker. Check overdue ones first, 🔴 before the rest.
+A due date prompts a check. It says nothing about whether the fix held.
 
 ## Edge cases
 
