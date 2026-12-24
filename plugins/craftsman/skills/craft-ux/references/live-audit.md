@@ -116,7 +116,8 @@ await browser.close();
   value before scanning, and confirm on a screenshot.
 - "Check by hand" is mostly text over images and gradients. Sample the pixels behind the text and
   compute the ratio (`layer-1-tokens.md` → Contrast).
-- Group results: one contrast finding per color pair, not one per element.
+- Group results: one contrast finding per color or token that fails, not one per element or per pair.
+  The pairs it fails in are the evidence, and the severity is the highest any of them earns.
 - A clean scan does not show that the page is accessible. Do the keyboard walk.
 
 ## The walk
