@@ -68,8 +68,8 @@ what could not be checked, and continue.
 ## The audit loop
 
 **After a context compaction, or when resuming an earlier session:** load this skill again, read
-`.craftsman/master-tracker.md` to see where the run stopped (the counts command in
-`references/synthesis.md` shows which audits have written their file), and re-read the reference for the
+`.craftsman/master-tracker.md` to see where the run stopped (its rows are written in step 8, so until
+then the counts command in `references/synthesis.md` shows which audits have written their file), and re-read the reference for the
 current step before writing any file. Do not write findings from memory of the format.
 
 Post one line in chat after discovery ("single Next.js app, early stage"), after applicability

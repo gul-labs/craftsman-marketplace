@@ -78,16 +78,19 @@ The Audit status rows are computed from the findings files, not typed from a wor
 command prints a line for each file:
 
 ```
-find .craftsman/audits -name findings.md -exec awk 'function close_finding(){ if (s=="open"||s=="regressed") { if (v!="🔴"&&v!="🟡"&&v!="🟢") odd++; else if (u) h[v]++; else e[v]++ } else if (s!=""&&s!~/^(fixed|wontfix)/) odd++; s="" } { sub(/\r$/,"") } /^ ? ? ?([`][`][`]|~~~)/{ fence=!fence; next } tolower($0) ~ /<!--.*coverage/{ c=1 } fence{ next } /^## /{ close_finding(); split($0,a," · "); v=a[2]; sub(/^severity /,"",v); s=a[3]; sub(/^status /,"",s); u=0 } /^[ \t]*\*\*Confidence:\*\*/{ x=$0; gsub(/<!--.*-->/,"",x); if (index(x,"unverified-from-repo")) u=1 } END{ close_finding(); printf "%s | eligible %d | open 🔴/🟡/🟢 %d / %d / %d | human checks 🔴/🟡/🟢 %d / %d / %d%s%s\n", FILENAME, e["🔴"]+e["🟡"]+e["🟢"], e["🔴"], e["🟡"], e["🟢"], h["🔴"], h["🟡"], h["🟢"], (c ? " | coverage comment: ❔ Incomplete" : ""), (odd ? " | " odd " heading(s) not counted: read the file" : "") }' {} \;
+find .craftsman/audits -name findings.md -exec awk 'function close_finding(){ if (s=="open"||s=="regressed") { if (v!="🔴"&&v!="🟡"&&v!="🟢") odd++; else if (u) h[v]++; else e[v]++ } else if (s!=""&&s!~/^(fixed|wontfix)/) odd++; s="" } { sub(/\r$/,"") } /^ ? ? ?([`][`][`]|~~~)/{ fence=!fence; next } tolower($0) ~ /<!--.*coverage/{ c=1 } /<!--/&&!/-->/{ ic=1 } ic&&tolower($0) ~ /coverage/{ c=1 } /-->/{ ic=0 } fence{ next } /^## /{ close_finding(); n++; split($0,a," · "); v=a[2]; sub(/^severity /,"",v); s=a[3]; sub(/^status /,"",s); u=0 } /^[ \t]*\*\*Confidence:\*\*/{ x=$0; gsub(/<!--[^>]*-->/,"",x); if (index(x,"unverified-from-repo")) u=1 } END{ close_finding(); printf "%s | headings %d | eligible %d | open 🔴/🟡/🟢 %d / %d / %d | human checks 🔴/🟡/🟢 %d / %d / %d%s%s\n", FILENAME, n, e["🔴"]+e["🟡"]+e["🟢"], e["🔴"], e["🟡"], e["🟢"], h["🔴"], h["🟡"], h["🟢"], (c ? " | coverage comment: ❔ Incomplete" : ""), (odd ? " | " odd " heading(s) not counted: read the file" : "") }' {} \;
 ```
 
-Each line gives the file, the number of eligible findings (`open` or `regressed`, with a Confidence
+Each line gives the file, the finding headings the command saw, the number of eligible findings (`open` or `regressed`, with a Confidence
 value other than `unverified-from-repo`), those split by severity, and the open human checks by
 severity. Fenced code is skipped, so a quoted label or heading counts for nothing. "coverage comment"
 means the file is ❔ Incomplete: any comment that speaks of coverage counts, the older form with a word
 before `coverage:` included, and one quoted inside evidence too, because the safe reading of an odd
 one is "not finished". "heading(s) not counted" means a finding whose severity or status the command
-could not read: open the file and settle it before writing the row. Apply the grade rules in
+could not read: open the file and settle it before writing the row. `headings` must equal what the
+fourth command of the findings gate prints for that file; if it is lower, a code fence or a comment is
+hiding findings from the count, so read the file. The command reads the plain form the format gives
+and does not parse comments wrapped around a label. Apply the grade rules in
 `templates.md` to these numbers. The numbers mean nothing for a file that fails the findings gate, so
 run the gate first.
 

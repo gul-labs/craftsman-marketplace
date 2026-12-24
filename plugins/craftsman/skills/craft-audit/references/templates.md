@@ -47,7 +47,8 @@ Grades describe the project at the commit shown in `master-tracker.md`. If the c
 
 ## Continuing
 
-Areas marked ❔ Unaudited in `master-tracker.md` have not been checked yet. Ask for "re-run the audit"
+Areas marked ❔ Unaudited in `master-tracker.md` have not been checked yet, or belong to a run that
+stopped before its last step. Ask for "re-run the audit"
 with this folder in place: it picks up where it stopped and compares instead of starting over. To
 start fixing, say "fix the findings".
 ```

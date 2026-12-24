@@ -26,6 +26,8 @@ the finding stays `open`. Otherwise the user is told a hole is closed when nobod
 
 1. Read `master-tracker.md`. If it has no climb sequence, the last run stopped early: finish it. Pairs
    already audited go through Part 1; ❔ Unaudited ones are first runs, unless item 2 finds their file.
+   After a run that stopped early the rows and the climb sequence can be older than the files: go by
+   each file's stamp (Part 1), not by its row. Step 8 writes every row again.
 2. **Do step 1 of the audit loop now,** ignore check and marker included: the copy and the header changes
    below are writes, and another run may own the workspace. Then, before scheduling anything, settle
    each row that reads ❔ Unaudited from what is on disk, because a delegated run that stopped early
@@ -36,8 +38,8 @@ the finding stays `open`. Otherwise the user is told a hole is closed when nobod
      pair ("An audit that stopped halfway", below);
    - one with no coverage comment whose `plan.md` is missing or has an item neither ticked nor
      skipped with a reason: the audit did not finish, so a first run. Compliance's accessibility item
-     skipped because the ux findings did not exist yet counts as unfinished once they do: send
-     compliance that item (`delegation.md`, "When a worker returns", item 4);
+     skipped because the ux findings did not exist yet is not a finished item: the pair is a first
+     run, which reads them now or gets them in this run's follow-up (`delegation.md`, item 4);
    - any other `findings.md`: audited. It goes through Part 1 like the rest, and step 8 fills its row.
 
    The stopped run's "Seen outside this domain" lines were in its workers' replies and are gone. Say
@@ -196,9 +198,9 @@ not re-checked, and leave "Last full run" alone.
 **Targeted verification** ("did my fixes hold"): re-check only the findings with Fix-attempt lines, or
 the ones the user names, by looking directly at each resource. This takes minutes. Take the copy, do
 Part 1.5, and set the status as in Part 2. Report closed ones as "verified fixed (targeted)". Then
-run the findings gate on each file you changed and write the tracker again as step 8 of the
-audit loop does (rows and grades from the counts command in `synthesis.md`, then the climb sequence and
-the overall grade), so that a closed finding leaves the list and the headline.
+run the findings gate on each file you changed and run steps 7 and 8 of the audit loop on
+the files as they now are, so that the merge map, the rows, the climb sequence and the headline all
+show a closed finding as closed.
 
 - **Never change the file's `Generated` line in a targeted check.** It says that the whole domain was
   audited at that commit. Moving it would hide every other change since then from the next run.
