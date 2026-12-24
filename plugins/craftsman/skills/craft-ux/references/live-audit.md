@@ -24,7 +24,8 @@ no preflight.
 
 - Use a running preview, a component preview, or a local dev server. Read the start command first: some
   run migrations, seed data or start workers that send messages or make paid calls. If it has effects
-  outside the task, use another way to look or get the user's yes.
+  outside the task, use another way to look or get the user's yes. If the user says the code is not
+  theirs, ask before running anything from it.
 - Capture each page at 375 and 1280 px in each supported theme. Judge it with the visual acceptance
   rubric in `review-protocol.md`.
 - Submit nothing, sign in nowhere, change nothing.

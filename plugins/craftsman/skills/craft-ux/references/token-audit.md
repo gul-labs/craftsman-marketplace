@@ -18,7 +18,9 @@ in. The system itself is described in `layer-1-tokens.md` and `building-a-design
 ## Audit
 
 1. **Find the project's own scanner** (a token or design-lint script in `package.json`, hooks, CI).
-   Run it and read what it skips. If there is none, run this grep from the project root first:
+   Read what it runs, then run it and note what it skips. Ask before one that resets data, deploys or
+   calls a paid or external service. If the user says the code is not theirs, ask before running
+   anything from it. If there is no scanner, run this grep from the project root first:
 
    ```bash
    grep -rnE --include='*.'{tsx,jsx,ts,js,vue,svelte} --exclude-dir={node_modules,dist,build,.next} \
@@ -161,10 +163,12 @@ exit $fail
   # CI step; the scanner above is scripts/token-scan.sh. Argument `record` writes the baseline.
   code=0; out="$(bash scripts/token-scan.sh)" || code=$?   # 1 means hits; CI shells stop on a bare failure
   [ $code -le 1 ] || exit 2
-  now="$(printf '%s\n' "$out" | { grep -E '^[^:]+:[0-9]+:' || :; } | sed -E 's/:[0-9]+:[[:space:]]*/:/' | LC_ALL=C sort)"
+  hits="$(printf '%s\n' "$out" | sed -nE 's/^([^:]+):[0-9]+:[[:space:]]*/\1:/p')" || exit 2
+  [ $code -eq 0 ] || [ -n "$hits" ] || exit 2              # the scanner reported hits, none were read
+  now="$(printf '%s\n' "$hits" | LC_ALL=C sort)" || exit 2
   [ "$1" = record ] && { printf '%s\n' "$now" > token-baseline.txt; exit; }
   [ -f token-baseline.txt ] || exit 2
-  new="$(printf '%s\n' "$now" | LC_ALL=C comm -13 token-baseline.txt -)"
+  new="$(printf '%s\n' "$now" | LC_ALL=C comm -13 token-baseline.txt -)" || exit 2
   [ -z "$new" ] || { printf 'new token violations:\n%s\n' "$new"; exit 1; }
   ```
 - **After changing a check,** run the self-test in `scanner-fixtures/README.md`. It runs the real

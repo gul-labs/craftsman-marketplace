@@ -42,7 +42,8 @@ rules are in `layer-3-components.md`; this file adds only what shows at page lev
   do not vary layouts for novelty.
 - Bento and mixed-size grids have real content in each cell and a sensible order on phones.
 - Do not reorder a list while someone is working in it.
-- Filters, tabs and page live in the URL.
+- Filters, tabs and page live in the URL, except anything sensitive (`layer-3-components.md` →
+  Navigation).
 
 ## Charts
 

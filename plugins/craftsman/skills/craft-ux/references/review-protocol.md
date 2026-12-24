@@ -169,6 +169,7 @@ something, and report it as a vendoring defect.
 | Animate `transform` and `opacity` only | A rule for movement. Small color and border transitions are fine; judge size transitions by observed cost |
 | Virtualize over 50 items | A prompt to check: `layer-2-primitives.md` → Performance building blocks |
 | `priority` on above-fold images | `preload` on Next.js 16 and later (same section) |
+| URL reflects state; deep-link all stateful UI | State worth sharing, never anything sensitive (`layer-3-components.md` → Navigation) |
 | `outline-none` needs a replacement | Also true, and prefer a real outline: `layer-5-motion.md` → Focus |
 | Warn before navigation with unsaved changes | Long text or many fields only. In an audit it is `craft-frontend`'s: name it under "Seen outside this domain" |
 
