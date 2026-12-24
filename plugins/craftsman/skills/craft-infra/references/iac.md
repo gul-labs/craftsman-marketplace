@@ -190,6 +190,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
       - run: terraform init -backend=false
       - run: terraform validate
 
@@ -211,9 +213,12 @@ jobs:
           aws-region: us-east-1
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
+          terraform_version: 1.17.3 # your exact release, the same in plan and apply; unset installs the latest
           terraform_wrapper: false
       - run: terraform init
-      - run: terraform plan -out=tfplan -no-color | tee -a "$GITHUB_STEP_SUMMARY"
+      # The summary is Markdown: unindented, `+ create` and `- destroy` both render as plain bullets.
+      # Four spaces make it one code block. A failed plan still fails the step.
+      - run: terraform plan -out=tfplan -no-color | sed 's/^/    /' | tee -a "$GITHUB_STEP_SUMMARY"
       - run: sha256sum tfplan | tee -a "$GITHUB_STEP_SUMMARY"
       - if: github.event.repository.private
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -257,6 +262,8 @@ jobs:
           role-to-assume: arn:aws:iam::123456789012:role/tf-apply
           aws-region: us-east-1
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3 # the plan job's release: another one can refuse the saved plan
       - run: terraform init
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

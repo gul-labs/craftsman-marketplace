@@ -30,9 +30,12 @@ so a failed run blocks the merge button:
 
 1. **Lint**, with the repo's existing linter, failing on errors.
 2. **Typecheck** as its own full-project run (`tsc --noEmit`, `pyright`, `mypy`, the compiler).
-   Build tools often skip or cache type errors.
+   Build tools often skip or cache type errors. Where `tsconfig.json` only lists `references`, as the
+   Vite templates do, `tsc --noEmit` checks no file and passes: use `tsc -b` there.
 3. **Tests**, unit and integration. Split slow suites into parallel jobs rather than skipping them.
-4. **Production build**, which catches missing variables and dead imports that typecheck misses.
+4. **Production build**, which catches dead imports that typecheck misses. It catches a missing
+   variable only where the build reads and validates it (`config.md`): `vite build` and `next build`
+   succeed with a public variable unset and ship the text `undefined`.
 
 A dependency scan belongs in the same required set (`craft-security` owns that finding). Order for
 fast failure: lint and typecheck first, then tests, build and scan in parallel. Cache installs by
@@ -192,6 +195,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa # master
+        with:
+          version: 0.5.42 # your pinned release (current 2026-12); unset installs the latest
       - run: fly deploy --image registry.fly.io/my-app:sha-${{ github.sha }}
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

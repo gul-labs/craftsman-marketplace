@@ -65,7 +65,9 @@ Without it, every deploy gives some users a `502` or a reset connection. On `SIG
    sends new requests elsewhere, so skip the wait. On Kubernetes a short `preStop` sleep covers the
    routing delay, and it counts against the grace period.
 2. Stop accepting connections and let in-flight requests finish (`server.close()` in Node, which
-   also closes idle keep-alive connections on supported releases; `Shutdown(ctx)` in Go).
+   also closes idle keep-alive connections on supported releases; `Shutdown(ctx)` in Go). A
+   connection that is busy at that moment stays open and can go on serving its client: while
+   draining, end keep-alive on each response (`res.shouldKeepAlive = false`; tested on Node 26).
 3. Close the database pool, cache and queue consumers.
 4. Exit, with a hard deadline shorter than the platform's kill timeout.
 

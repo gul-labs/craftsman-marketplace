@@ -39,11 +39,11 @@ import { z } from "zod";
 const schema = z.object({
   DATABASE_URL: z.url(),
   AUTH_SECRET: z.string().min(32),
-  PORT: z.coerce.number().int().default(3000),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000), // without the range, PORT="" becomes 0: a random port
 });
 
 // The entry point hands in the runtime's environment object once; tests hand in a known one.
-export function loadEnv(source: Record<string, string | undefined>) {
+export function loadEnv(source: object) { // the Node environment object, or a Workers `Env`
   const parsed = schema.safeParse(source);
   if (!parsed.success) {
     throw new Error("Invalid configuration:\n" + z.prettifyError(parsed.error));
@@ -55,8 +55,9 @@ export function loadEnv(source: Record<string, string | undefined>) {
 ## Serverless and Workers
 
 There is no boot step to stop, so a runtime check alone fires on the first request. Throw (do not
-call `process.exit`), and also run the same schema in the build or deploy job, or import it from the
-framework's build config, so a missing variable stops the release. On Cloudflare Workers, validate
+call `process.exit`), and also run the same schema in the build or deploy job, or call `loadEnv` on the build's
+environment from the framework's build config, so a missing variable stops the release. Importing the
+module without calling it checks nothing. On Cloudflare Workers, validate
 the bindings object handed to the handler; `wrangler.jsonc` `secrets.required` makes a deploy fail
 when a named secret is missing.
 
