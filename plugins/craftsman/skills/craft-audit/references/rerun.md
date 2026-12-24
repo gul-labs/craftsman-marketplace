@@ -25,7 +25,10 @@ the finding stays `open`. Otherwise the user is told a hole is closed when nobod
 ## Before you start
 
 1. Read `master-tracker.md`. If it has no climb sequence, the last run stopped early: finish it. Pairs
-   already audited go through Part 1; ❔ Unaudited ones are first runs.
+   already audited go through Part 1; ❔ Unaudited ones are first runs. A row that reads ❔ Unaudited
+   while its `findings.md` exists (the counts command in `synthesis.md` lists every file) was audited
+   by a run that stopped before filling the tracker: run the findings gate on the file, fill the row,
+   and treat the pair as audited.
 2. **Do step 1 of the audit loop now,** ignore check and marker included: the copy and the header changes
    below are writes, and another run may own the workspace.
 3. **Take a copy before writing.** Copy each `findings.md` and `remediation-reviews.md` you are about
