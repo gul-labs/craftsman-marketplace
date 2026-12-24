@@ -86,7 +86,8 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
    audit: it reads the brief and format, then answers each line against its existing findings file and plan. A line for a domain the user left out of this audit goes in the
    report as seen and not audited. Do not write the finding yourself. Before the merge, each line is a finding in the owning domain, or has its
    reason written in that domain's `plan.md` (in `applicability.md` where the domain is N-A), or is
-   one of those report lines.
+   one of those report lines (a line for a domain left out, or one that first appears in a follow-up
+   answer: item 5).
 4. Compliance's accessibility item reads `craft-ux`'s findings, which do not exist while both run. In
    the same round, send compliance that one item with the path of the ux findings file. Where ux was
    not audited there is nothing to send: compliance has recorded the item as skipped, as its skill says.

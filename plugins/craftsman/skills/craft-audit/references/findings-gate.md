@@ -73,7 +73,7 @@ Record each file as good, with its counts by severity and status, or as failed, 
 rule it broke. The gate is met when no file fails.
 
 A file that fails stops synthesis for that file. Send it back to the audit that wrote it with the
-failing lines and the format section, or, if you wrote it yourself, correct it. Then check it again.
+failing lines and the format section (in a delegated run, the path of `findings-format.md` in the workspace: do not paste it), or, if you wrote it yourself, correct it. Then check it again.
 Do not write something that converts broken shapes, and do not move a finding into another file
 yourself: guessing at damaged text corrupts findings, and the audit that wrote them still has the
 evidence.
