@@ -35,16 +35,21 @@ function workspaceFrom(input) {
 const readText = (path) =>
   readFileSync(path, "utf8").replace(/\p{Cf}/gu, "").replace(/\r\n?/g, "\n").replace(/[\t\u00A0]/g, " ");
 
+// Comments are not shown, so every check reads the text without them, its line breaks kept. What only
+// looks like a comment inside code stays.
+const CODE_OR_COMMENT = /^ {0,3}(```|~~~)[\s\S]*?^ {0,3}\1.*$|(`+)(?:(?!\2)[^\n])+\2|<!--(?:-?>|[\s\S]*?-->)/gm;
+const visible = (text) =>
+  text.replace(CODE_OR_COMMENT, (found) => (found.startsWith("<!--") ? found.replace(/[^\n]/g, "") : found));
+
 // Raw HTML joins, hides or restates what is read line by line, so a file that is read has none outside
 // code. Comments are the exception (coverage notes). Returns the indexes of the lines that have it.
 const RAW_HTML_RE =
   /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>|<\/?[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z-]+=[^<>]*)?\s*$|<[!?]|&(?:#\d+|#x[0-9a-f]+|[A-Za-z][A-Za-z0-9]*);/i;
 function rawHtmlLines(text) {
   const blank = (found) => found.replace(/[^\n]/g, "");
-  const shown = text
+  const shown = visible(text)
     .replace(/^ {0,3}(```|~~~)[\s\S]*?^ {0,3}\1.*$/gm, blank)
-    .replace(/(`+)(?:(?!\1)[^\n])+\1/g, "")
-    .replace(/<!--[\s\S]*?-->/g, blank);
+    .replace(/(`+)(?:(?!\1)[^\n])+\1/g, "");
   return shown.split("\n").flatMap((line, i) => (RAW_HTML_RE.test(line) ? [i] : []));
 }
 
@@ -76,7 +81,7 @@ const FINDING_HEADING = /^## \S+ · severity (?:🔴|🟡|🟢) · status (?:ope
 
 // Every finding that is still open, with what grading and counting need to know about it.
 function openFindings(file) {
-  const lines = readText(file).split("\n");
+  const lines = visible(readText(file)).split("\n");
   const headings = [];
   for (let i = 0; i < lines.length; i++) {
     if (/^## .+ · severity [🔴🟡🟢] · status /u.test(lines[i])) headings.push(i);
@@ -123,16 +128,20 @@ function headingOf(line) {
 // A heading or phrase as a reader sees it: link targets and emphasis, code and escape marks gone.
 const rendered = (text) => text.replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, "$1").replace(/[`*_~\\[\]]/g, "");
 
+// Whether a title names a section, however it is spaced, marked up or numbered.
+const namesSection = (title, name) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])${name.toLowerCase()}(?![\\p{L}\\p{N}])`, "u").test(
+    rendered(title).replace(/\s+/g, " ").toLowerCase(),
+  );
+
 function sectionOf(text, heading) {
   const lines = text.split("\n");
-  const name = heading.toLowerCase();
   // However a heading is spaced, marked up, numbered, closed or levelled, a second one that names the
   // section is a second section.
-  const names = new RegExp(`(?<![\\p{L}\\p{N}])${name}(?![\\p{L}\\p{N}])`, "u");
   const starts = lines.flatMap((line, i) => {
     const found = headingOf(line);
     if (!found) return [];
-    return names.test(rendered(found.title).replace(/\s+/g, " ").toLowerCase()) ? [i] : [];
+    return namesSection(found.title, heading) ? [i] : [];
   });
   if (starts.length === 0) return null;
   if (starts.length > 1) fail(`more than one "## ${heading}" section: only one is read`);
@@ -147,8 +156,7 @@ function readRecord(workspace, name) {
   if (!existsSync(path)) return "";
   const raw = readText(path);
   for (const i of rawHtmlLines(raw)) fail(`${name}: raw HTML outside a code span: ${raw.split("\n")[i].trim()}`);
-  // Keep the line breaks of a comment, so that removing it joins nothing.
-  const text = raw.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ""));
+  const text = visible(raw);
   const lines = text.split("\n");
   lines.forEach((line, i) => {
     // A quoted, listed or pipeless table row would be passed over. Every table has a "--- | ---" row,
@@ -158,7 +166,7 @@ function readRecord(workspace, name) {
     if (!/^\s*\|/.test(line) && (divider || line.replace(/`[^`]*`|\\\|/g, "").split("|").length > 2)) {
       fail(`${name}: this table row does not start with "|": ${line.trim()}`);
     }
-    if (!headingOf(line) && JOINED_HEADING.test(line.replace(/`[^`]*`/g, ""))) fail(`${name}: a section heading starts its own line: ${line.trim()}`);
+    if (joinsHeading(line)) fail(`${name}: a section heading starts its own line: ${line.trim()}`);
     // Such a heading ends no section and starts none, so what is under it joins the section above.
     if (/^(?: {4,}| *(?:(?:>|(?:[-*+]|\d+[.)]) ) *)+)#{1,6} /.test(line)) fail(`${name}: this heading is listed, quoted or indented: ${line.trim()}`);
     if (/^ {0,3}(=+|-+) *$/.test(line) && /^(?!\s*\|)\s*\S/.test(lines[i - 1] ?? "")) {
@@ -168,8 +176,19 @@ function readRecord(workspace, name) {
   return text;
 }
 
+// Every section that is read.
+const SECTIONS = ["Scopes", "Audit status", "Climb sequence", "Human verification required", "Exact-key groups", "Semantic reconciliation", "Attestation"];
+
 // A section heading left at the end of the line above starts no section, so what follows is not read.
-const JOINED_HEADING = /(?:#{2,6} *|(?<=\s)# +)(?:\d+[.)] *)?[`*_[]*(?:scopes|audit status|climb sequence|human verification required|exact-key groups|semantic reconciliation|attestation)\b/i;
+// What follows a "#" further along a line is tested as a heading's title is.
+function joinsHeading(line) {
+  if (headingOf(line)) return false;
+  // Code that holds a "#" is a quoted heading. In a table row only what follows the last cell counts.
+  const bare = line.replace(/`[^`]*`/g, (span) => (span.includes("#") ? "``" : span));
+  const tail = /^\s*\|/.test(bare) ? bare.slice(bare.lastIndexOf("|") + 1) : bare;
+  const title = tail.match(/(?:#{2,6}|(?<=\s)#(?=\s))(.*)$/)?.[1];
+  return title !== undefined && SECTIONS.some((name) => namesSection(title, name));
+}
 
 // The tables of a text, each as the heading above it and its rows as { <header>: <cell> } objects.
 function tablesIn(text, where) {
@@ -336,7 +355,7 @@ function checkTracker(workspace, map, distinct) {
     byPair.set(pair, openFindings(file).map((finding) => ({ ...finding, scope })));
     // A heading openFindings cannot read would count as no finding.
     const content = readText(file);
-    for (const line of content.split("\n")) {
+    for (const line of visible(content).split("\n")) {
       if (line.startsWith("## ") && !FINDING_HEADING.test(line)) fail(`audits/${scope}/${domain}: unrecognized finding heading: ${line.trim()}`);
     }
     // rerun.md keeps the older form with one more word, `<!-- pass coverage: -->`, valid.

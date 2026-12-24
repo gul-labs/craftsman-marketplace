@@ -32,7 +32,6 @@ const LINE = {
   "heading name in code": heading((h, t) => `${h} \`${t}\``),
   "heading name as link": heading((h, t) => `${h} [${t}](#x)`),
   "heading name in <b>": heading((h, t) => `${h} <b>${t}</b>`),
-  "heading name numbered": heading((h, t) => `${h} 1. ${t}`),
   "heading numbered and deeper": heading((h, t) => `#${h} 2. ${t}`),
   "heading numbered and shallower": heading((h, t) => `${h.slice(1) || "##"} 2) ${t}`),
   "heading two levels deeper": heading((h, t) => `##${h} ${t}`),
@@ -59,22 +58,40 @@ const LINE = {
   "<span> around": (l) => `<span>${l}</span>`,
   "entity for a space": (l) => l.replace(/(?<=\S) /, "&nbsp;"),
 };
+const NUMBERINGS = ["1.", "2)", "2.1", "II.", "(a)"];
+for (const number of NUMBERINGS) LINE[`heading numbered ${number}`] = heading((h, t) => `${h} ${number} ${t}`);
+// A comment is not shown, so what stands beside one reads as if it were not there.
+Object.assign(LINE, {
+  "a comment before it": (l) => `<!-- note --> ${l}`,
+  "a two-line comment before it": (l) => `<!-- a\nnote --> ${l}`,
+  "a comment after it": (l) => `${l} <!-- note -->`,
+});
 // Each separator the formats use, written as each of the others.
 const SEPARATORS = { "an em dash": " — ", "an en dash": " – ", "a hyphen": " - ", "a colon": ": " };
 for (const [from, was] of [...Object.entries(SEPARATORS), ["a middle dot", " · "]]) {
   for (const [to, write] of Object.entries(SEPARATORS)) if (was !== write) LINE[`${from} as ${to}`] = (l) => l.replaceAll(was, write);
 }
 
-// The ways a label that changes a grade can be written other than as the format writes it.
-const labelForms = (label, value) => [
-  `**${label}**: ${value}`, `**${label}** ${value}`, `**${label}** — ${value}`, `**${label}** - ${value}`,
-  `__${label}__: ${value}`, `*${label}*: ${value}`, `**${label}: ${value}**`, `**${label.toLowerCase()}:** ${value}`,
-  `${label}: ${value}`, `${label} - ${value}`, `${label} ${value}`,
+// The ways a label that changes a grade can be written other than as the format writes it: each mark
+// between it and its value, inside each way of marking the label.
+const MARKS = [":", " =", " ->", " |", "", " —", " -", " =>"];
+const SHAPES = [
+  (label, mark, value) => `**${label}**${mark} ${value}`,
+  (label, mark, value) => `**${label}${mark} ${value}**`,
+  (label, mark, value) => `${label}${mark} ${value}`,
+  (label, mark, value) => `__${label.toLowerCase()}__${mark} ${value}`,
+  (label, mark, value) => `\`${label}\`${mark} ${value}`,
 ];
+const labelForms = (label, value) => [
+  ...SHAPES.flatMap((shape) => MARKS.map((mark) => shape(label, mark, value))),
+  `**${label.toLowerCase()}:** ${value}`, `${label.replace("-", "_")} = ${value}`,
+];
+const GRADING_FORMS = [...labelForms("Deployment-state", "pending (x)"), ...labelForms("Confidence", "unverified-from-repo")];
 
 // A second statement put on the same line, which no rewrite of a good workspace may get away with.
 const JOINS = { "a space": " ", "<br>": "<br>", "<br/>": " <br/> ", "a <span>": "<span></span>" };
-function* appended(line, section, file) {
+// `deep` adds the other forms, which tell nothing new on a second line of the same kind.
+function* appended(line, section, file, deep) {
   const extra = [];
   // Other punctuation is tried after a space only: the other joins are raw HTML, which fails anyway.
   const spaced = [];
@@ -92,9 +109,13 @@ function* appended(line, section, file) {
   if (line.startsWith("|") && (file.endsWith("applicability.md") || READ_SECTIONS.test(section))) extra.push(["row", line]);
   if (file.endsWith("findings.md") && /^\*\*[^*]+:\*\*/.test(line)) {
     extra.push(["label", "**Deployment-state:** pending (x)"], ["label", "**Confidence:** unverified-from-repo"]);
-    for (const form of [...labelForms("Deployment-state", "pending (x)"), ...labelForms("Confidence", "unverified-from-repo")]) spaced.push(["label", form]);
+    spaced.push(["label", "<!-- x --> **Deployment-state:** pending (x)"]);
+    for (const form of GRADING_FORMS) spaced.push(["label", form]);
   }
+  if (!deep) return;
   for (const [what, added] of spaced) yield { name: `${what} in another form appended`, text: `${line} ${added}` };
+  // The same on a line of its own.
+  for (const [what, added] of spaced) if (what === "label" && !added.startsWith("<!--")) yield { name: "label in another form on its own line", text: `${line}\n${added}` };
   for (const [what, added] of extra) {
     for (const [how, join] of Object.entries(JOINS)) {
       yield { name: `${what} appended after ${how}`, text: `${line}${join}${added}` };
@@ -123,7 +144,7 @@ const READ_SECTIONS = /^## (Scopes|Audit status|Climb sequence|Human verificatio
 const READ_TABLES = /^\| (Scope \| Domain|# \| ID|ID \| Scope \| Severity|Domain \||Candidate IDs|Evidence key)/;
 
 // Every rewrite of one file, as { name, text, mustFail }. `only` limits it to the lines it names.
-function* rewrites(file, text, only, together) {
+function* rewrites(file, text, only, together, deep) {
   const lines = text.split("\n");
   const wanted = (i) => !only || only(lines[i], i, lines);
   const picked = lines.flatMap((line, i) => (line.trim() && wanted(i) ? [i] : []));
@@ -134,13 +155,13 @@ function* rewrites(file, text, only, together) {
   }
   for (const i of picked) {
     const section = lines.slice(0, i + 1).findLast((line) => line.startsWith("## ")) ?? "";
-    for (const extra of appended(lines[i], section, file)) {
+    for (const extra of appended(lines[i], section, file, !deep || deep(lines[i], i, lines))) {
       yield { name: extra.name, at: i + 1, text: splice(lines, i, i + 1, [extra.text]), mustFail: true };
     }
     // A heading left at the end of the line above it.
     const above = lines.slice(0, i).findLastIndex((line) => line.trim());
     if (above >= 0 && /^#{1,6} /.test(lines[i])) {
-      for (const name of [null, "heading name numbered", "heading deeper", "heading shallower"]) {
+      for (const name of [null, ...NUMBERINGS.map((number) => `heading numbered ${number}`), "heading deeper", "heading shallower", "heading name in code"]) {
         const joined = `${lines[above]} ${name ? LINE[name](lines[i]) : lines[i]}`;
         yield { name: "heading joined to the line above", at: i + 1, text: splice(lines, above, i + 1, [joined]) };
       }
@@ -234,12 +255,13 @@ async function sweep(workspace, jobs, judge) {
   );
 }
 
-function jobsFor(workspace, file, only, together) {
+function jobsFor(workspace, file, only, together, deep) {
   const text = readFileSync(join(workspace, file), "utf8");
-  return [...rewrites(file, text, only, together)].filter((m) => m.text !== text).map((m) => ({ ...m, file }));
+  return [...rewrites(file, text, only, together, deep)].filter((m) => m.text !== text).map((m) => ({ ...m, file }));
 }
 
-// Unless FULL=1, a good workspace has only the first and last line of each kind rewritten.
+// Unless FULL=1, a good workspace has only the first and last line of each kind rewritten. Those lines
+// alone get the other forms appended in either run.
 function sample(workspace, files) {
   const kinds = new Map();
   for (const file of files) {
@@ -256,7 +278,8 @@ function sample(workspace, files) {
     });
   }
   const chosen = new Set([...kinds.values()].flat().map(({ file, i }) => `${file}:${i}`));
-  return (file) => (process.env.FULL ? undefined : (_, i) => chosen.has(`${file}:${i}`));
+  const first = (file) => (_, i) => chosen.has(`${file}:${i}`);
+  return { deep: first, only: (file) => (process.env.FULL ? undefined : first(file)) };
 }
 
 // Every rewrite of a good workspace fails or reads the same.
@@ -264,8 +287,8 @@ async function equivalence(label, workspace) {
   const base = await validate(copyOf(workspace));
   if (!base.passed) throw new Error(`${label}: the unmutated workspace does not pass\n${base.err}`);
   const files = walk(workspace).map((path) => relative(workspace, path)).filter((path) => READ_FILES.test(path));
-  const only = sample(workspace, files);
-  await sweep(workspace, files.flatMap((file) => jobsFor(workspace, file, only(file))), (job, got) => {
+  const { only, deep } = sample(workspace, files);
+  await sweep(workspace, files.flatMap((file) => jobsFor(workspace, file, only(file), false, deep(file))), (job, got) => {
     const same = got.reading === base.reading && (got.findingsReading === null || got.findingsReading === base.findingsReading);
     if (!got.passed) record(job.name, "loud");
     else if (same && !job.mustFail) record(job.name, "identical");
@@ -349,6 +372,7 @@ await hidden("scope only in discovery.md", derive(example, { "discovery.md": aft
 await hidden("scope only in a second Scopes section", derive(example, { "discovery.md": (t) => `${t}\n## Scopes\n${SCOPE}\n` }), "discovery.md", fromLast("## Scopes"));
 await hidden("scope only in a numbered third-level Scopes section", derive(example, { "discovery.md": (t) => `${t}\n### 2. Scopes\n${SCOPE}\n` }), "discovery.md", fromLast("### 2. Scopes"));
 await hidden("scope only under a Scopes heading left on the line above", derive(example, { "discovery.md": (t) => `${t}\nLint only. ## Scopes\n${SCOPE}\n` }), "discovery.md", fromLast("Lint only. ## Scopes"));
+await hidden("scope only in a second Scopes section under a comment", derive(example, { "discovery.md": (t) => `${t}\n<!-- x --> ## Scopes\n${SCOPE}\n` }), "discovery.md", fromLast("<!-- x --> ## Scopes"));
 await hidden(
   "scope only in applicability.md",
   derive(example, { "applicability.md": (t) => `${t.replace("| Domain |", "## root\n\n| Domain |")}\n## apps/admin\n\n${TABLE}\n` }),

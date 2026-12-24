@@ -42,16 +42,21 @@ import { join, relative, sep } from "node:path";
 const readText = (path) =>
   readFileSync(path, "utf8").replace(/\p{Cf}/gu, "").replace(/\r\n?/g, "\n").replace(/[\t\u00A0]/g, " ");
 
+// Comments are not shown, so every check reads the text without them, its line breaks kept. What only
+// looks like a comment inside code stays.
+const CODE_OR_COMMENT = /^ {0,3}(```|~~~)[\s\S]*?^ {0,3}\1.*$|(`+)(?:(?!\2)[^\n])+\2|<!--(?:-?>|[\s\S]*?-->)/gm;
+const visible = (text) =>
+  text.replace(CODE_OR_COMMENT, (found) => (found.startsWith("<!--") ? found.replace(/[^\n]/g, "") : found));
+
 // Raw HTML joins, hides or restates what is read line by line, so a file that is read has none outside
 // code. Comments are the exception (coverage notes). Returns the indexes of the lines that have it.
 const RAW_HTML_RE =
   /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>|<\/?[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z-]+=[^<>]*)?\s*$|<[!?]|&(?:#\d+|#x[0-9a-f]+|[A-Za-z][A-Za-z0-9]*);/i;
 function rawHtmlLines(text) {
   const blank = (found) => found.replace(/[^\n]/g, "");
-  const shown = text
+  const shown = visible(text)
     .replace(/^ {0,3}(```|~~~)[\s\S]*?^ {0,3}\1.*$/gm, blank)
-    .replace(/(`+)(?:(?!\1)[^\n])+\1/g, "")
-    .replace(/<!--[\s\S]*?-->/g, blank);
+    .replace(/(`+)(?:(?!\1)[^\n])+\1/g, "");
   return shown.split("\n").flatMap((line, i) => (RAW_HTML_RE.test(line) ? [i] : []));
 }
 
@@ -265,11 +270,11 @@ const LABEL_LINE_RE = /^\*\*[^*\n]+:\*\*/;
 const CANONICAL_LABELS = [...REQUIRED_LABELS, CONFIDENCE_LABEL, DEPLOYMENT_STATE_LABEL, FIX_ATTEMPT_LABEL];
 
 // The labels that can change a grade or a status, and every label word the format has.
-const GRADING_WORDS = "confidence|deployment[- ]state|fix[- ]attempt|fingerprint|last[- ]checked";
-const CAPITALISED_WORDS = "Confidence|Deployment[- ][Ss]tate|Fix[- ][Aa]ttempt|Fingerprint|Last[- ][Cc]hecked";
+const GRADING_WORDS = "confidence|deployment[-_ ]?state|fix[-_ ]attempt|fingerprint|last[-_ ]checked";
+const CAPITALISED_WORDS = "Confidence|Deployment[-_ ]?[Ss]tate|Fix[-_ ][Aa]ttempt|Fingerprint|Last[-_ ][Cc]hecked";
 const EMPHASIS = String.raw`(?<![\p{L}\p{N}])(?:\*\*|__|\*|_)\s*`;
 const CLOSING = String.raw`\s*(?:\*\*|__|\*|_)?\s*`;
-const PUNCTUATION = String.raw`(?::|—|–|\s-\s)`;
+const PUNCTUATION = String.raw`(?::|=|\||—|–|→|->|\s-\s)`;
 const NOT_IN_A_WORD = String.raw`(?<![\p{L}\p{N}-])`;
 
 // Found anywhere on a line.
@@ -281,31 +286,36 @@ const LABEL_ANYWHERE = [
   new RegExp(String.raw`${EMPHASIS}(?:${CAPITALISED_WORDS})(?![\p{L}\p{N}-])`, "u"),
   new RegExp(String.raw`${NOT_IN_A_WORD}(?:What breaks(?: \(plain language\))?|${CAPITALISED_WORDS})\s*${PUNCTUATION}`, "u"),
 ];
-// Followed by one of the field's own values, however it is cased or punctuated. Tested without emphasis.
+// A grading word, then one of its field's values with no word in between, whatever stands there instead.
 const LABEL_WITH_VALUE = new RegExp(
-  String.raw`${NOT_IN_A_WORD}(?:confidence\s*[:—–-]?\s*(?:verified|inferred|unverified-from-repo)` +
-    String.raw`|deployment[- ]state\s*[:—–-]?\s*(?:active|pending|not-applicable|unverified-from-repo)` +
-    String.raw`|(?:fix-attempt|last-checked)\s*[:—–-]?\s*\d{4}-\d{2}-\d{2})(?![\p{L}\p{N}-])`,
+  String.raw`${NOT_IN_A_WORD}(?:confidence[^\p{L}]*(?:${[...CONFIDENCE_VALUES].join("|")})` +
+    String.raw`|deployment[-_ ]?state[^\p{L}]*(?:active|pending|not-applicable|unverified-from-repo)` +
+    String.raw`|(?:fix[-_]attempt|last[-_]checked)[^\p{L}\p{N}]*\d{4}-\d{2}-\d{2})(?![\p{L}\p{N}-])`,
   "iu",
 );
 // At the start of a line, plain and punctuated, in any case.
 const LABEL_AT_START = new RegExp(
-  String.raw`^(?:What breaks(?: \(plain language\))?|${GRADING_WORDS})\s*(?::|—|–|-\s)`,
+  String.raw`^(?:What breaks(?: \(plain language\))?|${GRADING_WORDS})\s*(?::|=|\||—|–|→|->|-\s)`,
   "i",
 );
+const BARE_LABEL_WORD = new RegExp(`^[^\\p{L}]*(?:${GRADING_WORDS})[^\\p{L}]*$`, "iu");
 
 // Whether a line holds a label other than the one it starts with, written as the format writes it.
 function hasStrayLabel(line) {
   const own = CANONICAL_LABELS.find((label) => lineStartsWithLabel(line, label));
-  const rest = (own ? line.trimStart().slice(own.length) : unwrapMarkdownContainers(line)).replace(/`[^`]*`/g, "``");
-  if (!own && LABEL_AT_START.test(rest)) return true;
-  return LABEL_ANYWHERE.some((shape) => shape.test(rest)) || LABEL_WITH_VALUE.test(rest.replace(/\*|__/g, ""));
+  const rest = own ? line.trimStart().slice(own.length) : unwrapMarkdownContainers(line);
+  const quiet = rest.replace(/`[^`]*`/g, "``");
+  if (!own && LABEL_AT_START.test(quiet)) return true;
+  // Code that names a label and says more is a quotation. A word or a value alone in code still reads.
+  const read = rest.replace(/`([^`]*)`/g, (span, inside) =>
+    new RegExp(GRADING_WORDS, "i").test(inside) && !BARE_LABEL_WORD.test(inside) ? "``" : inside,
+  );
+  return LABEL_ANYWHERE.some((shape) => shape.test(quiet)) || LABEL_WITH_VALUE.test(read);
 }
 
 // Above the first finding a file holds its title, its stamp, comments, and at most "None found".
 function preambleErrors(lines, end) {
-  const text = lines.slice(0, end).join("\n").replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ""));
-  return text.split("\n").flatMap((line, i) =>
+  return lines.slice(0, end).flatMap((line, i) =>
     /^(\s*|# .*|> Generated: .*|\s*(?:none found|no findings)\.?\s*)$/i.test(line) ? [] : [i],
   );
 }
@@ -527,9 +537,9 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
     errors.push({ line: lineIdx + 1, message });
   };
 
-  let content;
+  let raw;
   try {
-    content = readText(filePath);
+    raw = readText(filePath);
   } catch (err) {
     return { rel, errors: [{ line: 1, message: `could not read file: ${err.message}` }], counts: null };
   }
@@ -542,7 +552,16 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
     };
   }
 
+  const content = visible(raw);
   const lines = content.split("\n");
+
+  // Taking a comment out must not be how a finding or a field leaves the record.
+  for (const found of raw.matchAll(CODE_OR_COMMENT)) {
+    if (!found[0].startsWith("<!--")) continue;
+    if (/· *severity\b/i.test(found[0]) || CANONICAL_LABELS.some((label) => found[0].includes(label))) {
+      addError(lineNumberAt(raw, found.index) - 1, "a comment holds a finding or a label, which no reader sees");
+    }
+  }
 
   // check 3: malformed finding-shaped headings anywhere in the file
   for (const m of scanMalformedHeadings(lines)) {
@@ -555,9 +574,8 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
   for (const i of preambleErrors(lines, blocks[0]?.headingLineIdx ?? lines.length)) {
     addError(i, `unrecognized text before the first "## " finding heading: ${lines[i].trim()}`);
   }
-  // Comments are not shown, so a coverage note may say what it likes.
-  content.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, "")).split("\n").forEach((line, i) => {
-    if (hasStrayLabel(line)) addError(i, `a label is written as the format shows, at the start of its own line: ${lines[i].trim()}`);
+  lines.forEach((line, i) => {
+    if (hasStrayLabel(line)) addError(i, `a label is written as the format shows, at the start of its own line: ${line.trim()}`);
   });
   for (const i of rawHtmlLines(content)) addError(i, `raw HTML outside a code span: ${lines[i].trim()}`);
 
@@ -617,7 +635,7 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
 // so that a merge cannot lift a grade.
 function mergeTargetErrors(files) {
   const records = files.flatMap(({ path: filePath, scope }) =>
-    readText(filePath)
+    visible(readText(filePath))
       .split("\n")
       .flatMap((text, i, lines) => {
         const hm = text.match(HEADING_RE);
