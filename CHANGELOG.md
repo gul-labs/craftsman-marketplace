@@ -114,12 +114,12 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
   finding that covers it, a new finding, or the reason it is not one. Those follow-ups (with the
   accessibility item for compliance, which needs the interface findings) go out once, in one
   message, and run while the orchestrator gates and pools the findings.
-- Measured on three test apps with planted defects, two audit runs on the old text and seven on the
+- Measured on three test apps with planted defects, two audit runs on the old text and eight on the
   new (Sonnet workers, scored by separate agents against written answer keys; a single maintainer's
   test, not a benchmark). Planted defects found on the largest app: 67 to 68.5 of 79 before, 76 to 77
   after. False alarms on a clean app: 22 to 26 before, 0 or 1 after. The same defect reported by two
   domains on the largest app: 50 pairs before, 3 to 6 after. Output files that pass the findings gate
-  as written: 2 of 28 before, 31 of 31 after in each of the last five rounds. A whole audit of the
+  as written: 2 of 28 before, 31 of 31 after in each of the last six rounds. A whole audit of the
   smallest app, start to finish: 18 min 21 s before; 6 min 28 s to 8 min 56 s after over eleven runs, the
   last two both 6 min 58 s (about 2.6 times faster), because the domain audits now start together.
   A single worker is no faster (60 to 180 seconds) and uses about the same number of tokens. The
