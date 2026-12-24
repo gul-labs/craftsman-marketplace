@@ -4,6 +4,15 @@ Step 7 of the audit loop, in order. It ends with a ranked list in hand. Step 8 w
 grades into the tracker. How to rank and merge is in `prioritization.md`; this file is the sequence and
 the checks.
 
+## Contents
+
+- [a. Validate](#a-validate)
+- [b. Collect](#b-collect)
+- [c. Merge and record](#c-merge-and-record)
+- [d. Rank](#d-rank)
+- [Counts for the tracker](#counts-for-the-tracker)
+- [Tracker check](#tracker-check)
+
 ## a. Validate
 
 Run the findings gate (`findings-gate.md`) on every `audits/<scope>/<domain>/findings.md`. Do not build
