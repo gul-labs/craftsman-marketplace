@@ -136,7 +136,7 @@ reviewers get wrong.
 | A loading, empty or error state is missing but the user can continue | 🟡 |
 | The code handles an action's success or failure and the screen, or a screen reader, says nothing (a failed response the code ignores, and a form submit whose server error is never shown, are `craft-frontend`'s) | 🟡; 🟢 for a minor update such as a refreshed preview |
 | No skip link, no page description, or a page without the legal links that other pages have | 🟢 |
-| Missing `alt`, a link with no name, contrast below its threshold | 🟡, or 🔴 when it hides something the main task needs |
+| Missing `alt`, a link with no name, contrast below its threshold | 🟡, or 🔴 when it hides something the main task needs. One colour or token that fails in several places is one finding, at the highest severity any of those places earns |
 | Hardcoded colors that break a theme or make changes risky (drift in one corner: 🟢), bypassed primitives, `img` without reserved space, `transition: all` that janks | 🟡 |
 | Text in one language inside a translated product | 🟡 |
 | Visible failure against an explicit design brief | 🟡, even though the flow works |
