@@ -202,7 +202,7 @@ transaction pooler; set it on the role or qualify the name.
 | Nullable column that every row must have | Backfill, then NOT NULL |
 | Closed value set in plain `TEXT` | Enum, CHECK or lookup table |
 | Id column with no foreign key | Add it with an explicit `ON DELETE` |
-| Tenant table with no tenant column (in an audit, where another tenant can already read or change its rows, that leak is one finding, written by its owner in the `craft-audit` owner table, and it carries this fix: write a second one here only when you are that owner) | Add it, NOT NULL, with a foreign key |
+| Tenant table with no tenant column (in an audit, where another tenant can already read or change its rows, that leak is one finding, written by its owner in the `craft-audit` owner table, and it carries this fix: write it here only when you are that owner) | Add it, NOT NULL, with a foreign key |
 | `UNIQUE (…, deleted_at)` (not on an email copied from an auth provider that keeps it unique) | Unique rule over live rows only |
 | Lists or JSON in a text column | Child table or `JSONB` |
 | `updated_at` set by both a trigger and the ORM | Keep one owner |
