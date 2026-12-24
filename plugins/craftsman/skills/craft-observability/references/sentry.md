@@ -83,11 +83,64 @@ because `@sentry/nextjs` can resolve to a build without the Node exports there.
 | When unset | No AI content, but request bodies, cookies, headers (`Authorization` included) and query strings still go out on a server's error events (tested with `@sentry/node` on Express, 8.55, 9.47 and 10.78; on 10.78 the block's `dataCollection` did not stop the body or `Authorization` either) | Collects user info with IP address, cookies, headers, bodies, database query data, queue arguments, AI prompts and outputs |
 
 So on a server running v10 or earlier the setting is not the control (the browser SDK captures no incoming
-request, so this does not apply to a browser-only app). Remove request data in code:
-`Sentry.httpIntegration({ maxIncomingRequestBodySize: 'none' })`, and one hook used as both `beforeSend` and
-`beforeSendTransaction` that deletes `event.request.data`, `.cookies`, `.headers` and `.query_string` and
-cuts the URL at `?` (tested on those three versions: the body, `Authorization`, session cookie and API key
-were gone). The client IP, and the query string and path inside a transaction's trace data, still leave.
+request, so this does not apply to a browser-only app). No option removes the client IP either. Remove
+the request's copies in code, from the event and from the transaction's trace data, where the headers,
+the client address and the URL are repeated:
+
+```ts
+// @sentry/node 8 to 10, on a server. On v11 use `dataCollection` and the scrubber below.
+import * as Sentry from '@sentry/node';
+import { maskUrls, safePath } from './safe-path'; // logging.md
+
+// Span data keys that copy the request, the client's address or its user agent.
+const REQUEST_COPY = /^(http\.request\.header\.|http\.query$|url\.query$|url\.full$|http\.url$|http\.target$|client\.address$|http\.client_ip$|net\.peer\.ip$|network\.peer\.address$|user_agent\.|http\.user_agent$)/;
+
+function cleanData<T extends Record<string, unknown>>(data: T): T {
+  for (const key of Object.keys(data)) if (REQUEST_COPY.test(key)) delete data[key];
+  return maskUrls(data); // url, url.path: path tokens on the routes TOKEN_PATH lists
+}
+
+export function scrubRequest<T extends Sentry.Event>(event: T): T {
+  if (event.request) {
+    delete event.request.data;
+    delete event.request.cookies;
+    delete event.request.headers;
+    delete event.request.query_string;
+    if (event.request.url) event.request.url = safePath(event.request.url);
+  }
+  if (event.transaction) event.transaction = maskUrls(event.transaction);
+  const trace = event.contexts?.trace;
+  if (trace?.data) trace.data = cleanData(trace.data);
+  for (const span of event.spans ?? []) {
+    if (span.data) span.data = cleanData(span.data);
+    if (span.description) span.description = maskUrls(span.description);
+  }
+  if (event.breadcrumbs) event.breadcrumbs = maskUrls(event.breadcrumbs);
+  // The envelope header repeats the transaction name; the SDK builds it from this field after the hook.
+  const dsc = event.sdkProcessingMetadata?.dynamicSamplingContext as { transaction?: string } | undefined;
+  if (dsc?.transaction) dsc.transaction = maskUrls(dsc.transaction);
+  return event;
+}
+
+Sentry.init({
+  dsn: env.SENTRY_DSN,
+  tracesSampleRate: 0.1,
+  integrations: [Sentry.httpIntegration({ maxIncomingRequestBodySize: 'none' })], // 9 and 10; 8 has no such option
+  beforeSend: scrubRequest,
+  beforeSendTransaction: scrubRequest,
+});
+// The transaction name also leaves in the envelope header and in the `baggage` header to downstream hosts,
+// which no event hook sees.
+Sentry.getClient()?.on('createDsc', (dsc) => { delete dsc.transaction; });
+```
+
+Tested on 8.55, 9.47 and 10.78 with a request carrying a body password, `Authorization`, a session cookie,
+an API key, tokens in `Referer`, `x-original-url` and the query string: none of them, nor the client IP,
+appeared anywhere in what was sent, and the transactions still arrived with their op, status and spans. A
+token in the path is masked only on the routes `TOKEN_PATH` lists (`safe-path.ts`): list every route whose
+URL carries one, outgoing calls included. This function handles request copies and URLs only: exception
+messages, `extra` and `user` still need the sample scrubber. `beforeSendTransaction` runs only with tracing
+on; `traceLifecycle: 'stream'` on 10.x was not tested.
 
 Sentry filters values whose key looks sensitive (`password`, `token`). Do not rely on that alone. A
 JSON request body is sent as one string, so a password inside it goes out in clear text. We confirmed
@@ -420,7 +473,7 @@ To verify either one, log a line and capture an error inside one request, and co
 | --- | --- |
 | v11 with no `dataCollection` | Set it on purpose; unset collects IPs, cookies, bodies and prompts |
 | v10 or earlier with `sendDefaultPii: true` and no stated reason | Remove it |
-| A server SDK on v10 or earlier with no hook that deletes request data, where a route receives credentials or personal data | Unset still sends bodies, cookies and `Authorization`: delete them in `beforeSend` and `beforeSendTransaction` |
+| A server SDK on v10 or earlier with no hook that deletes request data, where a route receives credentials or personal data | Unset still sends bodies, cookies and `Authorization`: delete them, and their copies in trace data, in `beforeSend` and `beforeSendTransaction` (the sample under "What the SDK collects") |
 | Scrubbing only in `beforeSendTransaction` on v11 | Move it to `beforeSendSpan`; the old hook runs only with `traceLifecycle: 'static'` |
 | `setUser` with an email, name or IP | `setUser({ id })` |
 | `Sentry.init` in one runtime of several, or twice in one | One per process, in every process |
