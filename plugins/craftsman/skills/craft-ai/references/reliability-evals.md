@@ -50,10 +50,12 @@ idempotent with idempotency keys or a state check, so that the retry is safe by 
 
 - **Regulated topics** (medical, including animal health; financial; legal; housing; insurance)
   and binding product or tenant restrictions (what a support bot may not promise), whether published
-  or answered straight to a user: find the written list of what the product may not say. Enforce it with a check in code that blocks on failure, or a human approval step that
-  publication cannot skip. A rule that exists only in the prompt, or in a document the model never
-  sees, is not enforcement. A chat that can meet emergencies (health, self-harm) needs a coded path
-  that shows where to get help.
+  or answered straight to a user: find the written list of what the product may not say. Enforce it
+  with a deterministic check in code that blocks when it fails or cannot run, or a human approval step
+  that publication cannot skip. A rule that exists only in the prompt, or in a document the model never
+  sees, is not enforcement. Neither is a second model judging the first: it can be an extra layer, but
+  it can be wrong or be steered the same way. A chat that can meet emergencies (health, self-harm)
+  needs a coded path that shows where to get help.
 - **Factual or cited output published for a user:** the model picks from an approved source set, and
   code confirms each cited link or id exists in that set before publishing. Otherwise a person
   reviews. Add product-specific prohibited claims where the product's policy or field calls for

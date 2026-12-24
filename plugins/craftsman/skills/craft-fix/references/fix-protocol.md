@@ -36,9 +36,18 @@ An existing `.craftsman/.run-in-progress` means an audit or another fix session 
 findings and the tracker. Change nothing until the user has confirmed that run is abandoned, then
 replace its marker with your own; two runs do not write at once.
 
-This skill claims the workspace too, so that an audit does not start under it. Delete your marker when
-the run finishes, including when the user approves nothing. An interrupted run leaves it behind, and
-the next session asks about it. Spec: `craft-audit` → `references/workspace.md` § Concurrency marker.
+This skill claims the workspace too, so that an audit does not start under it. Give the marker a
+session label unique to this run, and read it before each refresh and before deleting it. If the label
+is not yours, another run has taken over (for example while this one waited for approval): stop, write
+nothing more to `.craftsman/`, leave that marker alone and tell the user.
+
+When the user accepts a `craft-audit` re-check or re-run partway through, delete your marker first,
+because the audit claims the workspace itself. Afterwards claim it again and re-read the tracker, which
+the audit may have changed.
+
+Delete your marker when the run finishes, including when the user approves nothing. An
+interrupted run leaves it behind, and the next session asks about it. Spec: `craft-audit` →
+`references/workspace.md` § Concurrency marker.
 
 ---
 
@@ -88,7 +97,9 @@ in this session.
 
 The climb sequence already encodes severity and sequencing, so do not re-sort it by file proximity or
 easy wins. A row leaves the pick only for a stated reason: waiting for verification, or no longer
-observable. Either way, report it and take the next eligible row.
+observable. Either way, report it. For shapes 2 and 3, take the next eligible row (for a domain, from
+that domain). A finding the user named by ID is not replaced with another: say why it dropped out and,
+if it is waiting, offer the targeted re-check.
 
 A finding listed under the tracker's **Human verification required** (`unverified-from-repo`) is not
 in the climb sequence. If the user names one, say which check a person has to make; change code only
@@ -247,9 +258,12 @@ on; installing something to make it run needs approval.
 - Already failing before the change: say so, confirm the new test succeeds and nothing new fails, and
   continue.
 
-**Committing.** Ask before each commit, or once for all the batches in this set. Stage the batch's
-files by name. If one of them also holds the user's earlier uncommitted changes, say so when asking,
-because the commit takes those too. Name the findings in the message
+**Committing.** Ask before each commit, or once for all the batches in this set. Run
+`git diff --cached --name-only` first: a plain `git commit` also takes whatever the user had already
+staged. `git add` the batch's new files, then commit by path (`git commit -m "…" -- <batch files>`),
+which leaves other staged work staged and out of the commit. If one of the batch's
+files also holds the user's earlier uncommitted changes, say so when asking, because the commit takes
+those too. Name the findings in the message
 (`fix: scope invoice query to org (root-SEC-001)`), so history and workspace point at each other.
 
 ---

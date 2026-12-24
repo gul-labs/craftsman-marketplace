@@ -58,8 +58,13 @@ Read `references/fix-protocol.md` before step 1; it holds the method for each st
      Say what the marker holds (untouched for over an hour is probably a leftover) and continue only
      after the user confirms that run is abandoned. → `craft-audit` → `references/workspace.md`
      § Concurrency marker
-   - **Claim the workspace.** Write your own marker (`craft-fix`, date, time, session label, current
-     step) before the first write to `.craftsman/`, and refresh it at each step.
+   - **Claim the workspace.** Write your own marker (`craft-fix`, date, time, a session label unique to
+     this run, current step) before the first write to `.craftsman/`, and refresh it at each step. Read
+     it before you refresh or delete it: if the label is not yours, another run has taken over, so stop
+     and tell the user.
+   - **Handing over mid-run.** When the user accepts a `craft-audit` re-check or re-run, delete your
+     marker first so the audit can claim the workspace. Claim it again and re-read the tracker before
+     you go on.
    - **Overdue checks.** A 🔴 finding whose latest `Fix-attempt` is over 7 days old and unverified
      comes first: say so and offer the targeted re-check (`craft-audit` → `references/rerun.md`).
      Start a new set after that, or after the user defers it; record the reason and date in the
@@ -81,7 +86,8 @@ Read `references/fix-protocol.md` before step 1; it holds the method for each st
 
 2. **Re-verify each pick** against the current code. Drop a defect that is no longer observable,
    report it as "likely already fixed or moved, to be confirmed at the next re-run", and let the next
-   eligible row take its place.
+   eligible row take its place (in the same domain, for a domain request). A finding the user named by
+   ID is not replaced with another: report it.
 
 3. **Present and wait.** One row per pick:
 
@@ -123,7 +129,7 @@ Read `references/fix-protocol.md` before step 1; it holds the method for each st
       access control, money or deletion is not verified that way: the line calls the check not repeatable,
       and the remediation review stays `pending` with that reason.
    2. Run the project's test and lint scripts.
-   3. Commit, if the user said yes.
+   3. Commit only this batch's files, if the user said yes. → "Executing a batch"
    4. Record the attempt (step 6).
 
    If the check fails because of this change, fix it or undo this batch's own edits, leaving the rest
@@ -135,7 +141,8 @@ Read `references/fix-protocol.md` before step 1; it holds the method for each st
    `<identity>` is the short SHA of the batch's commit, or the literal `working-tree` when
    uncommitted. The status in the heading stays as it is. In `master-tracker.md`, the climb-sequence
    Status cell becomes `open · fix-attempted <YYYY-MM-DD> · verification due <date>` (🔴 7 days,
-   🟡 14, 🟢 next release or 30 days). → "The Fix-attempt annotation", "Rollup handling"
+   🟡 14, 🟢 next release or 30 days); a `regressed` finding keeps that word in place of `open`.
+   → "The Fix-attempt annotation", "Rollup handling"
 
 7. **Stop and hand off.** Delete your marker. Report what was fixed, what tests were added, what was
    skipped and why, and what is still uncommitted. Offer verification at its real cost: a targeted

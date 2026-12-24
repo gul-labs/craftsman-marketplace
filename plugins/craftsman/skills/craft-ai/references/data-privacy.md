@@ -25,12 +25,16 @@ summary rarely needs the account history.
 
 - **Filter by tenant inside the retrieval query**, using the session's tenant, before results are
   ranked. Filtering afterwards, or telling the model to ignore other customers' documents, is not a
-  control.
-- **Check what runs the search.** A `security definer` Postgres function skips row-level security,
-  as does an admin client, so it must filter itself. In a vector store, check the namespace or
-  metadata filter on every query.
+  control. Where some documents are private to one user or team inside the tenant, the same query
+  applies that rule too: the search returns only what this user could open in the app.
+- **Check what runs the search.** A `security definer` Postgres function runs as its owner, and usually
+  skips row-level security: it does when that owner is a superuser, has `bypassrls`, or owns the
+  tables without `force row level security`. An admin client skips it too. A search that skips it
+  must filter itself. In a vector store, check the namespace or metadata filter on every
+  query.
 - **Deleting a document deletes its chunks and embeddings.**
-- **Test:** upload a unique phrase as tenant A, ask for it as tenant B.
+- **Test:** upload a unique phrase as tenant A, ask for it as tenant B. Where documents can be private
+  inside a tenant, repeat it with two users of the same tenant.
 
 ## Provider retention and training
 

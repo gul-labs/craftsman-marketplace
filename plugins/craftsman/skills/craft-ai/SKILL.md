@@ -162,7 +162,8 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       cap) → `references/keys-and-spend.md § Bounds on every model-calling route, § Output-token caps`
 - [ ] Agent loops have a step cap and a budget for the whole chain, retries are bounded, and a
       streamed call is aborted when the client leaves (unless streams are meant to resume)
-      (`unbounded-model-spend`). N-A: no loops or streaming → `references/keys-and-spend.md § Agent loops and retries, § Streaming and disconnects`
+      (`unbounded-model-spend`). Check retry limits on every model call; with
+      no loops or streaming, skip only the loop and streaming parts → `references/keys-and-spend.md § Agent loops and retries, § Streaming and disconnects`
 - [ ] The provider account has a limit that blocks requests, plus an earlier alert. The repo cannot
       show this: ask; unanswered, it follows the dashboard rule, 🟡 when the repo gives a reason to
       doubt it. Cheap high-volume tasks use a cheaper model (🟢, `oversized-model-tier`) →
@@ -174,11 +175,12 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       year ago or stamped with no year; do not rely on memory →
       `references/reliability-evals.md § Models get switched off`
 - [ ] Personal data in prompts is limited to what the feature needs, optional provider-side storage
-      is off (`pii-to-model-provider`), and the account's retention and training settings are
-      verified as enabled and rechecked on a schedule (unconfirmed: the dashboard rule) →
-      `references/data-privacy.md § What goes into the prompt, § Provider retention and training`
-- [ ] Retrieval over user or tenant data filters by the session's tenant inside the query, and
-      deleting a document deletes its chunks and embeddings (`missing-authz`, `orphaned-embeddings`).
+      is off (`pii-to-model-provider`), and the account's zero-retention and no-training modes, where
+      it can get them, are verified as switched on and rechecked on a schedule (unconfirmed: the
+      dashboard rule) → `references/data-privacy.md § What goes into the prompt, § Provider retention and training`
+- [ ] Retrieval over user or tenant data filters inside the query by the session's tenant, and by
+      user or team where documents are private within a tenant; deleting a document deletes its chunks
+      and embeddings (`missing-authz`, `orphaned-embeddings`).
       N-A: no retrieval over private data →
       `references/data-privacy.md § Retrieval over user data`
 - [ ] Prompt and response text is off by default in logs, traces and error trackers (metadata
@@ -191,9 +193,10 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       `references/data-privacy.md § Telling users it is AI`
 - [ ] Regulated topics (medical including animal health, financial, legal, housing, insurance) and
       binding product or tenant limits on output (what a support bot may promise), published or
-      answered straight to users: the written restrictions are enforced by a check in
-      code that blocks on failure, or by human approval that cannot be skipped. A rule only in the
-      prompt is not enforcement (`unenforced-output-restriction`) → `references/reliability-evals.md § Output that must be right`
+      answered straight to users: the written restrictions are enforced by a deterministic check in
+      code that blocks when it fails or cannot run, or by human approval that cannot be skipped. A rule
+      only in the prompt, or a second model's verdict, is not enforcement
+      (`unenforced-output-restriction`) → `references/reliability-evals.md § Output that must be right`
 - [ ] Factual or cited output published for a user: sources come from an approved set and code or a
       person confirms them; the model was chosen on an accuracy test for this task
       (`unverified-model-citations`) →
