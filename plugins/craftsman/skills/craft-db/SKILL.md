@@ -24,8 +24,7 @@ in steps the running app survives.** Extend what exists; never ask for a rewrite
    security (RLS) is the access control. If only a server does, the server's queries are.
 2. **Tool and dialect.** `package.json`, `pyproject.toml`, `Gemfile` or `go.mod` for the ORM and
    driver; `supabase/`, `drizzle/`, `prisma/`, `alembic/` or `db/migrate/` for migrations.
-3. **Conventions.** Naming, timestamps, soft-delete column, primary keys, and the column that says who
-   owns a row. In a consumer app the tenant is the user: read "tenant" below as "tenant or owning user".
+3. **Conventions.** Naming, timestamps, soft-delete column, primary keys, and the row-owner column. In a consumer app the tenant is the user: read "tenant" below as "tenant or owning user".
 4. **Adoption.** The project has adopted the Craftsman Postgres profile only if its `CLAUDE.md`,
    `AGENTS.md`, a decision record or a runbook names `postgres-standard.md` or the profile. Using
    Drizzle or `pg` is not adoption.
@@ -150,9 +149,9 @@ severity or status bullets.
   migration and its policies in a later one, which blocks the app in between
   (`schema-not-in-migrations`, `rls-missing-policy`, `rls-per-row-auth-call`, `rls-policies-split`)
   → same section · `references/access-patterns.md § Writes: updates and deletes`
-- [ ] **Scoped queries** (server-owned). Tenant table reads and writes, jobs, scripts and vector
-  searches too, filter by the trusted tenant id. A reachable leak, or a query only Next.js middleware or
-  Proxy guards, is `craft-security`'s (alone: report it); any other gap, a missing helper too, is one DB
+- [ ] **Scoped queries** (server-owned). Tenant table reads and writes (jobs, scripts, vector
+  searches too) filter by the trusted tenant id. A reachable leak, or a query only Next.js middleware or
+  Proxy guards, is `craft-security`'s (alone: report it); any other gap, or a helper missing over other queries, is one
   finding (`no-tenant-scoping`). →
   `references/access-patterns.md § Server-only projects, § Keyset cursor queries`
 - [ ] **Soft delete** (only if the schema has it). Reads, counts and unique rules ignore deleted rows
