@@ -52,8 +52,8 @@ Whether the screen looks right (contrast, layout, spacing, motion) is craft-ux `
   from `msw`), listed after any handler that mocks a loopback URL.
 - With a custom callback for `onUnhandledFrame`, `defaults.error()` only prints in MSW 3; throw inside
   the callback to block the request.
-- MSW 3 is ESM-only and needs Node 22 or later; a repo that cannot meet that stays on 2. It no longer
-  works around fake timers, so advance them for delayed responses.
+- MSW 3 is ESM-only and needs Node 22 or later; a repo that cannot meet that stays on 2. Under
+  fake timers a `delay()` stays pending on 2 and on 3 (tested): advance them for delayed responses.
 - Do not stub `fetch`, your own hooks or child components to inject state: that skips the request,
   parsing and error code where the bug is likely to be.
 

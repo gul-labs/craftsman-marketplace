@@ -79,7 +79,7 @@ because `@sentry/nextjs` can resolve to a build without the Node exports there.
 
 | | v10 and earlier | v11 and later |
 | --- | --- | --- |
-| Setting | `sendDefaultPii` (`dataCollection` from 10.57) | `dataCollection`; `sendDefaultPii` was removed |
+| Setting | `sendDefaultPii` (late 10.x also accepts `dataCollection`: typed in 10.54, and see below for what it did not stop) | `dataCollection`; `sendDefaultPii` was removed |
 | When unset | No AI content, but request bodies, cookies, headers (`Authorization` included) and query strings still go out on a server's error events (tested with `@sentry/node` on Express, 8.55, 9.47 and 10.78; on 10.78 the block's `dataCollection` did not stop the body or `Authorization` either) | Collects user info with IP address, cookies, headers, bodies, database query data, queue arguments, AI prompts and outputs |
 
 So on a server running v10 or earlier the setting is not the control (the browser SDK captures no incoming

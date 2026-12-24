@@ -108,7 +108,9 @@ continuing with an empty scope: a query filtered by `undefined` may return every
 ## Server Actions
 
 In the Next.js App Router every exported function in a `"use server"` file, and every inline function marked
-`"use server"`, is a public endpoint that anyone can POST to with any arguments. A check on the page does not cover it, and one in
+`"use server"`, is a public endpoint that anyone can POST to with any arguments. (A production build gives
+no id to an export that nothing imports, so that one cannot be called until something imports it: check it
+like the rest.) A check on the page does not cover it, and one in
 `proxy.ts` covers it only while the matcher happens to include the path it is posted to, so the function
 still needs its own check. List them all (search for `use server`), not only `route.ts` files.
 
