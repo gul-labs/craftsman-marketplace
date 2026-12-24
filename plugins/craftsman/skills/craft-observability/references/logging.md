@@ -286,7 +286,7 @@ const TOKEN_PATH = /((?:^|[^\w-])(?:reset-password|verify-email|invite)\/)[^/]+/
 // Shorter tokens and UUIDs are kept, because they look like ordinary ids.
 // So is a long value right after `=` (`url=<token>/edit` in text): it is more often a click id.
 // Two branches, so that the look-aheads run once per segment: run at every `-` they are slow on a long hostile path.
-const LONG_RANDOM = /(^|[/('<[])(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,}[^/]*|(^|[/('<[_.-])(?:[\da-zA-Z]{40,}|eyJ[\w-]{17,})[^/]*/g;
+const LONG_RANDOM = /(^|[/('<[.])(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,}[^/]*|(^|[/('<[_.-])(?:[\da-zA-Z]{40,}|eyJ[\w-]{17,})[^/]*/g;
 // `//user:password@`, also when a proxy has merged the two slashes.
 const CREDENTIALS = /\/(?:\/|[^/:]*:)[^/]+(?:@|%(?:25)*40).*/is;
 // Percent-encoded once or more. `%5Bslug%5D` and `%40modal` in a Next.js file name are kept.
@@ -338,9 +338,11 @@ app.use(pinoHttp({
 // The last handler (Express), after the ones that answer expected errors: validation, a refused upload, a
 // declined card (`craft-backend` → `error-contract.md`). Without it Express prints err.stack to stderr, past
 // the logger and its redaction, and the request line says only "failed with status code 500".
-app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
-  // A body parser's own refusals (malformed JSON 400, too large 413) stay what they are.
-  const status = !res.headersSent && err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+app.use((err: Error & { status?: number; expose?: boolean }, _req: Request, res: Response, _next: NextFunction) => {
+  // A body parser's own refusals (malformed JSON 400, too large 413) stay what they are: `http-errors` marks
+  // them `expose`. A provider's 401 or 429 has a status too, and is your failure: it gets the 500 and the report.
+  const clientError = !res.headersSent && err.expose === true && !!err.status && err.status >= 400 && err.status < 500;
+  const status = clientError ? err.status! : 500;
   if (status === 500) res.err = err; // pino-http puts it through safeErr on the request line: its one log line
   if (res.headersSent) return void res.destroy(); // a response already begun cannot change its status
   res.status(status).json({ error: status === 500 ? 'internal_error' : 'bad_request' });
