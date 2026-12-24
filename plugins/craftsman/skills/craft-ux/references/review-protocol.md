@@ -137,7 +137,7 @@ reviewers get wrong.
 | The code handles an action's success or failure and the screen, or a screen reader, says nothing (a failed response the code ignores, and a form submit whose server error is never shown, are `craft-frontend`'s) | 🟡; 🟢 for a minor update such as a refreshed preview |
 | No skip link, no page description, or a page without the legal links that other pages have | 🟢 |
 | Missing `alt`, a link with no name, contrast below its threshold | 🟡, or 🔴 when it hides something the main task needs |
-| Hardcoded colors, bypassed primitives, `img` without reserved space, `transition: all` that janks | 🟡 |
+| Hardcoded colors that break a theme or make changes risky (drift in one corner: 🟢), bypassed primitives, `img` without reserved space, `transition: all` that janks | 🟡 |
 | Text in one language inside a translated product | 🟡 |
 | Visible failure against an explicit design brief | 🟡, even though the flow works |
 | Browser-default or stock library focus ring, never removed | No finding on its own, and none for being lost in forced-colors mode alone. A finding only where nothing else marks the focus (a caret that shows in an editable field, or a border or background change that itself meets 3:1, does) and one of these holds: this app clips or covers the ring (a parent that cuts it off, an element drawn over it); for a library's ring, a measurement in a browser shows it under 3:1 against this app's colours; for the browser's own unmodified outline, which is exempt from the ratio, a browser shows it cannot be seen against this app's background |

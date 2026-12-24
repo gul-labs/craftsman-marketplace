@@ -22,15 +22,16 @@ in. The system itself is described in `layer-1-tokens.md` and `building-a-design
 
    ```bash
    grep -rnE --include='*.'{tsx,jsx,ts,js,vue,svelte} --exclude-dir={node_modules,dist,build,.next} \
-     -e '(slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]+|-(white|black)([^a-z-]|$)|#[0-9a-fA-F]{3,8}([^0-9a-zA-Z_-]|$)|(rgba?|hsla?|oklch|oklab)\([^v)]|blur-(\[|[a-z0-9])|(gap|space|[pm][trblxyse]?)(-[xy])?-\[[0-9.]+(px|rem)|transition-all' .
+     -e '(slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]+|-(white|black)([^a-z-]|$)|#[0-9a-fA-F]{3,8}([^0-9a-zA-Z_-]|$)|(rgba?|hsla?|oklch|oklab)\([^v)]|blur-(\[[0-9.]|[a-z0-9])|(gap|space|[pm][trblxyse]?)(-[xy])?-\[[0-9.]+(px|rem)|transition-all' .
    ```
 
-   With no hits outside the [exempt files](#exemptions), there is nothing for the scanner's default checks to find: skip it (unless the project has layout primitives or
-   shared muted-text, form-error or spinner components, which the switched checks cover) and
-   go on to step 2. With hits, save the scanner below in a scratch folder, set its paths, and run it from the
-   project root. Do not add files to the project during an audit. For plain CSS or server-rendered templates,
-   use [Plain CSS](#plain-css).
-2. **Read the token source,** so each hit can name the token it should use.
+   With no hits outside the [exempt files](#exemptions), there is nothing for the scanner's color,
+   blur, spacing and `transition-all` checks to find: skip it (unless the project has something the
+   three switches cover) and go on to step 2. With hits, save the scanner below in a scratch
+   folder, set its paths, and run it from the project root. Do not add files to the project during an
+   audit. For plain CSS or server-rendered templates, use [Plain CSS](#plain-css).
+2. **Read the token source,** so each hit can name the token it should use. If you skipped the scanner,
+   check the token module and the base stylesheet by eye for rows 8a and 8b of the table below.
 3. **Read the hits.** Skip definitions, tests and generated code. Look for the few shared components
    behind most of the count.
 4. **Check misuse too,** which no scanner sees: a token whose format does not match its use
@@ -116,7 +117,7 @@ FN='(rgba?|hsla?|oklch|oklab)\([^v)]'   # a literal; hsl(var(--x)) is token-rout
 
 check 1a "a semantic color token"        "\b$P-$HUE-[0-9]+"
 check 1b "a token, or var() in brackets" "\b$P-\[[^]]*(#[0-9a-fA-F]{3,8}|$FN)"
-check 1c "a glass or blur token"         "\b(backdrop-)?blur-(\[|xs|sm|md|lg|xl|2xl|3xl)"
+check 1c "a glass or blur token"         "\b(backdrop-)?blur-(\[[0-9.]|xs|sm|md|lg|xl|2xl|3xl)"
 check 1d "a surface or on-color token (white over a photo or scrim is fine)" "\b$P-(white|black)\b"
 check 1e "a token or CSS variable"       "[\"'](#[0-9a-fA-F]{3,4}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8})[\"']"
 check 2  "className or var()" -U         "style=\{[^}]*(#[0-9a-fA-F]{3,8}|$FN)"
@@ -135,12 +136,13 @@ if [ "$ROLES" = 1 ]; then
 fi
 
 # 8. Cross-layer leaks, read from the system files themselves.
-if [ -f "$THEME_MODULE" ] && rg -nH '@keyframes' "$THEME_MODULE"; then
-  fail=1; echo "[8a] move @keyframes to the base stylesheet"
+if [ -f "$THEME_MODULE" ]; then
+  rg -nH '@keyframes' "$THEME_MODULE"
+  case $? in 0) fail=1; echo "[8a] move @keyframes to the base stylesheet" ;; 1) ;; *) exit 2 ;; esac
 fi
 # @apply on *, html, body or a bare element is correct there; on a class selector it is a component.
 if [ -f "$BASE_STYLESHEET" ]; then
-  leak="$(awk '/\.[A-Za-z_-][^{;]*\{/ { c = 1 } c && /@apply/ { print FILENAME ":" FNR ":" $0 } /\}/ { c = 0 }' "$BASE_STYLESHEET")"
+  leak="$(awk '/\.[A-Za-z_-][^{;]*\{/ { c = 1 } c && /@apply/ { print FILENAME ":" FNR ":" $0 } /\}/ { c = 0 }' "$BASE_STYLESHEET")" || exit 2
   [ -n "$leak" ] && { fail=1; printf '\n[8b] move the class out of the base stylesheet\n%s\n' "$leak"; }
 fi
 exit $fail
@@ -157,8 +159,9 @@ exit $fail
 
   ```bash
   # CI step; the scanner above is scripts/token-scan.sh. Argument `record` writes the baseline.
-  out="$(bash scripts/token-scan.sh)"; [ $? -le 1 ] || exit 2
-  now="$(printf '%s\n' "$out" | grep -E '^[^:]+:[0-9]+:' | sed -E 's/:[0-9]+:[[:space:]]*/:/' | LC_ALL=C sort)"
+  code=0; out="$(bash scripts/token-scan.sh)" || code=$?   # 1 means hits; CI shells stop on a bare failure
+  [ $code -le 1 ] || exit 2
+  now="$(printf '%s\n' "$out" | { grep -E '^[^:]+:[0-9]+:' || :; } | sed -E 's/:[0-9]+:[[:space:]]*/:/' | LC_ALL=C sort)"
   [ "$1" = record ] && { printf '%s\n' "$now" > token-baseline.txt; exit; }
   [ -f token-baseline.txt ] || exit 2
   new="$(printf '%s\n' "$now" | LC_ALL=C comm -13 token-baseline.txt -)"

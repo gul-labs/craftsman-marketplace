@@ -48,7 +48,7 @@ not proof. Keyboard, focus order, sensible names and reflow stay manual.
 ### Keyboard
 
 - Everything a mouse can do, a keyboard can do, in reading order, with no positive `tabindex`.
-- Dialogs keep focus inside and return it to the trigger. Escape closes menus, popovers and dialogs.
+- Modal dialogs keep focus inside and return it to the trigger. Escape closes menus, popovers and dialogs.
 - Custom widgets (combobox, tabs, slider, date picker) follow the ARIA Authoring Practices keys.
   Prefer the project's primitive library, which already does.
 

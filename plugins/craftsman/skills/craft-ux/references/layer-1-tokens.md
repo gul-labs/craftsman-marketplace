@@ -78,7 +78,7 @@ const [fg, bg, surface] = process.argv.slice(2);
 const known = /^(#([\da-fA-F]{3,4}|[\da-fA-F]{6}|[\da-fA-F]{8})|(rgb|hsl)a?\([\d.%,\s/]+\)|oklch\([\d.%\s/]+\))$/;
 for (const c of process.argv.slice(2)) if (!known.test(c)) throw new Error("not supported, convert it to hex: " + c);
 if (!bg) throw new Error("give two colors: foreground, background, and optionally the surface under it");
-if (!surface && alpha(bg) < 1) throw new Error("translucent background: add the surface under it");
+if (alpha(surface ?? bg) < 1) throw new Error("the last color must be opaque: add or blend the surface under it");
 const back = surface ? over(bg, toLinear(surface)) : toLinear(bg);
 const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const [hi, lo] = [lum(over(fg, back)), lum(back)].sort((p, q) => q - p);

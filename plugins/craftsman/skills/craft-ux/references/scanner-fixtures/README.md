@@ -71,7 +71,7 @@ export const Negatives = () => (<>
   <span className="text-destructive border-l border-border" />
   <span className="bg-[var(--surface)] bg-[hsl(var(--card))]" />
   <span className="shadow-[var(--shadow-card)] shadow-[inset_0_1px_0_var(--edge)]" />
-  <span className="glass-panel" />
+  <span className="glass-panel blur-[var(--soft)]" />
   <span style={{ color: 'var(--fg)', background: 'hsl(var(--card))' }} />
   <a href="#main-content">Skip to content</a>
   <Stack gap="md" />

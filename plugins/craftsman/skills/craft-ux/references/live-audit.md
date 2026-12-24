@@ -48,7 +48,9 @@ A full audit signs in, forces states and may submit forms. Clear this list first
 
 **Production backend, only one backend, or you cannot tell?** No full audit, even with a test account
 and sandboxed integrations: signing in and submitting still write. Do the quick visual check, and force
-loading, empty and error by stubbing responses in the browser, which never reach the server. The
+loading, empty and error by stubbing the data reads in the browser, with service workers blocked
+(`serviceWorkers: "block"` in Playwright's `newContext`, since a worker can bypass the stub). Check
+that the stub answered, and submit nothing: a request the stub misses reaches the real server. The
 missing staging environment is worth naming for `craft-infra`; it is not a UX finding.
 
 ## When you cannot run it
@@ -134,7 +136,7 @@ Do not test every combination; put the busiest flow against the state most likel
 | **Text size** | 200 percent zoom | Cut-off or overlapping text |
 
 ```js
-// Playwright: force a state without touching the server. Set it before page.goto.
+// Playwright: force a state by answering in the server's place. Set it before page.goto.
 await page.route("**/api/posts*", (route) => route.fulfill({ status: 500, json: { error: "x" } })); // error
 await page.route("**/api/posts*", (route) => route.fulfill({ json: [] }));                          // empty
 await page.route("**/api/posts*", async (route) => {                                                // loading

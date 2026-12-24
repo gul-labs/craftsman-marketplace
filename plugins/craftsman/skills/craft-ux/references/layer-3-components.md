@@ -143,8 +143,8 @@ its variants and sizes, so call sites never rebuild them with loose classes.
 - In client-routed apps, internal links do not reload the page. In server-rendered apps they do, and
   that is correct.
 - Every page has a way back. Breadcrumbs from the third level down.
-- Filters, tabs, search and pagination live in the URL so a view can be shared (placement:
-  `craft-frontend` → `state.md`).
+- Filters, tabs, search and pagination live in the URL so a view can be shared, except anything
+  sensitive, because URLs end up in history and logs (placement: `craft-frontend` → `state.md`).
 - Headings follow `h1` to `h6` in order. Anchor targets get `scroll-margin-top` under a sticky header.
 - On phones, main actions sit within thumb reach. A collapsed sidebar stays collapsed next time.
 
