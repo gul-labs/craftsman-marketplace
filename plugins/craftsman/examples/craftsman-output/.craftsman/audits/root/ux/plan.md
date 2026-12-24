@@ -9,7 +9,7 @@ craft-ux's `## Audit checklist`.
 - [x] Discovery — token module, layout primitives, scanner (none) → `references/foundations.md`
 - [x] Token adoption — raw palette/spacing vs tokens → `references/token-audit.md`
 - [x] Visual fidelity vs scale → `references/layer-1-tokens.md`
-- [x] State completeness — loading/empty/error on route subtrees → `references/layer-4-states.md`
+- [x] State completeness — loading/empty/error on route subtrees (missing states are frontend's → root-FE-001) → `references/layer-4-states.md`
 - [x] Component patterns — forms labels/a11y, tables, nav → `references/layer-3-components.md`
 - [x] AI-tells / anti-patterns sweep → `references/anti-patterns.md`
 - [ ] Footer/legal furniture → `references/layer-3-components.md` (skipped — marketing pages thin)

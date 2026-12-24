@@ -25,24 +25,17 @@ moves the project to 🟡 At risk.
 | 13 | root-FE-001 | root | New users and failed loads see a blank page | 🟡 | 1 | every new customer | open |
 | 14 | root-BE-003 | root | A retry can email the same invoice twice, or never | 🟡 | 1 | one invoice at a time | open |
 | 15 | root-DB-002 | root | Invoices can point at customers that do not exist | 🟡 | 1 | one customer at a time | open |
-| 16 | root-UX-003 | root | People using a screen reader cannot fill in the invoice form | 🟡 | 1 | screen-reader users | open |
+| 16 | root-UX-003 | root | The invoice form's field labels vanish as soon as you type | 🟡 | 1 | anyone using the form | open |
 | 17 | root-FE-002 | root | The invoice form accepts nonsense and fails late | 🟡 | 1 | one user at a time | open |
 | 18 | root-BE-001 | root | Errors come back in different shapes and can leak internals | 🟡 | 1 | one user at a time | open |
 | 19 | root-LINT-002 | root | Bugs the type system could catch are not reported | 🟡 | 2 | the team | open |
-| 20 | root-LINT-001 | root | Lint is the framework default and misses common mistakes | 🟡 | 2 | the team | open |
+| 20 | root-LINT-001 | root | Lint lets a React hooks mistake through as a warning | 🟡 | 2 | the team | open |
 | 21 | root-COMP-002 | root | Nobody agrees to any terms when they sign up | 🟢 | 1 | all users | open |
 | 22 | root-UX-002 | root | Colors and spacing are one-off values | 🟢 | 2 | all customers | open |
 | 23 | root-DB-003 | root | The invoice list slows down as data grows | 🟢 | 2 | largest customers first | open |
 | 24 | root-LINT-003 | root | Lint warnings never fail the lint command | 🟢 | 1 | the team | open |
-| 25 | root-FE-003 | root | Marking an invoice paid feels slow | 🟢 | 2 | one user at a time | open |
-
-## Cross-cutting (one defect, several findings)
-
-| Rollup (scope · class · resource) | Canonical ID | Rolled up under it |
-| --- | --- | --- |
-| root · missing-async-states · app/(dashboard)/invoices/page.tsx | root-FE-001 | root-UX-001 |
-
-The rolled-up findings stay `open` in their own files.
+| 25 | root-LINT-004 | root | Type errors show up only when the deploy builds | 🟢 | 1 | the team | open |
+| 26 | root-FE-003 | root | Marking an invoice paid feels slow | 🟢 | 2 | one user at a time | open |
 
 ## Audit status
 
@@ -56,8 +49,8 @@ The rolled-up findings stay `open` in their own files.
 | root | observability | yes | ✅ | 1 | 0 | 2026-12-14 | 0 / 1 / 0 | 🟡 At risk · 1 risk to 🟢 |
 | root | compliance | yes | ✅ | 2 | 1 | 2026-12-14 | 0 / 1 / 1 | 🟡 At risk · 1 risk to 🟢 |
 | root | frontend | yes | ✅ | 3 | 0 | 2026-12-14 | 0 / 2 / 1 | 🟡 At risk · 2 risks to 🟢 |
-| root | ux | yes | ✅ | 3 | 0 | 2026-12-14 | 0 / 2 / 1 | 🟡 At risk · 2 risks to 🟢 |
-| root | lint | yes | ✅ | 3 | 0 | 2026-12-14 | 0 / 2 / 1 | 🟡 At risk · 2 risks to 🟢 |
+| root | ux | yes | ✅ | 2 | 0 | 2026-12-14 | 0 / 1 / 1 | 🟡 At risk · 1 risk to 🟢 |
+| root | lint | yes | ✅ | 4 | 0 | 2026-12-14 | 0 / 2 / 2 | 🟡 At risk · 2 risks to 🟢 |
 | root | ai | N-A | — | — | — | — | — | — N-A |
 
 ## Human verification required

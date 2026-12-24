@@ -89,8 +89,8 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
   orchestrator checks that each handed-on line ends as a finding or a recorded reason. Each audit
   worker is told which domains are in the run.
 - `craft-audit` starts every domain's worker at once when the session does not stop for a
-  permission prompt on each call, so an audit takes as long as its slowest domain (about two to
-  three minutes on the test apps) instead of the sum of its waves. Where each call prompts, it
+  permission prompt on each call, so the domain audits take as long as the slowest one (about two to
+  three minutes on the test apps) instead of the sum of their waves. Where each call prompts, it
   still runs four at a time.
 - Every audit-checklist item now names the sections of its reference that an audit needs, and the
   worker reads the findings format as one file, so a worker no longer opens the shared format files

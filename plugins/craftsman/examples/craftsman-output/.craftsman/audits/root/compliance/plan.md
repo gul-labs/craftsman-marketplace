@@ -30,9 +30,9 @@ one outgoing email. No market, currency or country is shown. Steps sourced from 
 
 ## Questions that change the result
 
-1. Do you have, or want, users in the EU, the UK, Illinois or California, and does anyone use the app
-   for personal rather than business purposes? EU or UK users, or Californians using it personally,
-   firm up `root-COMP-001`. EU or UK users would also open checks skipped here.
+1. Are you based in the EU or UK, do you offer the app to people there, or do you track what they do?
+   And do people in California use it for personal rather than business purposes? A yes to either
+   question firms up `root-COMP-001`; a yes to the first also opens checks skipped here.
 2. Is there a separate marketing site with a privacy policy or terms on it? If so, `root-COMP-001` and
    `root-COMP-002` change to checking that the app links to them and records agreement.
 3. Will you charge for Invoicely? A paid plan opens the billing and sales-tax checks.

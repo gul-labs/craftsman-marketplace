@@ -233,6 +233,9 @@ Every grade is worked out from the open findings and is never set by hand.
 
 "Open" means `open` or `regressed`. "Eligible" means not marked `unverified-from-repo`.
 
+Two cases come before the table. An area that applies but has not been checked reads ❔ Unaudited, and
+one only partly checked reads ❔ Incomplete, whatever is open. Neither is ever Solid.
+
 In the worked example the overall grade is 🔴 Blocked: four critical findings across `root` security
 and backend prevent shipment. Closing them moves the project to 🟡 At risk.
 
@@ -315,9 +318,9 @@ own. The opinions in it are mine, and they come from shipping things and watchin
   identity, classifies it as open, fixed, regressed, or new, and a skipped check can never pass
   itself off as a resolved one.
 - **A fixed, stated grading rule.** Each surface and domain gets a grade (Blocked, At risk, Solid,
-  Unconfirmed, or Unaudited) derived from open findings, using a rule that is written down and does not vary by
-  mood or by run. See the table above. The value is that the rule is explicit and repeatable, not
-  hand-waved.
+  Unconfirmed, Unaudited, or Incomplete) derived from open findings, using a rule that is written down
+  and does not vary by mood or by run. See the table above. The value is that the rule is explicit and
+  repeatable, not hand-waved.
 - **One coherent opinion system, not a grab-bag of checklists.** Every domain skill shares the same
   principles (meet the project where it is, prioritize ruthlessly, plain language before jargon)
   and the same bar for shipping: a new domain stays out of the active set until its reference
@@ -340,7 +343,8 @@ craftsman-marketplace/          ← marketplace (this repo)
       .claude-plugin/plugin.json
       skills/                   ← ACTIVE (all loaded): SKILL.md + references/ each
         craft-audit/            ← front-door orchestrator: discovery, applicability, planning, tracking
-                                  + a written findings-format gate (references/workspace.md)
+                                  + findings format (references/workspace.md) and written gate
+                                  (references/findings-gate.md)
         craft-fix/              ← action companion: drives fixes off an existing .craftsman/ audit
         craft-ux/               ← + references/scanner-fixtures/ (fixtures as Markdown code blocks)
         craft-frontend/

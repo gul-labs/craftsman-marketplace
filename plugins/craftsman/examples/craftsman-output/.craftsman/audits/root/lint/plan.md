@@ -11,7 +11,7 @@ typed-lint contract, no CI max-warnings gate. Steps sourced from craft-lint's `#
 - [x] Coverage: first-party source under `app/` and `lib/` is linted
 - [x] Typed linting → root-LINT-002
 - [x] Rules that should fail → root-LINT-001
-- [x] TypeScript strictness: no script type-checks (recorded in root-LINT-002)
+- [x] TypeScript strictness: strict mode is on in `tsconfig.json`; no script type-checks → root-LINT-004
 - [x] Gate: the lint command → root-LINT-003; CI wiring is root-INFRA-002
 - [x] Anti-patterns: `next lint` → root-LINT-003
 - [ ] Live violations (skipped — sizing left to the change that turns the rules on)

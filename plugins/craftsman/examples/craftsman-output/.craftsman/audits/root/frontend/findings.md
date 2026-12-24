@@ -5,8 +5,9 @@
 ## root-FE-001 · severity 🟡 · status open
 **What breaks (plain language):** When a new user has no invoices yet, or the data fails to load, the
 page shows a blank white area — it looks broken, and they don't know what to do next.
-**Technical:** The invoice list renders only the populated case; no empty state and no error boundary
-co-located at the fetch. `app/(dashboard)/invoices/page.tsx:18`.
+**Technical:** The invoice list renders only the populated case; no empty state, no error boundary
+co-located at the fetch, and loading is a bare spinner with no text.
+`app/(dashboard)/invoices/page.tsx:18`.
 **Fix:** Add explicit loading, empty, and error states at the fetch site (empty ≠ a blank div). See
 craft-frontend → `data-fetching.md`.
 **Fingerprint:** `scope=root · domain=frontend · class=missing-async-states · resource=app/(dashboard)/invoices/page.tsx`

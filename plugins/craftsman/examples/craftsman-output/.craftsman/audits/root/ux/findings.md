@@ -2,14 +2,13 @@
 
 > Generated: 2026-12-14 · commit a1bec8f · driven by craft-ux · scope: root
 
-## root-UX-001 · severity 🟡 · status open
-**What breaks (plain language):** The invoice list only looks right when it has data. New accounts see
-a blank panel; failed loads look the same as "still loading" — people think the product is broken.
-**Technical:** `app/(dashboard)/invoices/page.tsx` renders the table only for the populated case; no
-dedicated empty illustration/CTA, no error panel, loading is a bare unlabelled spinner (also
-`root-FE-001` on the frontend data-fetching side — UX owns the user-visible state design).
-**Fix:** Design and implement co-located empty, loading, and error states with clear next actions
-("Create your first invoice"). See craft-ux → `layer-4-states.md`.
+## root-UX-001 · severity 🟡 · status fixed (merged into root-FE-001)
+**What breaks (plain language):** The invoice list shows nothing useful while it loads, when it is
+empty or when it fails. The gap is still there; it is tracked as `root-FE-001`.
+**Technical:** `app/(dashboard)/invoices/page.tsx` renders the table only for the populated case. A
+state the code never reaches, or reaches and leaves blank, is frontend's finding when that domain is in
+the run, so this record moved. The bare loading spinner is named there too.
+**Fix:** Tracked in `root-FE-001`. See craft-frontend → `data-fetching.md`.
 **Fingerprint:** `scope=root · domain=ux · class=missing-async-states · resource=app/(dashboard)/invoices/page.tsx`
 **Last-checked:** 2026-12-14 · a1bec8f
 
@@ -26,9 +25,9 @@ CI scanner later. See craft-ux → `layer-1-tokens.md` and `token-audit.md`.
 **Last-checked:** 2026-12-14 · a1bec8f
 
 ## root-UX-003 · severity 🟡 · status open
-**What breaks (plain language):** The new-invoice form fields aren't properly labelled for assistive
-tech — placeholder-only "labels" and inputs without wired `<label htmlFor>`. Keyboard and screen-reader
-users hit a wall; also fails basic a11y expectations for a money form.
+**What breaks (plain language):** The new-invoice form uses grey placeholder text as its only field
+labels. It disappears as soon as someone types, so people cannot check which value went where, and
+error messages are not tied to their fields for screen-reader users.
 **Technical:** `app/(dashboard)/invoices/new/form.tsx` uses placeholder text as the only field name;
 no `htmlFor`/`id` pairing; amount field is `type="text"` not `type="number"`/`inputMode`. Errors (when
 any) are not linked via `aria-describedby`.
