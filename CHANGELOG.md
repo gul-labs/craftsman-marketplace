@@ -22,7 +22,7 @@ may still land in MINOR while the project settles). `1.0.0` is reserved for the 
 and workflow are considered stable enough to commit to strict SemVer against the trigger surface,
 not a synonym for "public."
 
-## [Unreleased]
+## [0.12.0] (2026-12-24)
 
 Marketplace `0.12.0`; `craftsman` moves to `0.8.0`.
 
@@ -61,23 +61,23 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
 ### Changed
 
 - All twelve existing skills are rewritten to be shorter, with tool versions and rules dated
-  December 2026. Size of each whole skill in bytes, before and after (1,461,251 to 1,046,938 in
-  all, 28% less):
+  December 2026. Size of each whole skill in bytes, before and after (1,461,251 to 1,076,136 in
+  all, 26% less):
 
   | Skill | Before | After |
   | --- | --- | --- |
-  | `craft-audit` | 173,486 | 123,131 |
+  | `craft-audit` | 173,486 | 123,304 |
   | `craft-fix` | 34,602 | 30,640 |
-  | `craft-ux` | 255,790 | 138,064 |
-  | `craft-frontend` | 76,269 | 50,438 |
-  | `craft-backend` | 113,130 | 90,271 |
-  | `craft-db` | 199,079 | 162,486 |
-  | `craft-security` | 92,902 | 94,136 |
-  | `craft-infra` | 130,432 | 72,631 |
-  | `craft-observability` | 180,040 | 145,298 |
-  | `craft-testing` | 130,399 | 66,236 |
-  | `craft-lint` | 24,469 | 31,113 |
-  | `craft-ai` | 50,653 | 42,494 |
+  | `craft-ux` | 255,790 | 139,844 |
+  | `craft-frontend` | 76,269 | 51,122 |
+  | `craft-backend` | 113,130 | 97,224 |
+  | `craft-db` | 199,079 | 167,859 |
+  | `craft-security` | 92,902 | 94,449 |
+  | `craft-infra` | 130,432 | 74,008 |
+  | `craft-observability` | 180,040 | 156,009 |
+  | `craft-testing` | 130,399 | 67,858 |
+  | `craft-lint` | 24,469 | 31,278 |
+  | `craft-ai` | 50,653 | 42,541 |
 
 - Audit findings share one format, the domain skills share the same severity levels, and the rule
   is one finding per defect, with a named owner for each defect class that two skills could report.
@@ -252,6 +252,20 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
   A worker round on the three test apps after the last of these fixes scored as the round before
   them did: 77 of 79 planted defects on the largest app, all ten on each of the other two, no false
   alarm and no defect filed twice in one domain, and all 31 findings files passed the validators.
+
+- After the outside review, the code samples in the skills were run instead of read, and the
+  claims that depend on a vendor were checked against that vendor's own documentation on
+  2026-12-24. The runs covered Fastify 5 and Hono error handling, transactions on Postgres 17,
+  Sentry's Node SDK 8 to 10, the web-vitals beacon in a browser, Next.js 14 and 15, Jest 30,
+  Nuxt 4, Prisma 6 and 7, and the Postgres 18 and 19 features on real 18.7 and 19.0 servers.
+  Corrections that came out of it: a refused request keeps its own status and headers in the
+  error contract; a transaction helper that fails when a statement error was swallowed; a
+  request-scrubbing sample for Sentry that was tested on three SDK versions; Prisma 8's renamed
+  migration commands; `REPACK (CONCURRENTLY)` and what it requires; a Supabase function still
+  has to check its caller when JWT verification is on; and a warning that Prisma drops a tenant
+  filter whose value is `undefined`. Not run: samples that need a hosted account, and the
+  client half of the two-user Supabase test, which needs the local Supabase stack. Its database
+  half was run as SQL.
 
 ### Removed
 
