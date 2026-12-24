@@ -269,8 +269,10 @@ that segment as here. Map it:
 // a route in TOKEN_PATH, the whole query and fragment, `user:password@` with its host, and long random segments.
 // What cannot be read safely (an encoded slash, letter, digit or `@`) is dropped to the end of the path, not parsed.
 // Not removed: a short token on a route that is not listed, a password with a raw `/` in it, a secret in text that
-// is not a URL (in text, a word counts as a URL when it has a slash, a query or `#name=`). The dependable control
-// is not to log or record a route that carries a secret.
+// is not a URL. In text, a word counts as a URL when it has one of these: a slash; `?`, `#` or `;` and later an `=`;
+// `?` directly before a letter, digit, `_`, `-` or `%`; `#` directly before 8 or more of those, a digit among them
+// (`button#save` and `#12` are kept); an encoded `/`, `?` or `#`.
+// The dependable control is not to log or record a route that carries a secret.
 // TOKEN_PATH is your app's own list: name every route, webhook paths included, whose path carries a secret.
 const TOKEN_PATH = /((?:^|[^\w-])(?:reset-password|verify-email|invite)\/)[^/]+/gi;
 // Backstop only: a JWT, 40 letters and digits in a row (hex in either case), or 40 characters that mix cases,
@@ -285,7 +287,7 @@ const ENCODED = /(^|\/)(?:[^/]*%(?:25)*(?:2F|5C|3\d|[46][1-9A-F]|[57][\dA])|[^/]
 const LABEL = /\[(aria-label|title|alt)="[\s\S]*?"\](?=\[|\]| > |$)/g;
 // "Failed to fetch https://...". A word ends at a space or double quote: `'`, `)` and `]` are legal inside a URL.
 const WORD = /[^\s"]+/g;
-const IS_URL = /\/|%(?:25)*(?:2F|3F|23)|[?#;][^?#;=]*=/i;
+const IS_URL = /\/|%(?:25)*(?:2F|3F|23)|[?#;][^?#;=]*=|\?[\w%-]|#(?=[\w%-]*\d)[\w%-]{8}/i;
 // Credentials first, while the URL is whole: a password can hold any of the characters split on.
 export const safePath = (url = '') => url.replace(CREDENTIALS, '/[Redacted]').split(/[?#;]|%(?:25)*(?:3F|23)/i)[0]
   .replace(ENCODED, '$1[Redacted]').replace(TOKEN_PATH, '$1[Redacted]').replace(LONG_RANDOM, '$1[Redacted]');
