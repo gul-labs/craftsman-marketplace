@@ -108,8 +108,10 @@ await db.transaction(async (tx) => {
   Postgres function and call it with `.rpc()`: a function call is one transaction. Prefer the default
   `security invoker`, so RLS still applies.
 - **For a project that adopted the profile,** every transaction goes through the helper in
-  `connection-pooling.md` "The transaction helper". Elsewhere the ORM's transaction function is fine, with one
-  exception: Drizzle on a `pg` pool that sets `query_timeout` (same section).
+  `connection-pooling.md` "The transaction helper". Elsewhere the ORM's transaction function is fine while the
+  callback lets every statement error reach it: one that catches a failed statement and returns is told
+  "committed" after Postgres rolled everything back (tested on Drizzle). Drizzle on a `pg` pool that sets
+  `query_timeout` also needs the checkout sample in the same section.
 
 ### Concurrent writes and duplicate events
 

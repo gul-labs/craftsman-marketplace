@@ -205,23 +205,36 @@ app.post("/upload", (req, res, next) => single(req, res, (err?: any) => {
 ```
 
 ```ts
-// Fastify 5 (the recogniser also holds on 4.29). A route schema reports only its first failing field unless the
-// app is created with `ajv: { customOptions: { allErrors: true } }`; with it, all of them arrive here.
+// Fastify and Hono: a framework's refusal keeps its status and takes the registry's code for that status.
+const REFUSAL: Record<number, [ErrorCode, string]> = {
+  401: [ErrorCode.AUTH_MISSING, "Sign in to continue"],
+  403: [ErrorCode.AUTH_FORBIDDEN, "Not allowed"],
+  404: [ErrorCode.NOT_FOUND, "Not found"],
+  429: [ErrorCode.RATE_LIMITED, "Too many requests"],
+};
+function refusal(status: number): AppError {
+  const [code, message] = REFUSAL[status] ?? [ErrorCode.VALIDATION_FAILED, "Request refused"];
+  return new AppError(code, message, status);
+}
+
+// Fastify 5 (the recogniser also holds on 4.29). A route schema reports its first failing field only, so
+// `details` has one entry. Ajv's `allErrors` reports them all, but it also keeps validating a hostile body
+// past the first failure: leave it off on routes the public can reach, and validate in the handler
+// (validation.md) where the form needs every field at once.
 app.setErrorHandler((err, _req, reply) => {
   let e: unknown = err;
   const { code, statusCode = 0, validation } = err as {
     code?: unknown; statusCode?: number;
     validation?: { instancePath: string; message?: string; params?: { missingProperty?: string } }[];
   };
-  const framework = (typeof code === "string" && code.startsWith("FST_")) || // FST_ERR_…, and @fastify/multipart's FST_REQ_…
+  const framework = (typeof code === "string" && code.startsWith("FST_")) || // FST_ERR_…, and plugin codes such as FST_REQ_… and FST_JWT_…
     (err instanceof SyntaxError && statusCode === 400); // Fastify 4's JSON parser sets no code
-  if (code === "FST_ERR_VALIDATION" && validation) // a route schema refused the input: keep each failing field
+  if (code === "FST_ERR_VALIDATION" && validation) // a route schema refused the input
     e = new AppError(ErrorCode.VALIDATION_FAILED, "Request validation failed", 400, validation.map((v) => ({
       field: [v.instancePath.slice(1).replace(/\/(\d+)(?=\/|$)/g, "[$1]").replace(/\//g, "."), v.params?.missingProperty].filter(Boolean).join("."),
       message: v.message ?? "Invalid value",
     })));
-  else if (framework && statusCode >= 400 && statusCode < 500)
-    e = new AppError(ErrorCode.VALIDATION_FAILED, "Request refused", statusCode);
+  else if (framework && statusCode >= 400 && statusCode < 500) e = refusal(statusCode);
   const r = handleError(e);
   return reply.status(r.status).send(r.body);
 });
@@ -233,9 +246,11 @@ app.setErrorHandler((err, _req, reply) => {
 app.onError((err, c) => {
   let e: unknown = err;
   if (err instanceof HTTPException && err.status < 500) {
-    e = new AppError(ErrorCode.VALIDATION_FAILED, "Request refused", err.status);
-    const challenge = err.res?.headers.get("www-authenticate");
-    if (challenge) c.header("www-authenticate", challenge);
+    e = refusal(err.status);
+    for (const name of ["www-authenticate", "retry-after"]) { // keep the challenge and the wait the middleware set
+      const value = err.res?.headers.get(name);
+      if (value) c.header(name, value);
+    }
   }
   const r = handleError(e);
   return c.json(r.body, r.status as ContentfulStatusCode);
@@ -261,4 +276,4 @@ app.onError((err, c) => {
 | `400` for a duplicate or state conflict | `409` with a specific code |
 | Known unique violation answers 500 | Catch it in the query layer, throw `CONFLICT`. Not on public signup: answer an existing email exactly like a new one |
 | Inline code strings such as `"error"` or `"failed"` | A constant from the registry |
-| Schema failure answered without `details` | Include every failing field (malformed JSON or a refused file has none) |
+| Schema failure answered without `details` | Include every failing field the validator reports (malformed JSON or a refused file has none) |
