@@ -70,9 +70,11 @@ check that throws at load and names the missing variable also satisfies the item
 - Local env files are gitignored. A committed `.env.test` holds safe stubs only.
 - Production values are set in the platform's variable or secret store, not in files.
 - Anything prefixed `NEXT_PUBLIC_`, `VITE_` or `REACT_APP_`, or declared public (SvelteKit 3
-  `public: true`, Astro `astro:env` with `context: "client"`), is compiled into the browser bundle and
-  public. Only public endpoints, ids and publishable keys belong there; a secret under such a prefix
-  is a `craft-security` finding.
+  `public: true`, Astro `astro:env` with `context: "client"`), can end up in the browser
+  bundle, where anyone can read it. Only public endpoints, ids and publishable keys belong there. A
+  secret under such a prefix is a `craft-security` finding, but Next.js, for one, copies the value in
+  only where the code names the variable: call it exposed when browser code reads it or the built
+  browser files contain it, otherwise a misnamed variable to rename.
 
 ## Email deliverability
 

@@ -132,15 +132,19 @@ A plan shows what will be created, changed or destroyed before it happens. Apply
 and apply the saved plan file so that what runs is what was shown.
 
 `terraform plan` changes no resources, but it **runs provider and data-source code with the job's
-credentials**, so a pull request can use it to steal them. Give plans a read-only cloud role (it
-still needs to write the state lock), give fork pull requests no credentials, and treat the plan
-file and its output as sensitive: the file stores secrets in cleartext.
+credentials**, so a pull request can use it to steal them, and the state it reads can hold production
+secrets. Give plans a read-only cloud role (it still needs to write the state lock), give fork pull
+requests no credentials, and treat the plan file and its output as sensitive: the file stores secrets
+in cleartext. A plan on a branch pull request exposes all of that to anyone who can push a branch, so
+the sample below only validates there, with no credentials.
 
-The pull-request plan is for review. The plan that gets applied is made again on `main`, and a person
-reads that one before it runs. An environment approval can enforce this, but required reviewers are not
-available on private repositories on GitHub Free, Pro or Team (`ci-cd.md`). The sample below works on
-every plan: the push to `main` only plans, and a person starts the apply by hand with the id of the
-run whose plan they read. Anyone who can read the repo can download the artifact, so on a public repo
+The plan that gets applied is made on `main`, and a person reads it before it runs. An environment
+approval can enforce this, but required reviewers are not available on private repositories on GitHub
+Free, Pro or Team (`ci-cd.md`). In the sample the push to `main` only plans, and a person starts the
+apply by hand with the id of the run whose plan they read. The cloud trust policies matter as much as
+the workflow, because a branch can edit its own copy of the file: let `tf-plan` be assumed only from
+`ref:refs/heads/main`, and `tf-apply` only from `environment:production`, an environment limited to
+`main` (`ci-cd.md`). Anyone who can read the repo can download the artifact, so on a public repo
 do not upload the plan file: keep it in a private store, or run plans in HCP Terraform. A plan that
 destroys a production resource needs a person's explicit yes. For Pulumi, `pulumi preview` and
 `pulumi up` take the same places.
@@ -149,6 +153,7 @@ destroys a production resource needs a person's explicit yes. For Pulumi, `pulum
 
 ```yaml
 # GitHub Actions + Terraform >= 1.11, AWS. Action SHAs verified 2026-12.
+# File: .github/workflows/terraform.yml (the apply job checks this path)
 # Private repositories only: anyone who can read the repo can read the plan file and the job summary.
 name: terraform
 on:
@@ -166,12 +171,24 @@ on:
 permissions:
   contents: read
 jobs:
+  validate:                 # runs pull-request code, so it gets no cloud credentials
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      - run: terraform init -backend=false
+      - run: terraform validate
+
   plan:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write       # fork pull requests get none, so they fail here
+      id-token: write
     defaults:
       run:
         working-directory: terraform
@@ -187,7 +204,7 @@ jobs:
           terraform_wrapper: false
       - run: terraform init
       - run: terraform plan -out=tfplan -no-color | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: github.event_name == 'push' && github.event.repository.private
+      - if: github.event.repository.private
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tfplan
@@ -206,8 +223,24 @@ jobs:
     defaults:
       run:
         working-directory: terraform
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Accept only a successful push run of this workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.plan_run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || exit 1
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq '"\(.path) \(.event) \(.head_branch) \(.conclusion) \(.head_sha)"')
+          echo "$run"
+          sha=${run##* }
+          [[ "$run" == ".github/workflows/terraform.yml push main success $sha" ]] || exit 1
+          git merge-base --is-ancestor "$sha" HEAD || exit 1   # a tag can also be called main
+          git checkout --quiet "$sha"   # the files that plan was made from
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::123456789012:role/tf-apply
@@ -231,6 +264,6 @@ jobs:
 | State local or committed | Remote backend with versioning and locking |
 | Shared state with no lock | `use_lockfile = true`, or the backend's own lock |
 | Apply from a branch or a laptop against production | Apply from CI on `main` |
-| Apply without a reviewed plan | Plan on the pull request; a person reads the plan made on `main`, then applies that file |
+| Apply without a reviewed plan | A person reads the plan made on `main`, then applies that file |
 | Plan job with write credentials, or credentials on fork pull requests | Read-only role; no credentials for forks |
 | Secret values in `fly.toml`, `render.yaml`, `wrangler.jsonc`, `.tf` | Remove, rotate, use the secret store |

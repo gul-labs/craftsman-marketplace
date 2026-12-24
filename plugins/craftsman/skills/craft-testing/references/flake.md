@@ -18,8 +18,8 @@ Run the file many times with the project's installed runner or its `package.json
 ```bash
 # Vitest
 ./node_modules/.bin/vitest run path/to/flaky.test.ts --repeats=50 --bail=1
-# Jest has no repeat option, so loop
-for i in $(seq 50); do ./node_modules/.bin/jest path/to/flaky.test.ts --runInBand || break; done
+# Jest has no repeat option, so loop; the subshell stops at the first failure and returns its exit code
+(for i in $(seq 50); do ./node_modules/.bin/jest path/to/flaky.test.ts --runInBand || exit "$?"; done)
 # Playwright
 ./node_modules/.bin/playwright test flaky.spec.ts --repeat-each=50
 ```
