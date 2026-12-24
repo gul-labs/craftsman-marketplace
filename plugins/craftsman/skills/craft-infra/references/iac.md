@@ -141,11 +141,16 @@ the sample below only validates there, with no credentials.
 The plan that gets applied is made on `main`, and a person reads it before it runs. An environment
 approval can enforce this, but required reviewers are not available on private repositories on GitHub
 Free, Pro or Team (`ci-cd.md`). In the sample the push to `main` only plans, and a person starts the
-apply by hand with the id of the run whose plan they read. The cloud trust policies matter as much as
+apply by hand with the id of the run whose plan they read and the checksum shown under that plan (a
+re-run keeps the id but makes a new plan). The cloud trust policies matter as much as
 the workflow, because a branch can edit its own copy of the file: let `tf-plan` be assumed only from
 `ref:refs/heads/main`, and `tf-apply` only from `environment:production`, an environment limited to
-`main` (`ci-cd.md`). Anyone who can read the repo can download the artifact, so on a public repo
-do not upload the plan file: keep it in a private store, or run plans in HCP Terraform. A plan that
+`main` (`ci-cd.md`).
+
+Everyone with read access to the repo can download a workflow artifact, private repo or not, and the
+plan file holds the values in state. The sample therefore suits only a private repo whose every reader
+may see production secrets. Otherwise, and always on a public repo, do not upload the plan: keep it in
+a bucket only the reviewers and the apply job can read, or run plans in HCP Terraform. A plan that
 destroys a production resource needs a person's explicit yes. For Pulumi, `pulumi preview` and
 `pulumi up` take the same places.
 
@@ -154,7 +159,8 @@ destroys a production resource needs a person's explicit yes. For Pulumi, `pulum
 ```yaml
 # GitHub Actions + Terraform >= 1.11, AWS. Action SHAs verified 2026-12.
 # File: .github/workflows/terraform.yml (the apply job checks this path)
-# Private repositories only: anyone who can read the repo can read the plan file and the job summary.
+# Only for a private repository whose every reader may see the secrets in Terraform state: all of them
+# can download the plan file and read the job summary.
 name: terraform
 on:
   pull_request:
@@ -166,6 +172,10 @@ on:
     inputs:
       plan_run_id:
         description: Id of the push run on main whose plan you have read
+        required: true
+        type: string
+      plan_sha256:
+        description: The tfplan checksum shown in that run's summary
         required: true
         type: string
 permissions:
@@ -204,6 +214,7 @@ jobs:
           terraform_wrapper: false
       - run: terraform init
       - run: terraform plan -out=tfplan -no-color | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: sha256sum tfplan | tee -a "$GITHUB_STEP_SUMMARY"
       - if: github.event.repository.private
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -253,6 +264,11 @@ jobs:
           path: terraform/
           run-id: ${{ inputs.plan_run_id }}
           github-token: ${{ github.token }}
+      - name: Refuse any plan but the one that was read
+        env:
+          PLAN_SHA256: ${{ inputs.plan_sha256 }}
+        run: |
+          [[ "$(sha256sum tfplan)" == "$PLAN_SHA256  tfplan" ]] || exit 1
       - run: terraform apply tfplan   # refused as stale if the state changed after the plan
 ```
 

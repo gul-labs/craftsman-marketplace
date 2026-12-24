@@ -48,7 +48,8 @@ The runtime model (long-lived, serverless, Workers, static) decides which checks
   DNS or secret settings, load against a live system, a migration against a real database. Reading
   the repo needs no approval, nor do its lint, typecheck, test and build scripts once you have read
   what they run; ask first if one resets data, deploys or calls a paid or external service. If the
-  user says the code is not theirs, ask before running anything from it, config files included.
+  user says the code, or a change under review (a contributor's pull request or branch), is not
+  theirs, ask before running anything from it, config files included.
 - When implementing, work in the existing pipeline, then prove it: CI run, health URL, rollback
   step. Say which of these you could not run.
 

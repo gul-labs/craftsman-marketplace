@@ -35,8 +35,8 @@ When building: cover the highest-cost path first, write behavior-asserting tests
 run them, and see each one fail once with the behavior broken. Run the project's own test scripts after
 reading what they run (setup, teardown and `pre`/`post` hooks included); ask before anything that resets
 data (other than a local test database created for this run), deploys or calls a paid or external
-service. If the user says the code is not theirs, ask before running anything from it, test config and
-setup files included.
+service. If the user says the code, or a change under review (a contributor's pull request or branch),
+is not theirs, ask before running anything from it, test config and setup files included.
 
 ## Standing opinions
 
