@@ -8,12 +8,12 @@
 
 | | |
 | --- | --- |
-| Upstream | `https://github.com/vercel-labs/web-interface-guidelines/blob/e3d624baaf29dc1fc645aff3e38f03e564d2d6b1/command.md` |
-| Commit | `e3d624baaf29dc1fc645aff3e38f03e564d2d6b1` |
-| Upstream commit date | 2026-08-18T00:21:06Z |
+| Upstream | `https://github.com/vercel-labs/web-interface-guidelines/blob/4ecfb9fb8d1d3b7009674869b3aaee2f904042e1/command.md` |
+| Commit | `4ecfb9fb8d1d3b7009674869b3aaee2f904042e1` |
+| Upstream commit date | 2026-10-05T20:48:16Z |
 | License | MIT (© Vercel Labs contributors) |
 | Vendored by | `scripts/refresh-web-interface-guidelines.mjs` |
-| SHA-256 of fetched source | `5a775e6411f790f518dbc9c1fa7c50a89e6873502d9a3530a6eb223a590bcfe8` |
+| SHA-256 of fetched source | `d246b026f4f29b5823a9cc857f9edf3d2507002e055e32040cadeaf3b38e0234` |
 
 Upstream's command frontmatter, `$ARGUMENTS` scaffolding, and output-format section are stripped
 on vendoring. Only the rule list is kept. To resync, run the script above and read the diff before
@@ -116,6 +116,7 @@ committing — new rules are new agent instructions.
 - `touch-action: manipulation` (prevents double-tap zoom delay)
 - `-webkit-tap-highlight-color` set intentionally
 - `overscroll-behavior: contain` in modals/drawers/sheets
+- Page rubber-band suppression: `overscroll-behavior: none` on `<html>` inside `@media (pointer: fine)`; keep coarse-pointer page defaults for pull-to-refresh. Test hybrid touch devices: `pointer` describes the primary input, and `none` also disables scroll chaining and native swipe navigation
 - During drag: disable text selection, `inert` on dragged elements
 - Drag/swipe/pinch/path gestures need tap/click and keyboard alternatives unless essential
 - `autoFocus` sparingly—desktop only, single primary input; avoid on mobile
