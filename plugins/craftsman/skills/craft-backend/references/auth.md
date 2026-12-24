@@ -163,7 +163,8 @@ For an app on a hosted backend these are the handlers.
   something itself (a user token, a secret key for scheduled calls, a provider signature), unless the
   function is meant to be public and exposes or changes nothing private. Left on, it does
   not prove a signed-in user: a request carrying only the project's publishable key passes it too
-  (Supabase's docs, 2026-12), so the function still has to require a user, then check what they own.
+  (Supabase's docs, 2026-12), so the function still has to check its caller itself: a user and what
+  they own for user data, a secret or a signature for a scheduled job or a webhook.
 - **Which client.** A client created with the caller's `Authorization` header obeys row-level security. A
   service-role or secret-key client bypasses it, so each query made with it needs its own ownership check.
 - **Postgres functions called through `rpc()`.** By default any role, including `anon`, can execute a
@@ -244,6 +245,6 @@ insert returns a row, and every effect is skipped.
 | Auth only in `proxy.ts`, `middleware.ts` or the page | Check again in the handler, action or data function |
 | `getSession()` trusted on a Supabase server | `getClaims()` |
 | Several token-parsing implementations | One helper |
-| `verify_jwt = false` with no check in the code, on a function not meant to be public; or a private function that never requires a user (`verify_jwt` on lets the publishable key through) | Verify a user token, a secret or a signature |
+| A function not meant to be public whose code checks no user token, secret or signature, with `verify_jwt` off or on (on, the publishable key still passes) | Verify a user token, a secret or a signature |
 | Webhook not verified, acted on before verification, or raw-body signature checked on a re-serialized body | Verify with the SDK, by the provider's method |
 | Webhook event id not stored, or stored apart from the work | One transaction, or store the event for a worker (stored apart in one database: `craft-db`'s `non-atomic-write`) |

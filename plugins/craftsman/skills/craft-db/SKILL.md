@@ -39,7 +39,7 @@ These references assume PostgreSQL. Differences (verified 2026-12; check the ven
 | **Firestore, Convex** | SQL, migration and pooling items are N-A (Firebase SQL Connect is Postgres: they apply). Backups, retention, atomic writes and declared indexes (`firestore.indexes.json`, the Convex schema) still apply. Access rules (`firestore.rules`, Convex function checks) go to `craft-security` |
 | **PlanetScale (MySQL)** | `prisma db push` to a branch plus a reviewed deploy request is the vendor workflow: reviewed. Foreign keys are off unless enabled: with `relationMode = "prisma"`, require an index on every relation column and an orphan check |
 | **MySQL** | Each DDL statement commits by itself, so a failed migration stays half-applied. No partial indexes. CHECK is enforced from 8.0.16 |
-| **SQLite, Turso** | Foreign keys are ignored unless each connection turns them on. No exact decimal type: store money as integer cents. Type and key changes rebuild the table (Turso's `ALTER COLUMN` does it in place, old rows unchecked) |
+| **SQLite, Turso** | Foreign keys are ignored unless each connection turns them on. No exact decimal type: store money as integer cents. Type and key changes rebuild the table (libSQL's `ALTER COLUMN` changes a type or foreign key in place, rows unchecked) |
 | **Postgres versions** | 15 to 19 are supported; 14 and older get no security fixes |
 
 ## Working method
@@ -47,7 +47,7 @@ These references assume PostgreSQL. Differences (verified 2026-12; check the ven
 1. Propose the smallest change that reaches the goal; say why the types and constraints fit.
 2. Generate the migration with the repo's own tool after reading the config it loads, read the SQL, and
    apply it locally.
-3. Query through the repo's scoping helper, or through RLS where the client queries directly.
+3. Query through the repo's scoping helper, or RLS where the client queries directly.
 4. Verify: inspect the schema; run EXPLAIN on any hot query or large table.
 
 Ask before running a migration, backfill, delete or `EXPLAIN ANALYZE` on a shared or production database.
@@ -95,7 +95,7 @@ Read only the files your task or checklist items point to.
   no migration file, a pool that can run out, a migration that fails on a populated table (🔴 when the
   deploy runs it unattended and can leave the schema half applied).
 - 🟢 Hygiene: naming, redundant indexes, constraint names, personal data as a key, a rare
-  concurrency orphan.
+  orphan.
 
 ## Audit checklist (for craft-audit)
 

@@ -169,8 +169,8 @@ on a busy table, not from a repo audit.
 
 - An index: `REINDEX INDEX CONCURRENTLY name`.
 - A table: `VACUUM FULL` blocks all access while it runs. On Postgres 19, `REPACK (CONCURRENTLY) table`
-  does the same and blocks reads and writes only for a short swap at the end. It needs a primary key or
-  replica identity, and does not take a partitioned or unlogged table. Before 19, use the `pg_repack`
+  does the same and blocks reads and writes only for the final swap, typically briefly. It needs a primary
+  key or an index-based replica identity, and does not take a partitioned or unlogged table. Before 19, use the `pg_repack`
   extension.
 - `fillfactor` is two settings. On the table it leaves room for HOT updates, which add no index entries
   when no indexed column changes. On a B-tree index it only reduces page splits.
