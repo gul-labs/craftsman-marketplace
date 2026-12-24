@@ -73,7 +73,8 @@ the tag `needs-scaffold`. With `--scaffold`, three runs each:
 
 No `description` was changed. Five of those eighteen runs fired the right skill and then reached
 the four-turn limit, which the graders do not count against them. The other 37 cases were not run
-again: they still start in an empty directory and passed there.
+again: 35 still start in an empty directory and passed there, and the two `craft-fix` cases passed
+with their scaffold.
 
 `claude --plugin-dir ./plugins/craftsman plugin eval craftsman@inline` is the CLI's other
 way to load a local plugin, but it reads cases from inside the plugin folder, so it will

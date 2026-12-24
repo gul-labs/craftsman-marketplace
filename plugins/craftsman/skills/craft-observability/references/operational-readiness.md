@@ -49,8 +49,9 @@ cannot start, the domain has expired, or the scheduler has stopped.
 
 **Heartbeat (dead-man check).** A job that stops running raises no error, so the alert has to come from
 silence. The job reports in after each successful run, and the monitor alerts when a report is late.
-The report is a call in the job's code, also for a worker loop that never exits: no such call is a
-finding from the code. Only the monitor's own alert settings are dashboard-only.
+A missing report is judged from the code: either the job calls in, or an outside check reads its
+run history (below). That holds for a worker loop that never exits too. Only the monitor's own
+alert settings are dashboard-only.
 
 ```ts
 // @sentry/node: wraps a scheduled job. Heartbeat URLs from uptime services do the same.

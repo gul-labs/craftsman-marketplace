@@ -415,7 +415,7 @@ that for a data defect the table or column comes before the route:
 
 Two findings in one domain never share a `class` and a `resource`. Where one class needs two findings
 (the parts differ in severity or in fix), give each a narrower `resource` (a route, a function, a
-file); where it cannot be narrowed, write one finding at the higher severity that lists both parts.
+file, or for a contrast finding the color or token that fails); where it cannot be narrowed, write one finding at the higher severity that lists both parts.
 
 On a re-run, reuse the earlier run's exact `class` and `resource` for the same defect, even if this
 list would now give another name. A changed word makes a known finding look new.
