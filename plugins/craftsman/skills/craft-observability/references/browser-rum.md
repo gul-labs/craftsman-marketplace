@@ -59,7 +59,7 @@ Sentry.init({
 ```
 
 Replay is left out on purpose. It is a separate decision, below. Where the project has no consent banner,
-`integrations` can return `[...defaults, Sentry.browserTracingIntegration()]` instead.
+`integrations` can return `[...defaults, Sentry.browserTracingIntegration()]` instead, which keeps the session ping.
 
 OpenTelemetry's own browser instrumentation is marked "experimental and mostly unspecified" in its
 docs (verified 2026-12), so do not propose it as the default for a web app.
@@ -180,19 +180,21 @@ the routes and states that show or carry a secret.
 // init sets replaysSessionSampleRate: 0 and replaysOnErrorSampleRate: 1.0, without the integration.
 // Not recorded: a page whose URL, or any URL inside it, has a route in NO_REPLAY, a name in TOKEN_IN_URL,
 // `user:password@`, a long random segment, or text that cannot be decoded.
-// Still recorded: a short token on a route that is not listed, any token under a parameter name that is not
-// listed, a screen named only in a parameter (`?view=checkout`), `data-*`, `id`, `class` and `name` attributes,
+// Still recorded: a short token on a route that is not listed, or under a parameter name that is not
+// listed (a long random one is refused there too), a screen named only in a parameter (`?view=checkout`), `data-*`, `id`, `class` and `name` attributes,
 // stylesheet text, some URLs in inline styles, the value of `<input type="reset">`. The dependable control is
 // NO_REPLAY: name every route that shows a secret. A route whose URL carries one goes in TOKEN_PATH
-// (`safe-path.ts`) as well, because the next page's recording names the page it came from.
+// (`safe-path.ts`) as well, with its whole prefix (`checkout/pay`): the next page's recording and spans name
+// the page it came from.
 const NO_REPLAY = /(^|[^\w=-])(reset-password|verify-email|invite|sign-in|checkout)/i; // also /en/invite, #invite
-// A sign-in callback, for example. No Replay hook sees the page URL, so add your own parameter names. Matching
+// A sign-in callback, for example. The recording hook does not see the page URL, so add your own parameter names. Matching
 // too much is the safe side: a landing page with `promo_code=` is not recorded, and PostHog does not start there.
 const TOKEN_IN_URL = /[?&#;][^?&#;=]*((token|ticket|secret|signature|password|otp|jwt|session)[^&=]*|(code|key|sig)\]?)=/i;
 // Links and labels can hold a token or a name. PostHog's replay then shows no images, and a stylesheet from
 // another origin may be missing.
 const HIDDEN_ATTRIBUTES = ['href', 'src', 'srcset', 'srcdoc', 'data', 'action', 'formaction', 'content',
-  'title', 'placeholder', 'aria-label', 'alt', 'aria-description', 'aria-valuetext', 'download', 'label', 'value'];
+  'title', 'placeholder', 'aria-label', 'alt', 'aria-description', 'aria-valuetext', 'download', 'label', 'value',
+  'rr_src']; // PostHog's name for a cross-origin frame's URL
 let consented = false;
 
 function mustNotRecord(url: string) {
@@ -243,7 +245,7 @@ export function syncReplay(nextUrl = location.href) {
   if (!posthog.__loaded && !mustNotRecord(document.referrer)) startPostHog(); // next sample
   if (posthog.__loaded) posthog.startSessionRecording();
   if (replay) return replay.startBuffering(); // start() would record every session in full
-  // beforeSend never sees a replay event, and its Referer header holds the last page's URL, token included.
+  // beforeSend never sees a replay event, and its Referer header holds the URL the browser came from, token included.
   // Without `hint` every replay is dropped.
   Sentry.addEventProcessor((event, hint) =>
     (event.type === 'replay_event' ? scrubEvent(event as Sentry.ErrorEvent, hint) : event));
