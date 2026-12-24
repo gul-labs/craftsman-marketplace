@@ -4,14 +4,13 @@ This directory is where a **new** domain skill incubates before it goes live. It
 **repository root, outside the `plugins/` directory entirely**, so it is neither loaded by
 the plugin nor shipped as part of the installed payload.
 
-All ten active domains (`craft-ux`, `craft-frontend`, `craft-backend`, `craft-db`,
-`craft-security`, `craft-infra`, `craft-observability`, `craft-testing`, `craft-lint`, and
-`craft-ai`, the most recent) have been filled, reviewed, and **graduated into `plugins/craftsman/skills/`**.
+All eleven active domains (`craft-ux`, `craft-frontend`, `craft-backend`, `craft-db`,
+`craft-security`, `craft-infra`, `craft-observability`, `craft-testing`, `craft-lint`, `craft-ai`,
+and `craft-compliance`, the most recent) are filled and live in **`plugins/craftsman/skills/`**.
 
-**Drafts is currently empty on purpose, not abandoned.** Every domain proposed so far has cleared
-the bar below and graduated. This folder stays in the repo as the on-ramp for the next one: propose
+**Drafts is currently empty on purpose, not abandoned.** No domain is incubating. This folder stays in the repo as the on-ramp for the next one: propose
 a new domain here first, and it only reaches `skills/` (and starts triggering) once it clears the
-same bar the other ten did.
+same bar the other eleven did.
 
 ## Why drafts stay out of the active set
 
@@ -27,5 +26,6 @@ The agent silently falls back to generic model knowledge while *appearing* gover
 3. Get it reviewed (every active domain was built with adversarial verify + an external sign-off pass).
 4. `git mv drafts/<skill-name> plugins/craftsman/skills/<skill-name>`.
 5. Update `README.md` (the structure + active list) and the plugin/marketplace descriptions.
-6. Wire into craft-audit (discovery applicability row, domain code, load list, HEADING_RE) and
-   `scripts/check-invariants.mjs` (`DOMAIN_CODES` + `SKILL_DOMAIN_CODES`).
+6. Wire into craft-audit (discovery and applicability rows, domain code table, findings-gate
+   patterns, skill list) and add it to `DOMAIN_CODES` in `scripts/check-invariants.mjs` and
+   `scripts/validate-findings.mjs`.

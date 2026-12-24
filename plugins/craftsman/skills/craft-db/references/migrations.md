@@ -1,224 +1,266 @@
 # Migrations
 
-A migration file is a durable, auditable record of every structural change to your database. The discipline: **generate migrations from your schema tool, read every generated file before it touches any environment, and never auto-push to production.** Skipping the review step is how you ship a locking `ALTER TABLE` at 3 a.m., lose data in a botched rename, or discover that your migration tool's "push" command replayed composite foreign keys and expression indexes into a non-convergent state — again.
+A migration file is the reviewable record of a schema change. **Generate it, read it, apply it somewhere
+safe first, and split any change that the running app could not survive.**
 
-> **Scope split.** This file owns the generate-and-review workflow, migration naming and timestamp conventions, reversibility vs. honest forward-only, the safe-apply checklist, and the expand-contract pattern for breaking changes. It also covers the specific non-convergence issue with `drizzle-kit push`. The *schema design decisions* that precede a migration (column types, naming, FK modeling) live in `schema.md`. Multi-step large-table backfill staging — where to split the backfill work out of the schema migration — belongs in `integrity.md`. Release ordering around a separately applied Postgres migration, rollback hooks, and promotion gates belong to **`craft-infra`** → `build-release.md` and `ci-cd.md`.
-
----
+> **Scope split.** Type and naming choices are `schema.md`. Backfill batches and lock-free constraints
+> are `integrity.md`. Where migration fits in a deploy, and rollback of the app, is `craft-infra` →
+> `build-release.md` and `ci-cd.md`.
 
 ## Contents
 
-- [Generate, review, then apply — never skip](#generate-review-then-apply--never-skip)
-- [Why ORM schema-sync / push mode is not a production workflow](#why-orm-schema-sync--push-mode-is-not-a-production-workflow)
-- [Naming and timestamp conventions](#naming-and-timestamp-conventions)
-- [Reversible vs. honest forward-only](#reversible-vs-honest-forward-only)
-- [Safe-apply checklist](#safe-apply-checklist)
+- [Migration files](#migration-files): generate and apply, push modes, naming, rollback
+- [Live changes](#live-changes): safe-apply checklist, expand-contract
 - [Where and how migrations connect](#where-and-how-migrations-connect)
-- [Expand-contract for breaking changes](#expand-contract-for-breaking-changes)
+- [Building indexes on a live table](#building-indexes-on-a-live-table)
+- [Expand-contract walkthrough: renaming a column](#expand-contract-walkthrough-renaming-a-column)
 - [Quick-reject checklist](#quick-reject-checklist)
 
 ---
 
-## Generate, review, then apply — never skip
+## Migration files
 
-The generate-and-review workflow is not bureaucracy — it is the only reliable way to see what the migration tool actually decided, which is often not what you expected.
+### Generate, review, apply
 
-1. **Generate** the migration file from your schema tool. For Postgres, run `pnpm drizzle-kit generate` and commit both the SQL and `meta/_journal.json`. If you are reviewing another database engine, use its migration generator with a create-only mode so it writes a file without applying it.
-2. **Read the entire generated file** before anything else. Confirm: the right columns are being added/dropped; no unexpected renames occurred; indexes match the intent; any generated `DOWN` block is actually safe. Tools that infer renames from column similarity can get it wrong — a missed rename becomes a data-destroying drop-then-add.
-3. **Apply to a local dev database** and inspect the resulting schema. `\d tablename` (psql), `DESCRIBE tablename` (MySQL), or your ORM's introspection command. The schema should match your design exactly.
-4. **Apply to a staging environment** that holds a reasonably realistic copy of the data. A migration that is trivial on an empty dev database may lock for minutes on a table with tens of millions of rows. Staging is where you find this.
-5. **Apply to production** only after staging passed, with the safe-apply checklist complete (see below).
+1. **Generate** a file with the repo's own tool, without applying it. Read the config it loads first: that
+   is code it runs (Alembic's `env.py`, `drizzle.config.ts`), so ask before running it where the user says
+   the code, or a change under review, is not theirs. Commit everything it writes.
 
-Never skip from generate directly to production. Never use "push" mode as a production workflow (see next section).
+   | Tool | Create only | Commit |
+   | --- | --- | --- |
+   | Drizzle | `drizzle-kit generate` | 0.x: the SQL and `meta/` with `_journal.json`. v1: one folder per migration, no journal |
+   | Prisma 7 and older | `prisma migrate dev --create-only`, against a local database only: it first applies any older migration still pending there, so read those before you run it | The migration folder |
+   | Prisma 8 | `prisma migration plan` writes the migration and `prisma db migrate` applies it; the 7 commands exit with an error. Read from its upgrade guide (2026-12), not run here | The `migration.ts` folder |
+   | Supabase | `supabase migration new <name>` (by hand) or `supabase db diff -f <name>` | The SQL file |
+   | Alembic | `alembic revision --autogenerate -m "<name>"` | The revision file |
+
+   Hand-written SQL in the migrations folder is a normal workflow, not a finding. Where schema code exists
+   too, a rule only in the SQL is a 🟢 `schema-drift`, unless the ORM's schema language cannot express it
+   (then the SQL is its right home); one only in the code is 🟡, because the database does not enforce it.
+2. **Read the whole file.** Look for a drop you did not ask for. Generators see a rename as a drop plus an
+   add, which deletes the column's data. Alembic never detects renames; Drizzle and Prisma may ask or
+   guess.
+3. **Apply it locally** and inspect the result (`\d table`, `DESCRIBE table`).
+4. **Apply it to staging** or a restored copy with realistic data. A lock that lasts a millisecond on an
+   empty table can last minutes on a full one. With no staging, restore a backup into a scratch project;
+   that also tests the backup.
+5. **Apply it to production** after the checklist below.
+
+### Push and schema-sync modes
+
+`drizzle-kit push`, `prisma db push` (`prisma db update` on Prisma 8), TypeORM `synchronize: true` and similar commands change the live
+database to match the code. No file means nobody read the change, and nothing records it. Unreviewed
+push is only for a local, disposable database that one person uses. Any shared database, a preview or staging one
+included, gets reviewed migrations: a guessed drop or rename breaks other people's work. A prototype
+takes a baseline migration before its database is shared or gets its first real user.
+
+On PlanetScale, `prisma db push` to a branch with a reviewed deploy request is the documented workflow,
+and counts as reviewed.
+
+### Files and naming
+
+Follow the pattern in the repo. For a new one: `<YYYYMMDDHHmmss>_<what_it_does>.sql`, in UTC.
+
+- **One logical change per file,** so it can be reviewed and undone by itself.
+- **Never edit or rename a file that ran anywhere shared.** Do not count on the runner to notice: Drizzle
+  and Alembic skip an edited file that already ran, without a word, so only new databases get the edit
+  (tested on drizzle-orm 0.45 and Alembic 1.20). Write a corrective migration.
+- **Drizzle also skips a migration older than the newest applied one,** as when two branches merge out of
+  order: `migrate()` reports success and the file never runs (tested on 0.45). After such a merge, check
+  that every journal entry has its row in `drizzle.__drizzle_migrations`.
+
+### Rollback: reversible or honestly forward-only
+
+Drizzle and Prisma create no down files, and that is fine. What a risky change needs is a **rollback
+plan**: a tested down script, or an expand-contract order in which the previous app version keeps
+working. A dropped column cannot be restored by a down script that recreates it empty. Say so in the file:
+
+```sql
+-- Forward-only: this drops data. To recover, restore from backup.
+```
+
+If the project writes down scripts, test each before relying on it: apply up, run the app's tests, run
+down, and compare the schema with the starting one. A down script can succeed and still leave a
+constraint behind.
 
 ---
 
-## Why ORM schema-sync / push mode is not a production workflow
+## Live changes
 
-ORM schema-sync commands — `drizzle-kit push`, Prisma's `db push`, TypeORM's `synchronize: true`, and any equivalent — compute the diff between your current schema definition and the live database and apply it immediately, without creating a migration file. This is convenient in early development but creates serious problems when used against real data:
+### Safe-apply checklist
 
-- **No migration file means no review.** The diff is applied directly, regardless of which tool. You only learn what ran after the fact, from the database's own history (if you have it) or the tool's log output — not before the changes land.
-- **Non-convergence on composite foreign keys and expression indexes.** As of drizzle-kit versions prior to ~0.20, this was a confirmed and documented bug: `drizzle-kit push` would drop and recreate composite foreign keys and expression indexes on every invocation, even when the schema was unchanged. Verify against the version in use; the structural risk of no migration file remains regardless. On a live table, this kind of non-convergence causes unnecessary lock activity and can briefly violate referential integrity. A migration file generated by `drizzle-kit generate` produces stable SQL that does not re-run these destructive operations.
-- **Irreversible in practice.** Because there is no SQL file, there is nothing concrete to roll back to, diff against, or include in a deployment artifact. Rollback becomes "push the previous schema definition" — which runs another diff, possibly missing intermediate states.
+**Before**
 
-Use `drizzle-kit push` for local throwaway development databases only. For every other environment, use `drizzle-kit generate` and apply the resulting SQL file through a controlled migration runner. The same constraint applies to every push-flavored command: they all share the structural risk of skipping review and producing no auditable artifact.
+- [ ] Every statement is read and expected.
+- [ ] No step holds a long lock. Most `ALTER TABLE` forms block reads and writes while they run. The slow
+      ones rewrite or scan the table: a type change, a volatile default, a direct `SET NOT NULL`, a
+      constraint without `NOT VALID`. See `integrity.md` "Staged backfills for large tables".
+- [ ] Indexes on live tables that hold rows use `CONCURRENTLY` (the rule and its exceptions: § Building
+      indexes on a live table).
+- [ ] New foreign keys have an index on the child column. Without one, each delete of a parent scans the
+      child table.
+- [ ] The app version now running works with the new schema.
+- [ ] A restore point exists, and you know its time.
 
----
+**During**
 
-## Naming and timestamp conventions
+- [ ] Watch for waiting queries (`pg_stat_activity`, or `SHOW PROCESSLIST` in MySQL).
+- [ ] On large tables, also watch replication lag (replica reads go stale) and table or disk growth
+      (rewrites and mass updates need space). On Postgres, watch dead tuples and last autovacuum too
+      (`n_dead_tup`, `last_autovacuum` in `pg_stat_user_tables`): bloat inside allocated space shows no growth.
 
-Discover the naming pattern already established in the repo's migration directory before generating anything. If none exists yet, establish a consistent standard and document it.
+**After**
 
-**Recommended pattern:**
+- [ ] The schema matches the intent, the runner recorded the migration, and a smoke test succeeds.
 
-```
-<timestamp>_<short_description>.<ext>
-```
+### Expand-contract for breaking changes
 
-Examples:
-```
-20240315120000_add_workspace_invites_table.sql
-20240316083000_add_idx_invites_workspace_id.sql
-20240317140000_drop_legacy_invite_token_column.sql
-```
+A rename, a type change or a table split breaks whichever app version does not match the schema, and
+during a deploy both versions run. Add the new shape beside the old one, move over, then remove the old.
+Each step below is its own deploy or migration. Go on only when the previous one is complete. Where the
+migrator applies all pending files in one transaction (Drizzle's does), a separate file is not a separate
+step: apply each in its own run, or the first statement's lock is held through the next one's scan.
 
-Rules:
-- **Timestamp first, UTC, to the second** (`YYYYMMDDHHmmss`). This makes the execution order sortable and human-readable — collisions at the same second require manual disambiguation (increment one timestamp by a second) or use a sequence-based scheme. No dependency on the migration runner's stored sequence table to understand the order.
-- **Descriptive slug, not a ticket number.** `add_workspace_invites_table` tells a reviewer what the file does without opening it. `PROJ-1234` tells them nothing. Ticket references belong in a comment inside the file, not the filename.
-- **One logical change per file.** A file that adds a table, backfills a column, and drops an index in sequence is hard to review, hard to bisect, and impossible to roll back partially. Keep the unit small.
-- **Never rename a migration file after it has been applied anywhere.** Migration runners key on the filename (or a hash of it) to determine what has run. Renaming an applied file will cause the runner to attempt to re-apply it, or throw a state mismatch, depending on the tool.
-
----
-
-## Reversible vs. honest forward-only
-
-The goal is not to make every migration reversible — it is to be honest about which are and ensure the reversible ones actually work.
-
-**Reversible migrations** are worth the cost when:
-- The change is structural but data-preserving (add a nullable column, add an index, add a constraint, create a table). The `DOWN` block is trivially safe.
-- The rollback is a realistic recovery path. A migration applied to production at 14:00 that needs to be reversed by 14:05 because a deploy went wrong — the `DOWN` block has to work on real data, not just empty test fixtures.
-
-**Forward-only is the honest choice when:**
-- The migration drops a column or table. Even if you write a `DOWN` that recreates the column, you cannot restore the data you dropped. The `DOWN` is theater. Declare it explicitly:
-  ```sql
-  -- DOWN: intentionally omitted — column data is not recoverable after this runs.
-  --       If rollback is needed, restore from backup.
-  ```
-- The migration renames a column (the expand-contract pattern is the right tool; see below). A rename `DOWN` that renames back will break any code that already started using the new name.
-- The `DOWN` block would itself require a long lock or batch process to be safe. A reverse that is as risky as the forward migration is not a meaningful safety net.
-
-**Test the `DOWN` block.** If you write a reversible migration, apply the `UP`, run the app's test suite against the migrated schema, then run the `DOWN` and confirm the schema is back to what it was. A `DOWN` you have never run is not a rollback — it's speculation. Track down-tested migrations as part of the PR checklist.
-
----
-
-## Safe-apply checklist
-
-Work through this before running any migration against staging or production.
-
-**Before applying:**
-- [ ] Read the generated SQL in full. No surprises.
-- [ ] Does any step hold a full-table lock? In PostgreSQL: `ALTER TABLE … ADD COLUMN … NOT NULL DEFAULT …` before Postgres 11, or in any Postgres version when using a volatile default expression (e.g. `clock_timestamp()`, `gen_random_uuid()`). Note: `NOW()` / `transaction_timestamp()` is *stable* (not volatile) and does not trigger a rewrite; `clock_timestamp()` is volatile because it returns a different value on every call. PG11+ optimized this only for non-volatile constant defaults. Also: most `ALTER TABLE` forms take an `AccessExclusiveLock` and block all concurrent reads and writes for their duration — there is no `CONCURRENTLY` equivalent for `ALTER TABLE` itself. Many index additions also lock. Check the Postgres version.
-- [ ] Any `CREATE INDEX` on a large table must use `CREATE INDEX CONCURRENTLY` (Postgres) or an equivalent non-blocking form. Standard index creation takes a `ShareLock` for its entire duration, blocking all DML (writes) but still allowing reads. On a busy write-heavy table this effectively causes write unavailability for the lock duration.
-- [ ] Does any step touch a column that a hot query path reads or writes on every request? If so, assess the lock duration against acceptable downtime.
-- [ ] Are there any FK constraints being added without an existing covering index on the referencing (child) column? A missing index on the child FK column becomes a sequential scan when the parent row is deleted or updated with ON DELETE/UPDATE CASCADE/RESTRICT, and degrades JOIN performance. Add an index on the child FK column before or alongside the constraint.
-- [ ] For large-table operations: is the table too large for an in-migration backfill? If so, split the backfill into a separate step — see `integrity.md` for the staging pattern.
-- [ ] Is there a backup or point-in-time recovery checkpoint you can roll back to if the migration must be aborted partway?
-
-**During apply:**
-- [ ] Watch the query lock wait list (`pg_stat_activity` / `SHOW PROCESSLIST` / your monitoring tool). A migration that enters a queue behind a long-running transaction will hold every subsequent query.
-- [ ] For migrations on large tables: monitor table bloat and replication lag. Long-running DDL can spike lag on read replicas.
-
-**After apply:**
-- [ ] Inspect the actual schema (`\d+`, ORM introspection, or your schema-dump tool). Confirm it matches the intent exactly.
-- [ ] Run smoke tests or the staging test suite against the migrated schema.
-- [ ] Confirm the migration runner recorded this migration as applied in its own state table (and in your deployment log — see `craft-infra → build-release.md`).
+**With no real users yet,** a direct rename with a short downtime is fine. Say that it was a choice.
 
 ---
 
 ## Where and how migrations connect
 
-The migration *file* can be perfect and still fail, or hurt production,
-because of how the runner connects. The adopted Postgres profile's rules are in
-`postgres-standard.md` §6; check these mechanics alongside the SQL:
+**Every project that owns its Postgres connection**
 
-- **A direct or session connection, never the transaction pooler.** DDL,
-  migration-runner advisory locks, `SET` for the session and non-transactional
-  steps all need one real session. Use a separate env var (e.g.
-  `DATABASE_URL_DIRECT`) and make the runner refuse the transaction-pooler
-  endpoint, failing closed rather than rewriting the port. See
-  `connection-pooling.md` → "Connection targets".
-- **Its own role, with its own timeouts.** Runtime roles carry short
-  `statement_timeout` defaults (`connection-pooling.md` → "Timeouts and
-  roles"). The migration runner logs in as the owner/migration role and sets
-  its session limits *before* `BEGIN`:
+- **Use a direct or session connection, not the transaction pooler.** Migrations need one real session
+  for their settings, locks and non-transactional steps.
+- **Set a short lock timeout and retry.** While a migration waits for its lock, every new query on that
+  table waits behind it, so a long wait is an outage.
+
   ```sql
-  SET statement_timeout = 0;      -- or an explicit ceiling for this migration
-  SET lock_timeout = '10s';       -- fail fast instead of queueing behind traffic
+  -- Postgres. Run in the migration session before BEGIN.
+  SET lock_timeout = '2s';        -- fail, let traffic through, try again
+  SET statement_timeout = '15min'; -- a ceiling for this migration
   ```
-  If runtime and migrations still share one role, this override is
-  mandatory, and the runner's test must assert it. Otherwise the first long
-  migration is killed halfway by the app's 15 s timeout.
-- **Run by a person or a manually dispatched workflow.** Apply to staging first. Never inside the platform
-  build (a serverless build command that migrates production on every
-  deploy), never at app or worker boot, never from ordinary CI.
-- **Push stays local.** `drizzle-kit push` (or equivalent) is guarded to
-  loopback URLs in the script that wraps it.
-- **Non-transactional steps are registered, not dodged.** If the runner wraps
-  each file in a transaction, `CREATE INDEX CONCURRENTLY` goes in a registered
-  step the runner executes outside a transaction. Tests run the same chain;
-  they never strip `CONCURRENTLY` to make it pass.
-- **Drift is checked on every commit.** Regenerating from the schema must
-  produce no new migration (for drizzle: run `drizzle-kit generate` in CI and
-  fail on any diff), and a journal test confirms every file on disk is in
-  the journal and vice versa.
+
+  Two seconds is a Craftsman starting default; keep it below the app's own wait limits. If it keeps
+  failing, find the long transaction that holds the table, or run at a quiet hour.
+- **An automatic migration in the deploy is fine** when it runs once, before traffic moves, works with the
+  old code, and stops the deploy if it fails. Running it at app start in several instances at once is not.
+- **Check drift in CI.** Regenerating from the schema code must find no change. Alembic writes a
+  revision even when it is empty, so run `alembic check` there.
+
+Optional for Postgres: Squawk lints migration SQL in CI, and pgroll automates expand-contract. An MVP
+needs neither.
+
+**For a project that adopted the profile** (`postgres-standard.md` §6), in addition:
+
+- The runner uses `DATABASE_URL_DIRECT` with the migration role and refuses the transaction-pooler
+  endpoint. If it shares a role with the runtime, setting its own timeouts before `BEGIN` is required and
+  tested.
+- A person or a manually dispatched job runs it, staging first. It does not run in the platform build, at
+  boot or in ordinary CI.
+- `push` is guarded to loopback URLs in the script that wraps it.
+- Non-transactional steps are registered in the runner with an applied log, and tests run the exact chain
+  without stripping `CONCURRENTLY`.
+- CI also checks the migration index. In Drizzle 0.x every file is in the journal and the reverse. In v1
+  every folder has its SQL and snapshot.
 
 ---
 
-## Expand-contract for breaking changes
+## Building indexes on a live table
 
-A "breaking" schema change is one where the old application binary is incompatible with the new schema, or vice versa. The canonical examples: renaming a column, changing a column's type in a way the old code cannot read, splitting a table. Doing any of these in a single migration with a deploy-then-run order causes downtime — the window between the migration running and the app binary restarting has one of them out of sync.
+A plain `CREATE INDEX` blocks writes for the whole build. Use `CONCURRENTLY`, which cannot run inside a
+transaction, so the file must be marked non-transactional in runners that wrap each file. Postgres does
+not support `CONCURRENTLY` on a partitioned parent: create the index `ON ONLY` the parent, build each
+partition's index concurrently, then attach them.
 
-The expand-contract pattern avoids this by making the change across multiple migrations and deploys, each of which leaves the database in a state that is simultaneously compatible with the old and new application code:
+```sql
+-- Postgres, outside a transaction
+CREATE INDEX CONCURRENTLY idx_orders_customer ON orders (customer_id);
+```
 
-**Example: rename `user.email_address` to `user.email`**
+**If the build fails, an INVALID index stays behind.** Reads ignore it, writes still pay for it, and an
+invalid unique index may still reject rows. Find it, drop it, fix the cause, and build again:
 
-1. **Expand** — add the new column `email` as nullable, alongside the old `email_address`. Deploy app code that writes to *both* columns and reads from whichever is non-null (or `email` with a fallback).
+```sql
+SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;
+DROP INDEX CONCURRENTLY idx_orders_customer;
+```
+
+Do not add `IF NOT EXISTS` here. It sees the broken index, skips the build and reports success.
+
+**A unique constraint without a long lock:**
+
+```sql
+CREATE UNIQUE INDEX CONCURRENTLY uq_users_email ON users (email);
+ALTER TABLE users ADD CONSTRAINT uq_users_email UNIQUE USING INDEX uq_users_email;
+```
+
+On a table that holds rows and takes writes on user requests, a plain `CREATE INDEX` is fine only in a
+maintenance window during which those writes are stopped; a low-traffic hour is not one. An audit reports a plain Postgres `CREATE INDEX` (no
+`CONCURRENTLY`, and not the `ON ONLY` step on a partitioned parent, which builds nothing; this rule is for Postgres, so judge a MySQL index build by that engine's online DDL rules) in a migration when the app writes to the table, or to a partition of it, on user requests and the table, or a partition attached to it, existed and held rows before that index is built (rows the same migration loads into an existing table count; where the file has already run, the fix is a rule for later migrations, never an edit to it)
+(an index on a new table the same migration creates, with no existing table attached to it as a partition, is not a finding on its own: no deployed code writes to it yet. A long build there matters only where the same transaction also holds a lock on a table in use, such as the one a new foreign key takes): 🟢 before launch, 🟡
+with real users, because the build blocks those writes. With real users it is 🔴 only where the repo or the user shows the
+build holds its lock for minutes on a table in use, such as a measured build time or a past incident
+(the skill's 🔴 anchor). The repo rarely shows size, so size is not the test for reporting it.
+
+---
+
+## Expand-contract walkthrough: renaming a column
+
+**Example: rename `users.email_address` (NOT NULL, unique) to `users.email`**
+
+1. **Expand.** Add the new column, nullable.
    ```sql
    ALTER TABLE users ADD COLUMN email TEXT;
    ```
-2. **Backfill** — populate `email` from `email_address` for all existing rows, in batches (see `integrity.md`). The app is still writing both columns, so no reads fail.
+2. **Write both, read old.** Deploy code that writes both columns on every insert and update. Wait until
+   no old instance is running; until then new rows may still lack `email`.
+3. **Backfill** in batches. Repeat until it updates 0 rows:
    ```sql
-   -- PostgreSQL does not support UPDATE ... LIMIT directly.
-   -- Run this in a loop until 0 rows are affected:
    UPDATE users SET email = email_address
-   WHERE id IN (SELECT id FROM users WHERE email IS NULL ORDER BY id LIMIT 5000);
+   WHERE  id IN (SELECT id FROM users
+                 WHERE email IS DISTINCT FROM email_address
+                 ORDER BY id LIMIT 5000);
    ```
-3. **Index** — create the index in its own migration file, before adding constraints on the column. `CREATE INDEX CONCURRENTLY` cannot run inside a transaction block; if your migration runner wraps files in transactions by default (Flyway, golang-migrate, and many others do), this file must be configured for non-transactional mode.
+   `IS DISTINCT FROM` also repairs rows that an old instance changed during step 2. It ends even when both
+   values are NULL.
+4. **Move the rules to the new column.** Build its unique index `CONCURRENTLY` and attach the constraint
+   (previous section), then add NOT NULL without a long lock (`integrity.md`).
+5. **Read new, still write both.** Deploy. The previous version still works, so rolling back is safe.
+6. **Relax the old column,** once no instance from step 2 is running.
    ```sql
-   -- This file must run outside a transaction block:
-   CREATE INDEX CONCURRENTLY idx_users_email ON users(email);
+   ALTER TABLE users
+     ALTER COLUMN email_address DROP NOT NULL,
+     DROP CONSTRAINT users_email_address_key;   -- use the constraint's real name
    ```
-   If the runner has no per-file non-transactional mode, extend the real `db:migrate` runner
-   with a registered `manual/` step and applied-log before using `CONCURRENTLY`. A plain
-   (non-CONCURRENTLY) `CREATE INDEX` is an alternative only in a scheduled maintenance window
-   where its write lock is acceptable; keep it in the registered migration chain and document
-   the lock implications. Do not run untracked `psql` outside the runner.
-4. **Constrain (NOT NULL)** — once all rows have `email` populated, add the NOT NULL constraint.
-   ```sql
-   ALTER TABLE users ALTER COLUMN email SET NOT NULL;
-   ```
-   > **Large tables:** direct `SET NOT NULL` takes an `ACCESS EXCLUSIVE` lock *and* performs a full table scan to verify no nulls exist — this can block reads and writes for the entire scan duration. Avoid it on large tables. Instead: (1) `ALTER TABLE users ADD CONSTRAINT email_not_null CHECK (email IS NOT NULL) NOT VALID;` — this skips checking existing rows, so it is fast. (2) In a separate migration, `ALTER TABLE users VALIDATE CONSTRAINT email_not_null;` — this holds only a `SHARE UPDATE EXCLUSIVE` lock (non-blocking for reads and normal DML) while scanning. (3) Once the check constraint is validated, `ALTER TABLE users ALTER COLUMN email SET NOT NULL;` — Postgres recognises the valid check and skips the full scan, taking only a brief `ACCESS EXCLUSIVE` lock. This staged approach avoids the long blocking window of the direct `SET NOT NULL`.
-5. **Contract** — deploy app code that reads and writes only `email`. Then drop `email_address`.
+   The old unique rule goes too: during step 7 some instances stop updating `email_address`, and a stale
+   value there would reject someone who may use that address. The rule on `email` still protects you.
+   Also drop any CHECK that a missing value would break. Point triggers and views that read the column at
+   `email`; drop one only when nothing uses it.
+   **Without this step every sign-up fails** as soon as step 7 stops writing the column.
+7. **Use only the new column.** Deploy, and wait until no older instance is running. From here a rollback
+   to step 5 needs `email_address` filled again for new rows.
+8. **Contract.** After a quiet period, drop it.
    ```sql
    ALTER TABLE users DROP COLUMN email_address;
    ```
 
-Each of these steps is a separate migration file and a separate deploy. The risk window between steps is ordinary rolling-deploy risk, not a hard data-availability gap. The cost is calendar time; the benefit is zero-downtime and full rollback at every step until the final drop. For the deploy ordering (migration before or after the binary restart, rollback hooks), see `craft-infra → build-release.md`.
-
-Apply the same pattern to column-type changes (add the new-type column, dual-write, backfill, swap, drop) and table splits (add the new table, dual-write, backfill FK references, swap reads, drop the old table). The shape is always: new thing alongside old → dual-write period → backfill → swap → cleanup.
+A type change works the same way with a new column of the new type. A table split adds the new table,
+writes both, backfills, moves reads, then drops. A new required column needs only steps 1, 3 and 4, with
+code that writes it deployed before step 3.
 
 ---
 
 ## Quick-reject checklist
 
-Flag with `file:line` and the fix:
-
 | Pattern | Fix |
 | --- | --- |
-| Migration applied via ORM schema-sync / push mode (`drizzle-kit push`, `db push`, `synchronize: true`, or equivalent) to a non-loopback database | Generate a migration file; apply via the migration runner; never push outside loopback |
-| Generated migration file unread before first apply | Read the full SQL before any `migrate up`; reject the PR if the reviewer cannot confirm this was done |
-| `CREATE INDEX` without `CONCURRENTLY` on a live large table and no approved lock window | Use registered `CREATE INDEX CONCURRENTLY`; it must run outside a transaction block |
-| `ALTER TABLE … ADD COLUMN … NOT NULL` with a constant default on Postgres < 11 | Add as nullable, backfill, then `SET NOT NULL` in separate steps |
-| Multi-step data change (backfill) inside a schema migration | Split the backfill into its own migration or script; see `integrity.md` |
-| Column rename done as a single drop-add migration | Use expand-contract: add new, dual-write, backfill, drop old, across multiple deploys |
-| `DOWN` block that does not actually restore data (drop → recreate) | Mark as forward-only with an explicit comment; remove false safety net |
-| `DOWN` block written but never executed against a real database | Test the `DOWN` in the PR; an untested rollback is not a rollback |
-| Migration filename renamed after it has been applied | Never rename; create a corrective migration instead if the intent is wrong |
-| Migration bundles multiple unrelated changes in one file | One logical change per file; separate timestamps, separate review |
-| No staging apply before production | Always apply to staging first; large-table locks only appear at scale |
-| FK added to a column with no covering index on the referencing side | Add an index on the FK column before or alongside the constraint |
-| Migrations applied through the transaction-mode pooler URL | Use a direct/session URL; the runner refuses the pooler endpoint |
-| Migrations run in the platform build or at app/worker boot | A manual or dispatched step, staging first |
-| Runner shares the runtime role and doesn't set `statement_timeout`/`lock_timeout` before `BEGIN` | A separate migration role, or a mandatory, tested session override |
-| No drift check in CI (schema changes without a migration can merge) | Regenerate in CI and fail on a diff; add a journal test |
-| Test harness rewrites migration SQL (e.g. strips `CONCURRENTLY`) to apply it | Register non-transactional steps; test the exact chain with the real runner |
+| `push` or `synchronize: true` against a shared or production database | Generated file, applied by the runner |
+| Rename done as drop plus add, or as a direct rename under live traffic | Expand-contract |
+| New code stops writing an old NOT NULL column that still exists | Drop the old NOT NULL first |
+| Postgres `CREATE INDEX` without `CONCURRENTLY` on a table user requests write to (not an empty one, or a new one the same migration creates, unless existing tables are attached to it as partitions) | Concurrent build outside a transaction (a partitioned table: build each partition's index concurrently, then attach them to an index created `ON ONLY` the parent) |
+| `CREATE INDEX CONCURRENTLY IF NOT EXISTS` | Check for INVALID indexes instead |
+| Large backfill inside a schema migration | Batched script |
+| No `lock_timeout`, or a long one | About 2 s, with retries |
+| Applied migration file edited or renamed | Restore it; add a corrective migration |
+| Down script that recreates a dropped column | Mark the file forward-only |
+| Foreign key with no index on the child column | Add the index |

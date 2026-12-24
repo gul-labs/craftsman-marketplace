@@ -1,195 +1,351 @@
 # Data Integrity
 
-The database is the last line of defense for your data's correctness. **DB-level constraints beat app-level checks because they hold even when your application is bypassed — by a migration script, a second service, a developer with psql, or a future code path that never called your validator.** An app validation that the DB doesn't also enforce is a promise you can't keep. Unique constraints, foreign keys, check constraints, and NOT NULL are not redundant with app logic — they are the guarantee that app logic is never the single gatekeeper.
+**A rule the database enforces holds for every writer: a second service, a script, a race between two
+requests.** An application check gives a friendlier error; it does not replace the rule. This file also
+covers what happens when rules were not enough: backups, audit log, retention and consent records.
 
-> **Scope split.** This file owns the *database-side* integrity story: constraints, FK strategies, constraint naming, transactions for multi-step writes, and the staged-backfill pattern for large tables. The *application-side* orchestration of those multi-step writes — ordering side effects, idempotency, compensating actions — is covered in **`craft-backend`** → `side-effects.md`. Schema design choices (types, nullability, column naming) that feed into these constraints belong to `schema.md`. The tooling mechanics of generating and applying migrations safely (including how to sequence staged steps) are in `migrations.md`. Access-pattern helpers that enforce tenant scope at the query layer are in `access-patterns.md`.
->
-> **See also:** `schema.md` (column types, nullability, naming) · `migrations.md` (generation + safe apply) · `access-patterns.md` (tenant-scoped query helpers) · `indexing.md` (index types, naming, EXPLAIN workflow)
+> **Scope split.** Types and nullability are `schema.md`. Generating and applying migrations is
+> `migrations.md`. Ordering emails, webhooks and payments around a transaction is `craft-backend` →
+> `side-effects.md`.
 
----
+Missing constraint names are at most one 🟢 finding for the whole schema.
+
+Writes inside one database that can half-finish, including an event row committed before an effect made only of
+database writes, are `non-atomic-write`. The order between a database write and an outside call is
+`craft-backend`'s, an event row committed before an effect that calls another service included.
 
 ## Contents
 
-- [Constraints belong at the database level](#constraints-belong-at-the-database-level)
-- [Foreign keys and on-delete strategy](#foreign-keys-and-on-delete-strategy)
-- [Constraint naming](#constraint-naming)
-- [Transactions for multi-step writes](#transactions-for-multi-step-writes)
+- [Integrity rules](#integrity-rules): database constraints, on-delete, naming, transactions, concurrent writes
 - [Staged backfills for large tables](#staged-backfills-for-large-tables)
+- [Backfill and NOT NULL recipes](#backfill-and-not-null-recipes)
 - [Backups and restore](#backups-and-restore)
+- [Audit log](#audit-log)
+- [Retention jobs](#retention-jobs)
+- [Consent records](#consent-records)
 - [Quick-reject checklist](#quick-reject-checklist)
 
 ---
 
-## Constraints belong at the database level
+## Integrity rules
 
-Every uniqueness invariant, range restriction, and null prohibition your domain requires must be expressed as a database constraint, not only as application-layer validation. Application checks improve UX and fail fast — they do not replace the DB guarantee.
+### Constraints belong at the database level
 
-**Unique.** A `UNIQUE` constraint on `(email)` or `(tenant_id, slug)` is atomic and race-free. Two concurrent inserts from two app servers both passing an application-layer "does this exist?" check before writing will race to a duplicate. The DB constraint does not race — one wins, one fails with a constraint error, and you handle it. An application-only check is an unclosed window.
+- **Unique.** Two requests can both see "not taken" and both insert. A unique constraint or unique index stops the
+  second; a lookup before the insert does not. Catch its error and show "already registered". An
+  identifier column (slug, handle, external id) with neither is reported even when nothing looks it up
+  yet, 🟢 `missing-unique-constraint`: duplicates can be stored, and a later lookup by it can then match two rows. An email column copied
+  from an auth provider that already enforces uniqueness is not reported.
+- **NOT NULL** for every value the domain requires.
+- **CHECK** for ranges and closed sets: `quantity > 0`, `ends_at >= starts_at`. An ORM enum is not a
+  database rule unless the generated SQL contains one, so read the migration.
 
-**Not null.** If the domain says a value is required, the column must be `NOT NULL`. A nullable column whose value is always expected is a promise the schema doesn't enforce. Every `if (value == null) throw` you write in the app is an admission that the DB hasn't said what it should.
+Where the browser writes directly to tables (Supabase), these constraints and the RLS policies are the
+only validation there is. A CHECK on length and range is worth more there than in a server-owned app.
 
-**Check constraints.** For bounded enumerations or ranges — `status IN ('pending', 'active', 'cancelled')`, `quantity > 0`, `end_date >= start_date` — express them as `CHECK` constraints. Dialect note: Postgres enforces `CHECK` constraints at write time; MySQL historically ignored them before 8.0.16 (verify your target). An ORM-level enum type is not a DB check constraint unless the ORM emits one — inspect the generated migration.
+### Foreign keys and on-delete strategy
 
-**Write the constraint first, add the UX validation second.** The constraint is the invariant. The app-level check is the friendly error message. Both belong; the order of importance is DB first.
+Without a foreign key, orphans pile up silently. Choose what happens on delete; it is a domain decision.
 
----
-
-## Foreign keys and on-delete strategy
-
-Declare foreign keys for every relationship the schema expresses. Without them, orphaned rows accumulate silently — a deleted user leaving invoices pointing at a missing user id, queries that must LEFT JOIN to paper over the gap, and data that becomes unsynchronized after migrations that don't clean up.
-
-**Choose the on-delete strategy intentionally** — it is a domain decision, not a default:
-
-| Strategy | When to use |
+| `ON DELETE` | Use when |
 | --- | --- |
-| `ON DELETE RESTRICT` | The child should never outlive the parent; a delete of the parent must be explicit. Use this as the safe default — it forces the caller to think. See Postgres dialect note below for the check-timing difference between RESTRICT and NO ACTION. |
-| `ON DELETE NO ACTION` | Functionally identical to RESTRICT in virtually all practical cases. See Postgres dialect note below. |
-| `ON DELETE CASCADE` | Child rows are meaningless without the parent and should be removed atomically with it (e.g. `order_items` when an `order` is deleted). Use with care: a cascade on a large table can produce a very long-running transaction with significant write amplification, WAL growth, and potential autovacuum disruption on large child tables. |
-| `ON DELETE SET NULL` | The child can exist without the parent but the relationship should be severed (e.g. `created_by` on a content row when the creating user is deleted). Requires the FK column to be nullable. |
-| `ON DELETE SET DEFAULT` | Rare; the child falls back to a sentinel value. Supported by Postgres, not all dialects. |
+| `RESTRICT` or `NO ACTION` | Default. The parent cannot go while children exist, so someone has to decide |
+| `CASCADE` | The child means nothing alone: `order_items` of an `order`, a user's sessions. On a large child table the delete is long and heavy, so remove the children in batches first |
+| `SET NULL` | The child survives without the link: `created_by` on a shared document. The column must be nullable |
 
-**Soft-delete complicates FK enforcement.** If the referenced table uses soft deletes (a `deleted_at` column), a FK doesn't distinguish a live row from a soft-deleted one. You end up with live child rows pointing at logically-deleted parents, and queries that must filter `deleted_at IS NULL` on every join. Options, in order of preference: (1) enforce hard deletes for parent records and let `CASCADE` clean children; (2) add an application-level check before soft-deleting a parent that has live children; (3) accept the soft-delete leak and filter consistently (the `access-patterns.md` helper must cover this). This is a domain judgment — name it explicitly in the schema decision.
+`NO ACTION` differs from `RESTRICT` only in timing, and only `NO ACTION` can be deferred to commit, when
+declared `DEFERRABLE`.
 
-**MVP default for soft-delete cascade:** For most MVPs, use application-level cascade — delete or soft-delete child rows in code before soft-deleting the parent. This is simpler to debug (the sequence of deletes is visible in application logs and traces), easier to audit (no hidden DB triggers firing), and straightforward to test. DB-level triggers for cascade soft-delete add correctness but are harder to introspect and debug when something goes wrong. Reach for trigger-based cascades only when you have confirmed they are needed and you have the observability to debug them.
+**When a person's account is deleted,** give each table one of three outcomes and enforce it here:
 
-**Postgres dialect note.** In Postgres, both RESTRICT and NO ACTION block the delete in virtually all practical scenarios. The technical difference is that RESTRICT checks immediately (before row-level triggers), while NO ACTION checks at the end of the statement (after row-level triggers). Neither is transaction-deferred unless you also declare `DEFERRABLE`. Do not conflate NO ACTION with deferred constraints. When using deferred constraints (`DEFERRABLE INITIALLY DEFERRED`) you can swap rows referencing each other within a transaction — useful for reordering operations but a footgun if misapplied. Declare deferrable only when you need it.
+- **Delete** what only they used (sessions, drafts, preferences): `CASCADE`.
+- **Anonymize** what others still need (comments, shared documents): `SET NULL` on the author, and clear
+  identifying text in the same transaction.
+- **Keep** what the business must retain (orders, invoices, audit rows): `RESTRICT` on the user row, or a
+  link that is set to NULL with the needed facts copied onto the record. Strip personal fields that the
+  record does not need.
 
----
+`ON DELETE CASCADE` from `users` into orders, invoices, payments or audit rows is 🔴: one account
+deletion erases the books.
 
-## Constraint naming
-
-Name every constraint explicitly. When a constraint violation surfaces in logs, an unnamed constraint yields `"23505"` or `"$1"` — an explicit name yields `"uq_users_email"` or `"chk_orders_quantity_positive"`, pointing directly to the problem.
-
-**Naming convention.** Pick one and apply it across the entire schema — the exact scheme matters less than consistency. A common pattern:
-
-```
-{type}_{table}_{columns}
-```
-
-Where `{type}` is one of:
-
-| Prefix | Constraint type |
-| --- | --- |
-| `pk_` | Primary key |
-| `uq_` | Unique |
-| `fk_` | Foreign key |
-| `chk_` | Check |
-
-Index naming follows the same `{type}_{table}_{columns}` convention — see `indexing.md`.
-
-Examples:
+**Make cross-tenant links impossible** with a composite key:
 
 ```sql
--- Postgres / SQL syntax (adapt to your ORM's constraint-naming API)
-CONSTRAINT uq_users_email UNIQUE (email)
-CONSTRAINT uq_workspaces_slug UNIQUE (workspace_id, slug)
-CONSTRAINT fk_invoices_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE RESTRICT
-CONSTRAINT chk_orders_quantity_positive CHECK (quantity > 0)
+-- Postgres 15+ for the column list after SET NULL
+ALTER TABLE clients ADD CONSTRAINT uq_clients_tenant_id UNIQUE (tenant_id, id);
+ALTER TABLE invoices ADD CONSTRAINT fk_invoices_client
+  FOREIGN KEY (tenant_id, client_id) REFERENCES clients (tenant_id, id)
+  ON DELETE SET NULL (client_id);
 ```
 
-In ORM-generated migrations (e.g. Drizzle, Prisma, Knex), verify the emitted SQL names the constraint — some ORMs auto-generate opaque names. If yours does, pass the name explicitly via the ORM's constraint API or override in the raw migration. Read the generated migration before applying it.
+**With soft delete,** a foreign key cannot tell a live parent from a deleted one. By default,
+soft-delete the children in application code, in the same transaction as the parent. It is visible in
+logs and easy to test. Use a trigger only when several writers must share the rule.
 
----
+### Constraint naming
 
-## Transactions for multi-step writes
+Generated names such as `users_email_key` are usable. Name a constraint explicitly when code matches on
+it or a later migration will change it. A common form is `{pk|uq|fk|chk}_{table}_{columns}`. Follow the
+repo's own pattern.
 
-Any write that spans more than one table — or more than one row in a way that must stay consistent — must be wrapped in a transaction. Without a transaction, a failure between two writes leaves the DB in a half-updated state that no application code can fully recover from.
+### Transactions for multi-step writes
 
-**The rule is simple:** if a second write depends on the first, they are one logical operation. One transaction, one commit or one rollback.
+If a second write depends on the first, they commit together or not at all.
 
 ```ts
-// Drizzle (through the repo's bounded transaction helper)
-await withTransaction(async (tx) => {
-  const [order] = await tx.insert(orders).values(orderData).returning();
-  await tx.insert(orderItems).values(items.map(i => ({ ...i, orderId: order.id })));
-  await tx.update(inventory).set({ reserved: sql`reserved + ${qty}` }).where(...);
-  // All three writes commit together or none do.
-});
+// Drizzle 0.45, node-postgres
+await db.transaction(async (tx) => {
+  const [order] = await tx.insert(orders).values(orderData).returning({ id: orders.id })
+  await tx.insert(orderItems).values(items.map((i) => ({ ...i, orderId: order.id })))
+})
 ```
 
-**Route every transaction through the repo's transaction helper** (`connection-pooling.md` → "The transaction helper"): it bounds the whole transaction with a deadline, destroys a client that failed mid-transaction so it is never reused, and rethrows the original error rather than the rollback failure. A raw `db.transaction(...)` scattered through services gets none of that.
+- **Use only `tx` inside the callback.** A call on `db` runs outside the transaction, and with a pool of
+  one connection it waits for itself until it times out.
+- **No HTTP, email, storage or model calls inside.** They hold locks and a connection while they wait,
+  and they cannot be rolled back. Do them after commit: `craft-backend` → `side-effects.md`.
+- **`supabase-js` has no transactions.** Two `.insert()` calls in a row can half-finish. Put them in one
+  Postgres function and call it with `.rpc()`: a function call is one transaction. Prefer the default
+  `security invoker`, so RLS still applies.
+- **For a project that adopted the profile,** every transaction goes through the helper in
+  `connection-pooling.md` "The transaction helper". Elsewhere the ORM's transaction function is fine while the
+  callback lets every statement error reach it: one that catches a failed statement and returns is told
+  "committed" after Postgres rolled everything back (tested on Drizzle). Drizzle on a `pg` pool that sets
+  `query_timeout` also needs the checkout sample in the same section.
 
-**Scope transactions tightly.** A transaction that holds a write lock while making an HTTP call to a third-party service will block concurrent writers for the duration of that HTTP round-trip, or longer. Do external I/O (email, webhook, payment gateway) *outside* the transaction — after commit — or use the outbox pattern. The application-side ordering of these side effects (outbox, compensating actions, idempotency keys) is the domain of **`craft-backend`** → `side-effects.md`.
+### Concurrent writes and duplicate events
 
-**Isolation levels.** Defaults differ by engine — Postgres uses `READ COMMITTED`; MySQL/InnoDB uses `REPEATABLE READ`; SQLite is effectively serializable for writes. Don't assume a default — verify against your dialect.
+**Read, decide, then write loses updates.** For one row, put the condition in the write:
 
-Postgres `REPEATABLE READ` gives snapshot isolation: it prevents phantom reads (stronger than the SQL standard requires) but still allows write skew — two transactions can each read a consistent snapshot, both pass a check, and both write, producing a result neither would have allowed serially. For operations where that's not acceptable — a read-then-write like "decrement stock if quantity holds" — use `SERIALIZABLE`, which Postgres implements via SSI (serializable snapshot isolation) and gives true serializable correctness, not just phantom prevention. Under contention, retry the whole transaction for `40001` (serialization) or `40P01` (deadlock) at most three times with jittered backoff. Never auto-retry `57014`, a connection error on a non-idempotent call, or an unknown COMMIT outcome; see `connection-pooling.md` → "Health, errors, and retries".
+```sql
+UPDATE products SET stock = stock - $1
+WHERE  id = $2 AND $1 > 0 AND stock >= $1
+RETURNING stock;            -- no row back: not enough stock, or a bad quantity
+```
 
-**MySQL/InnoDB note:** `REPEATABLE READ` there uses MVCC for consistent non-locking reads (a snapshot as of transaction start), and additionally applies gap locks on index ranges for locking reads/DML to block concurrent inserts that would otherwise create phantoms in those ranges — a different mechanism from Postgres's snapshot isolation, so don't carry Postgres assumptions across dialects.
+Without `$1 > 0`, a quantity of -3 adds stock. Reject it in the input check too.
 
-**Savepoints.** Postgres (and some other engines) supports `SAVEPOINT` for nested partial rollbacks within a transaction. Useful for retry loops within a transaction body, but complex to reason about — prefer flat transactions and let the outer transaction roll back cleanly.
+The same goes for counters and balances: `SET credits = credits - 1`, not a value computed in
+JavaScript. For a rule that spans rows, lock the parent first (`SELECT … FOR UPDATE`), or use
+`SERIALIZABLE`. That level fails some transactions by design with `40001`, so use it only with a
+retry of the whole transaction. A starting default is three attempts with a random pause. The parent
+lock relies on the default `READ COMMITTED`. Postgres `REPEATABLE READ` does not protect a cross-row
+rule: two transactions can each clear the check on their own snapshot and both write (write skew).
+
+**Payment providers and queues deliver the same event more than once.** Record the id under a unique
+key, in the same transaction as the effect (or store the whole event for a worker that marks each
+row done together with its effect):
+
+```sql
+CREATE TABLE processed_events (
+  provider     TEXT NOT NULL,
+  event_id     TEXT NOT NULL,
+  received_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (provider, event_id)
+);
+INSERT INTO processed_events (provider, event_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING RETURNING event_id;   -- no row back means already handled
+```
+
+If a duplicate would grant credits, ship twice or charge twice, a missing unique key is 🔴. A repeat
+that only adds a second record (a chore done twice) is 🟡, class `side-effect-no-idempotency`. For a direct
+client write or `rpc()` that moves no money, credits or stock, report the repeat only where it is likely: no
+pending guard, two people acting on one record, or a client that retries by itself. An insert that could
+repeat only after a lost reply is not a finding. The handler's
+own logic is `craft-backend`, and in an audit with that skill the event id's missing key is part of its
+finding too (owner table, findings format): name it under "Seen outside this domain".
 
 ---
 
 ## Staged backfills for large tables
 
-**Dialect note.** The exact mechanics depend on your dialect — the pattern below is Postgres. MySQL and SQLite have different locking and constraint-validation behaviors; verify your dialect's equivalent before following these steps.
+Adding a column, filling it and adding the rule in one migration holds an `ACCESS EXCLUSIVE` lock for the
+whole run, so the table is down for reads and writes. If it fails, Postgres rolls everything back and
+you start again. MySQL commits each DDL statement, so there you really are left half-migrated.
 
-Never combine a schema change and a data backfill in a single migration when the affected table is large. A migration that ALTERs a column, backfills millions of rows, and then adds a constraint in one block will:
+Tables under roughly 100,000 rows usually finish in well under a second; one migration is fine there.
+That number is a Craftsman starting default, so time it on a copy of your data.
 
-1. Hold an `ACCESS EXCLUSIVE` lock (Postgres) or equivalent for the entire duration on the target table — blocking reads *and* writes.
-2. Fail mid-way with no clean recovery path if the data set is large — you're stuck with a partially-filled column, an aborted migration, and a table in an indeterminate state.
-
-**The staged pattern:**
-
-| Stage | What happens | Why |
+| Stage | Postgres | Notes |
 | --- | --- | --- |
-| **1. Add column nullable, no default** | `ALTER TABLE t ADD COLUMN new_col TEXT` | Schema-only, instant — acquires a brief lock, holds it for microseconds in Postgres with `ADD COLUMN`. No data written. |
-| **2. Backfill in batches** | `UPDATE t SET new_col = ... WHERE id IN (SELECT id FROM t WHERE new_col IS NULL ORDER BY id LIMIT 1000)` | Run outside a migration, in a script or a background job. Work in chunks with a keyset so each batch is a small transaction. Postgres does not support `UPDATE ... LIMIT` directly; use a CTE or subquery to select the target rows by primary key. On Postgres, this avoids lock contention; on busy tables, add a sleep between batches or use `pg_sleep`. |
-| **3. Add the NOT NULL constraint (or unique/check)** | **Preferred path (all supported Postgres versions):** `ALTER TABLE t ADD CONSTRAINT chk_t_new_col_not_null CHECK (new_col IS NOT NULL) NOT VALID;` in one migration, then `ALTER TABLE t VALIDATE CONSTRAINT chk_t_new_col_not_null;` in the next. `VALIDATE CONSTRAINT` only holds a `SHARE UPDATE EXCLUSIVE` lock (non-blocking for reads and normal DML). Once the CHECK constraint is validated, `ALTER TABLE t ALTER COLUMN new_col SET NOT NULL;` can be run — Postgres recognises the existing valid check and skips the full table scan, taking only a brief `ACCESS EXCLUSIVE` lock. **Direct `SET NOT NULL` without a prior valid CHECK** takes an `ACCESS EXCLUSIVE` lock *and* scans the entire table to verify no nulls — avoid on large tables. The `NOT VALID` + `VALIDATE` split is the safe path (requires Postgres 9.2+). Know your version. | A separate migration run after the backfill is complete. |
-| **4. Remove the old column (if replacing one)** | `ALTER TABLE t DROP COLUMN old_col` | A final migration after confidence in the new column. |
+| **1. Add** | `ALTER TABLE t ADD COLUMN new_col TEXT` | Instant. A constant default is instant too (Postgres 11 or later). A volatile default such as `gen_random_uuid()` or `clock_timestamp()` rewrites the table |
+| **2. Backfill** | Batches in a script, not in a migration | Below |
+| **3. Constrain** | Validate in a separate step | Below |
+| **4. Drop the old column** | `ALTER TABLE t DROP COLUMN old_col` | Only when no running code uses it: `migrations.md` "Expand-contract for breaking changes" |
 
-**Postgres:** `ADD COLUMN` with a `DEFAULT` that is a constant became non-rewriting in Postgres 11+ — it only updates the catalog, not the rows. That makes Stage 1 fast. But `ADD COLUMN ... DEFAULT <volatile_expression>` (e.g. `clock_timestamp()`, `gen_random_uuid()`) still rewrites the table. Note: `NOW()` / `transaction_timestamp()` is classified as *stable* (not volatile) and does not trigger a rewrite; `clock_timestamp()` is the canonical volatile example because it returns a different value on every call within a transaction. Immutable expressions may be treated as constants by the planner, but when in doubt, verify with `EXPLAIN` or test on a copy of production data. Know which case you're in before deciding the stage is "cheap."
+---
 
-**Postgres:** For very high-traffic tables, use `ALTER TABLE ... ADD CONSTRAINT ... NOT VALID` even for foreign keys — it skips checking existing rows (which would take a long lock) and defers that to `VALIDATE CONSTRAINT`, which only holds a `SHARE UPDATE EXCLUSIVE` lock, which does not block reads or normal DML writes — only concurrent DDL and VACUUM FULL are blocked.
+## Backfill and NOT NULL recipes
 
-**Each stage is its own migration file.** The backfill script (Stage 2) is not a migration — it's a data operation. Put it in a `scripts/` directory, make it idempotent (`WHERE new_col IS NULL`), and run it separately with monitoring. Never embed a `UPDATE ... WHERE true` over a multi-million-row table inside a migration block.
+**Backfill.** Each batch is its own short transaction. Exclude rows whose computed value would still be
+NULL; otherwise they match again every time and the loop never ends:
+
+```sql
+-- Postgres. Repeat until the inner SELECT finds no rows, with a short pause between batches.
+UPDATE t SET new_col = lower(old_col)
+WHERE  id IN (SELECT id FROM t
+              WHERE new_col IS NULL AND old_col IS NOT NULL
+              ORDER BY id LIMIT 5000)
+  AND  new_col IS NULL;
+```
+
+The repeated `new_col IS NULL` matters: without it, a batch that waited for the app's write to the same
+row overwrites the new value with the old one.
+
+On very large tables also remember the last id (`AND id > $last_id`), so each batch does not re-read the
+finished part. Rows whose source was NULL are still empty. Decide their value before the next stage, or
+validation fails.
+
+**Add NOT NULL without a long lock:**
+
+```sql
+-- Postgres 18+
+ALTER TABLE t ADD CONSTRAINT t_new_col_nn NOT NULL new_col NOT VALID;
+ALTER TABLE t VALIDATE CONSTRAINT t_new_col_nn;         -- separate migration, applied in a later run
+
+-- Postgres 17 and older
+ALTER TABLE t ADD CONSTRAINT chk_t_new_col CHECK (new_col IS NOT NULL) NOT VALID;
+ALTER TABLE t VALIDATE CONSTRAINT chk_t_new_col;        -- separate migration, applied in a later run
+ALTER TABLE t ALTER COLUMN new_col SET NOT NULL;        -- uses the valid CHECK, no table scan
+ALTER TABLE t DROP CONSTRAINT chk_t_new_col;
+```
+
+`NOT VALID` skips existing rows but checks new ones. `VALIDATE` scans without blocking reads or writes.
+Use the same two steps for foreign keys and other CHECKs on busy tables. A `NOT VALID` with no later
+`VALIDATE` leaves old rows unchecked.
+
+**Unsure whether an `ALTER TABLE` rewrites the table?** Run it on a copy and compare
+`pg_relation_filenode('t')` before and after. A changed value means a rewrite.
 
 ---
 
 ## Backups and restore
 
-Constraints and transactions protect data *while the system is running correctly*. Backups are the
-last line of defense when it isn't — a bad migration, a bug that mass-deletes rows, a compromised
-credential. This plugin's whole premise is preventing data loss; a repo with perfect constraints and
-no tested restore path is still one incident away from losing everything.
+Constraints protect data while the system works. Backups are for the bad migration, the bug that deletes
+rows and the stolen credential. Most of this cannot be seen in a repo: what the repo does not state
+joins the one dashboard-settings finding (`SKILL.md`, checklist), and the user looks at the provider's
+dashboard.
 
-- **Confirm managed-provider backups are actually enabled**, not just available. Most managed
-  Postgres (RDS, Supabase, Neon, Render) enables automated backups by default, but plans and
-  configurations vary — check the dashboard, don't assume. Confirm the retention window (7 days? 30?)
-  matches how long you'd realistically need to notice and recover from a problem.
-- **Enable PITR (point-in-time recovery)** where the provider offers it. Daily snapshots only let you
-  restore to a snapshot boundary; PITR lets you restore to the minute before a bad migration ran or a
-  bug started deleting rows — the difference between losing a day of data and losing minutes.
-- **A restore that has never been tested is a hope, not a backup.** Actually run a restore at least
-  once — into a scratch environment, not production — and confirm the data comes back and the app can
-  connect to it. Backups silently fail (storage quota, credential rotation, a schema change the backup
-  tool doesn't handle) far more often than anyone expects, and you only find out at restore time if
-  you never rehearse it.
-- **`pg_dump` on a cron is a floor, not a strategy, for growing data.** It's fine for a small DB early
-  on, but it has no PITR granularity, gets slower and heavier as the table grows, and is easy to let
-  silently rot (a failing cron job with no alert is worse than no backup, because it creates false
-  confidence). Move to the provider's managed backup + PITR path once the data matters enough that
-  losing a day of it would hurt.
+| Record | What good looks like |
+| --- | --- |
+| Provider, project and **plan** | Paid plans usually include automated backups; free plans often do not. Supabase Free has none (verified 2026-12: Pro keeps 7 days of daily backups, and point-in-time recovery is an add-on). Check your provider's page |
+| Automated backups on, and how far back | Long enough to notice a problem: at least 7 days |
+| Point-in-time recovery | On, once losing a day of data would hurt. A daily snapshot loses up to a day |
+| **Uploaded files** | Covered separately. Supabase database backups never include Storage files |
+| Where copies live | At least one outside the project. Deleting a Supabase project deletes its backups |
+| Date of the last **test restore** | Done once into a scratch project, with the app connected to it. An untested backup may not work |
+
+**Severity.** 🔴 when the evidence shows real user data on a plan with no backups and no export job. 🟡
+when the repo gives a reason to doubt that backups run. A state the repo cannot show, an untried restore
+included, goes in the one dashboard-settings finding.
+
+**Free plan with real users:** upgrade, or schedule a dump to storage outside the project, encrypted, with
+an alert when the job fails. A silent broken job is worse than none, because everyone relies on it.
+
+**Before a risky migration,** note the restore point first.
+
+---
+
+## Audit log
+
+Add one when someone will have to answer "who changed this?": admin actions, permission changes, money,
+data exports. It is not needed on every MVP.
+
+```sql
+CREATE TABLE audit_events (
+  id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  occurred_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  tenant_id       UUID NOT NULL,
+  actor_id        UUID,                         -- NULL for system jobs
+  action          TEXT NOT NULL,                -- 'invoice.void'
+  target_type     TEXT NOT NULL,
+  target_id       TEXT NOT NULL,
+  changed_fields  TEXT[] NOT NULL DEFAULT '{}', -- names, not values
+  request_id      TEXT
+);
+REVOKE ALL ON audit_events FROM PUBLIC, app_runtime;  -- default grants may have given more
+GRANT INSERT, SELECT ON audit_events TO app_runtime;  -- no UPDATE, no DELETE
+-- must return no rows; each row is a role the app is, or can switch to, that can still change the log
+-- or owns the table (an owner can grant the rights back to itself, or drop the table)
+-- (the schema's owner can drop the table too, and this query does not look for it)
+SELECT rolname FROM pg_roles
+WHERE  pg_has_role('app_runtime', oid, 'MEMBER')
+  AND (oid = (SELECT relowner FROM pg_class WHERE oid = 'audit_events'::regclass)
+    OR has_table_privilege(oid, 'audit_events', 'UPDATE, DELETE, TRUNCATE')
+    OR has_any_column_privilege(oid, 'audit_events', 'UPDATE'));
+```
+
+- **Write it in the same transaction as the change,** so neither exists without the other.
+- **Store ids and field names, not copies of personal data,** or the log becomes the place where deleted
+  people live on.
+- **Append-only for the app's role.** A separate role runs the retention job.
+
+---
+
+## Retention jobs
+
+Data that is never deleted grows without limit, and a "deleted" row that is only hidden is still there.
+Look for a scheduled job (`pg_cron`, a platform cron, a queue schedule) that removes soft-deleted rows,
+expired sessions and tokens, old events and logs. How long each kind may be kept is a decision for the
+owner, and its legal side is `craft-compliance`.
+
+```sql
+-- Postgres. Repeat until it deletes 0 rows. Needs an index on occurred_at.
+DELETE FROM events
+WHERE  id IN (SELECT id FROM events
+              WHERE occurred_at < now() - interval '90 days'
+              ORDER BY occurred_at LIMIT 5000);
+```
+
+- **Delete in batches.** One huge delete holds locks and bloats the table. For very large event tables,
+  partition by month and drop old partitions.
+- **Include children, files and copies:** uploads in object storage, search indexes, embeddings.
+- **Alert when the job stops.** A job that died months ago looks the same as one that works.
+- **Backups expire on their own schedule.** Deleted rows stay in them until then.
+
+A gap is a DB finding when it has its own consequence: the job is missing although the code relies on
+it, or a table will fill the disk. When the only problem is how long data is kept, name it under "Seen
+outside this domain" for `craft-compliance`.
+
+---
+
+## Consent records
+
+If the product stores consent on the server (cookies, marketing email, terms), a boolean on the user row cannot show
+what was agreed or when: 🟡 with no date at all, 🟢 when dated columns are overwritten by a later choice.
+Store events, and never overwrite them:
+
+```sql
+CREATE TABLE consent_events (
+  id                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  subject_id        UUID NOT NULL,
+  purpose           TEXT NOT NULL,        -- 'marketing_email'
+  granted           BOOLEAN NOT NULL,     -- a withdrawal is a new row with false
+  document_version  TEXT NOT NULL,        -- which wording was shown
+  method            TEXT NOT NULL,        -- 'signup_form'
+  occurred_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- current state
+SELECT DISTINCT ON (subject_id, purpose) subject_id, purpose, granted
+FROM   consent_events ORDER BY subject_id, purpose, occurred_at DESC, id DESC;
+```
+
+Whether consent is needed and what the wording must say is `craft-compliance`. Checking it before a send
+is `craft-backend`.
 
 ---
 
 ## Quick-reject checklist
 
-Flag with `file:line` and the fix:
-
 | Pattern | Fix |
 | --- | --- |
-| Uniqueness enforced only with an app-layer `findFirst` check before insert | Add a `UNIQUE` constraint; the app check is a UX complement, not the invariant |
-| Nullable column whose value is always expected | Make it `NOT NULL`; the nullable column is a false promise |
-| Enum-like column with no `CHECK` constraint | Add a `CHECK (col IN (...))` constraint; verify the dialect actually enforces it |
-| FK relationship modeled with only an integer column, no `FOREIGN KEY` | Add the FK declaration with an explicit `ON DELETE` strategy |
-| `ON DELETE CASCADE` on a large child table with no mention of lock impact | Document the lock/cascade risk; consider `RESTRICT` + application-level cleanup |
-| FK or check constraint with no explicit name (auto-generated opaque name) | Name the constraint: `{type}_{table}_{columns}` convention |
-| ORM-generated migration with unnamed/opaque constraint names | Override via the ORM's constraint API or edit the migration SQL before applying |
-| Multi-table write with no transaction wrapper | Wrap in a transaction; commit or roll back as a unit |
-| HTTP/external I/O call inside a transaction | Move I/O after commit; use outbox or compensating action (`craft-backend` → `side-effects.md`) |
-| Migration that adds a column, backfills rows, and adds a NOT NULL in one block | Split into staged migrations: add nullable → backfill in batches → add constraint |
-| Backfill `UPDATE ... SET ... WHERE true` inside a migration on a large table | Move to a separate batched script (`scripts/`); make it idempotent; run monitored |
-| `ALTER TABLE ADD CONSTRAINT ... NOT VALID` missing a follow-up `VALIDATE CONSTRAINT` | The constraint is not enforced on existing rows — add the validate step in the next migration |
-| Soft-delete on parent table with no strategy for live child rows | Document the chosen approach in this file's FK decision comment (or as an inline schema comment) — `schema.md` owns type/naming choices, `integrity.md` owns FK + soft-delete strategy. |
+| Uniqueness checked only by a lookup before insert (not an email the auth provider already keeps unique) | Unique constraint; handle its error |
+| Stock, credits or balance computed in code, then saved | Conditional `UPDATE` |
+| Webhook handler with no unique event id | Unique key, inserted with the effect |
+| `CASCADE` from users into orders, invoices or audit rows | `RESTRICT`, or anonymize and keep |
+| Dependent writes with no transaction | One transaction, or one `.rpc()` function |
+| Network call inside a transaction | After commit, through an outbox |
+| Add, backfill and constrain a large table in one migration | Three stages |
+| Backfill predicate that can match the same row forever | Exclude rows whose result stays NULL |
+| `NOT VALID` with no later `VALIDATE` | Add the validate migration |
+| Audit rows the app can update or delete | `REVOKE UPDATE, DELETE, TRUNCATE` from the app's role, `PUBLIC` and any role it belongs to; granting INSERT and SELECT removes nothing. A role that owns the table can grant them back to itself, so have another role own it where the log must hold up as evidence |

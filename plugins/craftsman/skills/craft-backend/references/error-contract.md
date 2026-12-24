@@ -1,244 +1,279 @@
 # Error Contract
 
-Every API error that reaches a client is a contract the frontend team depends on — it must have a stable shape, a machine-readable code, and a human message, and it must never expose stack traces, ORM errors, or internal identifiers. **One consistent typed error envelope: a stable `code`, a human `message`, and nothing more.** The failure mode of skipping this is a frontend that `switch`es on HTTP status alone and breaks the moment you add nuance, or worse, an unhandled exception that leaks a full stack trace with file paths and dependency versions to anyone who reads the network tab.
+Every error that reaches a client has one stable shape: a machine-readable `code`, a human `message`,
+and nothing internal. Without it the frontend branches on guesswork, a mistyped form looks like a
+server crash, and an unhandled exception shows strangers your file paths and table names.
 
-> **Scope split.** This file owns the *shape and mapping* of error envelopes: the typed code registry, the exception-to-envelope mapping, status-code discipline, and what is safe to serialize. Capturing the *internal detail* that cannot go to clients — stack traces, DB error messages, upstream API failures — belongs to **`craft-observability`** → `sentry.md` and `logging.md`; log and report there, then return the safe envelope here. Input that never should have reached the handler in the first place belongs to `validation.md`; the route structure that wraps these patterns is in `api-design.md`. The client decoding these codes and reacting to them is covered in **`craft-frontend`** → `data-fetching.md`. IDOR and authorization status-code conventions (the 403-vs-404 choice for resources hidden from a given user) are deferred to **`craft-security`** → `authz.md`.
-
----
+> **Scope split.** This file owns the shape of the error body, the code registry, status codes and the
+> mapping from exceptions to responses. Capturing the internal detail belongs to
+> **`craft-observability`** → `sentry.md` and `logging.md`. Whether a hidden record answers 403 or 404
+> is decided in **`craft-security`** → `authz.md`. The client side is **`craft-frontend`** →
+> `data-fetching.md`.
 
 ## Contents
 
-- [The envelope shape](#the-envelope-shape)
-- [The error code registry](#the-error-code-registry)
-- [Status-code discipline](#status-code-discipline)
-- [Mapping exceptions to envelopes](#mapping-exceptions-to-envelopes)
-- [The global error handler](#the-global-error-handler)
+- [The envelope](#the-envelope)
+- [The default envelope](#the-default-envelope)
+- [The code registry](#the-code-registry)
+- [Status codes](#status-codes)
+- [Mapping exceptions to responses](#mapping-exceptions-to-responses)
+- [Where the handler is registered](#where-the-handler-is-registered)
+- [The framework's own refusals](#the-frameworks-own-refusals)
 - [What must not reach the client](#what-must-not-reach-the-client)
-- [Validation errors](#validation-errors)
 - [Quick-reject checklist](#quick-reject-checklist)
 
----
+## The envelope
 
-## The envelope shape
+First find the shape the project already returns, and extend it. A second shape is worse than an
+imperfect first one. These are contracts already, so check that they are consistent and safe instead of
+asking for a rewrite:
 
-Pick one shape and never deviate. The frontend imports the type and `switch`es on `code` — any variation in shape is a breaking change.
+- RFC 9457 `application/problem+json` (`type`, `title`, `status`, `detail`).
+- FastAPI's `{"detail": …}`, with 422 for invalid input.
+- tRPC and GraphQL error objects.
+
+If the project publishes an OpenAPI document, check that its error responses are described there too.
+
+## The default envelope
+
+For a project with no shape, use this one. The body is always `{ error: ApiError }` on failure.
 
 ```ts
-// Canonical envelope — define this once, export it, import everywhere
+// TypeScript, any framework: define once, import everywhere
+export interface ValidationIssue {
+  field: string;   // "address.postalCode", "items[0].quantity"
+  message: string; // "Must be a positive integer"
+}
 export interface ApiError {
-  code: string;       // stable machine-readable string e.g. "INVOICE_NOT_FOUND"
-  message: string;    // human-readable, safe to display
-  status: number;     // mirrors the HTTP status; convenient for client switch/match
-  details?: ValidationIssue[];  // optional, only for validation errors (field-level messages)
-                                // never a stack trace, never an ORM error string
-                                // consumers: import ValidationIssue from the same module; the type is
-                                // only populated for VALIDATION_FAILED — all other codes omit details
+  code: string;    // stable, from the registry below
+  message: string; // written by you, safe to display
+  status: number;  // mirrors the HTTP status
+  details?: ValidationIssue[]; // only with VALIDATION_FAILED
 }
 ```
 
-The response body is always `{ error: ApiError }` on failure — never a bare string, never a bare `{ message }` on some routes and a different shape on others. The HTTP status code and the envelope travel together; neither replaces the other. Clients should primarily branch on `error.code` because it carries intent; the status code provides the coarse HTTP contract for middleware and load-balancer health checks.
+## The code registry
 
-Discover the repo's existing envelope before introducing one. If a shape already exists, extend it. A second shape is worse than an imperfect first one.
-
----
-
-## The error code registry
-
-Codes are the part of the contract the frontend can check against at compile time (if you export the union) and `switch` on at runtime without parsing a string message.
-
-Rules:
-- **SCREAMING_SNAKE_CASE**, namespaced by domain: `INVOICE_NOT_FOUND`, `AUTH_TOKEN_EXPIRED`, `PAYMENT_INSUFFICIENT_FUNDS`.
-- **Codes are additive, never renamed.** Renaming a code that client code already handles is a breaking change. Add a new code; deprecate the old one slowly if needed.
-- **One code per distinct recoverable state the client should handle differently.** Don't invent `INVOICE_ERROR` as a catch-all — the client can't do anything useful with it. Do invent `INVOICE_NOT_FOUND` vs `INVOICE_ALREADY_PAID` if the UI reacts differently to each.
-- **Keep a canonical list in one place** — a TypeScript union, an enum, or a plain constant object. That file is the contract; it should be reviewable in one screen.
+Keep every code in one file. Codes are added, not renamed, because a rename breaks clients that handle
+the old one. Add a separate code only where the client should react differently.
 
 ```ts
-// Example registry — discover or create the canonical location in the repo
+// TypeScript: the registry
 export const ErrorCode = {
-  // Auth
-  AUTH_MISSING:            "AUTH_MISSING",
-  AUTH_TOKEN_EXPIRED:      "AUTH_TOKEN_EXPIRED",
-  AUTH_FORBIDDEN:          "AUTH_FORBIDDEN",
-
-  // Resources
-  NOT_FOUND:               "NOT_FOUND",
-  CONFLICT:                "CONFLICT",
-
-  // Input
-  VALIDATION_FAILED:       "VALIDATION_FAILED",
-
-  // Integrations / external
-  UPSTREAM_UNAVAILABLE:    "UPSTREAM_UNAVAILABLE",
-
-  // Catch-all for genuinely unexpected paths
-  INTERNAL_ERROR:          "INTERNAL_ERROR",
+  AUTH_MISSING: "AUTH_MISSING",
+  AUTH_FORBIDDEN: "AUTH_FORBIDDEN",
+  NOT_FOUND: "NOT_FOUND",
+  CONFLICT: "CONFLICT",
+  VALIDATION_FAILED: "VALIDATION_FAILED",
+  RATE_LIMITED: "RATE_LIMITED",
+  IDEMPOTENCY_KEY_REUSED: "IDEMPOTENCY_KEY_REUSED",
+  REQUEST_IN_PROGRESS: "REQUEST_IN_PROGRESS",
+  PAYMENT_DECLINED: "PAYMENT_DECLINED",
+  UPSTREAM_UNAVAILABLE: "UPSTREAM_UNAVAILABLE",
+  INTERNAL_ERROR: "INTERNAL_ERROR", // the only catch-all; always paired with an internal log
 } as const;
-
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 ```
 
-`INTERNAL_ERROR` is the *only* catch-all, and it must be paired with internal logging — never with a revealing message.
+## Status codes
 
----
+The status class (2xx, 4xx, 5xx) drives retries, caching and alerts, so a wrong class has effects beyond
+the client. These are the choices that go wrong most often:
 
-## Status-code discipline
+| Situation | Status |
+| --- | --- |
+| Created a resource | `201`, ideally with `Location` |
+| Accepted, still processing | `202` |
+| Not signed in | `401` |
+| Signed in, not allowed | `403`, or `404` where the API hides existence (`craft-security` → `authz.md`) |
+| Invalid input, malformed JSON | `400`. Accept `422` where the framework uses it, if it is the same everywhere |
+| Duplicate, already paid, version mismatch | `409` |
+| Idempotency key reused with a different request | `422` |
+| Rate limited | `429` with `Retry-After` |
+| Unexpected failure | `500`, with the safe envelope only |
+| A provider or the database is unavailable | `503`, with `Retry-After` if you can estimate it. `502` is for gateways and proxies |
 
-HTTP status codes are not arbitrary. The four-number prefix has meaning to every layer between your server and the client: CDN cache policies, retry logic, monitoring dashboards, and the frontend's error handler all branch on it. Use the semantics, not convenience.
+`200` with `{ success: false }` or `{ error }` hides failures from monitoring and retry logic.
 
-| Situation | Status | Notes |
-| --- | --- | --- |
-| Unauthenticated — no valid session/token | `401` | Instructs the client to re-authenticate |
-| Authenticated but not allowed | `403` | Do not return `401` for authZ failures — the client shouldn't loop back to login |
-| Resource doesn't exist (or isn't visible to this user — see IDOR) | `404` | Returning `403` when "not found" leaks existence; pick a convention per `craft-security` → `authz.md` |
-| Request body / query params invalid | `400` | Always paired with `VALIDATION_FAILED` and `details` |
-| State conflict (duplicate, already-paid, version mismatch) | `409` | Not `400` — the input was well-formed; the *state* is wrong |
-| Unhandled / unexpected server error | `500` | Safe envelope only; all detail goes to the logger |
-| This service is temporarily unavailable (DB-down, overloaded, maintenance) | `503` | Include a `Retry-After` header (seconds or HTTP-date) to signal when the service expects to recover — without it, clients must guess a back-off interval |
-| Received an invalid or missing response from an upstream while proxying | `502` | Use only when this service is itself acting as a gateway or proxy; `503` implies the fault is local, `502` implies it came from upstream |
-| Resource created | `201` | Not `200` for mutations that produce a new entity. A `201` response should include a `Location` header with the URL of the new resource (e.g., `/invoices/42`); omitting it is valid but limits client usability |
-| Mutation succeeded, no body | `204` | Not `200` with an empty body |
+## Mapping exceptions to responses
 
-Do not return `200` with `{ success: false }` — that defeats HTTP semantics and breaks any middleware that branches on status. Return the semantically correct status *and* the typed envelope.
-
----
-
-## Mapping exceptions to envelopes
-
-Handlers should never `catch` an exception and forward it raw. The **global error handler / error middleware** catches, classifies, logs the internal detail, and returns the safe envelope. Per-handler `try/catch` is reserved only for cases where the handler must act before re-throwing (e.g. rolling back a transaction) — not for formatting the response.
-
-A practical classification layer (framework-agnostic — adapt the shape to Express middleware, Next.js route handlers, Fastify error hooks, Hono `app.onError`, NestJS exception filters, etc.):
+Throw typed errors, and let one function turn them into responses.
 
 ```ts
-// 1. A typed application error that can carry a code + status
+// TypeScript, any framework: typed errors and the one mapper
 export class AppError extends Error {
-  constructor(
-    public readonly code: ErrorCode,
-    public readonly message: string,
-    public readonly status: number, // no default — always pass explicitly; the 400 default tempts
-                                    // callers to omit it for non-validation codes (e.g. NOT_FOUND)
-                                    // and silently produce the wrong HTTP status
-    public readonly details?: ValidationIssue[],
-  ) {
+  readonly code: ErrorCode;
+  readonly status: number; // required: a default would silently give the wrong status
+  readonly details?: ValidationIssue[];
+  constructor(code: ErrorCode, message: string, status: number, details?: ValidationIssue[]) {
     super(message);
-    // Required for correct instanceof checks when compiling to ES5; safe to keep in ES2015+ targets.
-    Object.setPrototypeOf(this, new.target.prototype);
     this.name = "AppError";
+    this.code = code;
+    this.status = status;
+    this.details = details;
   }
 }
 
-// 2. Throwing in a service layer
-export function requireInvoice(invoice: Invoice | null) {
-  if (!invoice) throw new AppError(ErrorCode.NOT_FOUND, "Invoice not found", 404);
+export class AuthError extends AppError {
+  constructor(status: 401 | 403) {
+    super(
+      status === 401 ? ErrorCode.AUTH_MISSING : ErrorCode.AUTH_FORBIDDEN,
+      status === 401 ? "Sign in required" : "Not allowed",
+      status,
+    );
+  }
 }
 
-// 3. The catch block in a handler or error middleware
-// This is a classification utility, not a drop-in handler. Call it from within your framework's
-// actual error hook and then apply its return value — for example in Express:
-//   const { status, body } = handleError(err); res.status(status).json(body);
-function handleError(err: unknown): { status: number; body: { error: ApiError } } {
+export function handleError(err: unknown): { status: number; body: { error: ApiError } } {
   if (err instanceof AppError) {
-    // AppErrors are expected — log at info/warn, return the envelope
-    logger.warn({ code: err.code, message: err.message }, "app error");
-    return {
-      status: err.status,
-      body: { error: { code: err.code, message: err.message, status: err.status, details: err.details } },
-    };
+    logger.warn({ code: err.code, status: err.status }, "request rejected");
+    const { code, message, status, details } = err;
+    return { status, body: { error: { code, message, status, ...(details && { details }) } } };
   }
-
-  // Unexpected — log the full stack internally, return only the safe envelope
+  // Needs the safeErr serializer on the logger (craft-observability logging.md), or query values get logged
   logger.error({ err }, "unhandled error");
   return {
     status: 500,
-    body: { error: { code: ErrorCode.INTERNAL_ERROR, message: "An unexpected error occurred", status: 500 } },
+    body: { error: { code: ErrorCode.INTERNAL_ERROR, message: "Something went wrong", status: 500 } },
   };
 }
 ```
 
-The split is intentional: `AppError` is a first-class domain concept — it carries a code and a safe message you authored. Everything else — ORM exceptions (`PrismaClientKnownRequestError`, TypeORM errors, raw `pg` errors), third-party SDK throws, network timeouts — is unexpected and falls through to the catch-all path where only the safe envelope is returned and the full internal error goes to the logger/error tracker.
+Three kinds of library error have a correct client answer. Convert each one where it happens, so the
+mapper stays small:
 
----
+- **Invalid input.** `parseInput` and `readJson` in `validation.md` turn a schema failure or malformed
+  JSON into `400 VALIDATION_FAILED`. Without that step, every mistyped form is a 500 and an alert. A
+  project that calls `Schema.parse()` directly in handlers can map the library's error class in
+  `handleError` instead, but only if nothing deeper uses `.parse()` on provider responses or stored
+  data: that failure is the server's fault and must stay a 500. The same reasoning rules out mapping a
+  bare `SyntaxError` to 400.
+- **Expected constraint failures.** The query layer catches a unique violation on a constraint it knows
+  by name and throws `AppError(ErrorCode.CONFLICT, …, 409)`, so "this workspace name is taken" is not a 500.
+  Unknown constraint failures go to the catch-all. Public signup is different: an existing email gets the
+  same answer as a new one (`craft-security` → `authz.md`).
+- **Provider failures the user can act on.** A declined card is `402 PAYMENT_DECLINED`. A timeout is
+  `503 UPSTREAM_UNAVAILABLE`, because the outcome is unknown (`side-effects.md`).
 
-## The global error handler
+**Finding the driver error.** Drizzle wraps it: `err.code` is undefined on the outer error, so walk the
+`cause` chain and test `code === "23505"` and the constraint name (checked on drizzle-orm 0.45, 2026-12).
+Prisma up to version 7 throws code `P2002` (its newer documentation describes another error model: read
+the installed version's error reference); the shape of `meta.target` is not documented per adapter, so trigger one
+violation with made-up data in development and read it before relying on it. Do not log the raw error in
+production: it can hold emails or tokens. `INSERT … ON CONFLICT (columns) DO NOTHING RETURNING` avoids the
+exception altogether.
 
-Handlers that individually `try/catch` every operation and format their own errors produce drift. The right pattern is a **single error handler** registered at the framework level — once — that receives every uncaught exception and applies the mapping above. Each framework has its own mechanism:
+## Where the handler is registered
 
-The following are illustrative examples — this list is non-exhaustive; discover the framework's own error-hook mechanism from the repo rather than assuming it matches one of these:
+Register the mapper once. A `try/catch` in a handler is for acting on an error before rethrowing it, not
+for formatting a response.
 
-- **Express:** a four-argument error middleware `(err, req, res, next) => { … }` registered after all routes.
-- **Koa:** a root-level `async (ctx, next)` middleware that wraps `await next()` in a try/catch and sets `ctx.status` / `ctx.body` on the caught error, plus `app.on('error', (err, ctx) => { … })` for errors that escape all middleware.
-- **Fastify:** `fastify.setErrorHandler(fn)`.
-- **Next.js App Router:** a top-level `error.tsx` boundary for rendering errors; for route handlers, a thin `withErrorHandling(handler)` wrapper function is a common user-land approach — Next.js App Router has no built-in global error handler for route handlers, making per-handler wrapping or a shared utility necessary.
-- **Hono:** `app.onError(fn)`.
-- **NestJS:** a global `ExceptionFilter` registered via `app.useGlobalFilters(…)`.
+| Framework | Where |
+| --- | --- |
+| Express 5 | `(err, req, res, next)` middleware after all routes. `express.json()` and multer fail before the handler runs: wrap them so that their refusals arrive as an `AppError` ([sample](#the-frameworks-own-refusals)) |
+| Express 4 | The same, but it does not forward errors from `async` handlers: the request hangs or the process exits. Wrap each handler with `.catch(next)` or upgrade. A handler that catches and calls `next(err)`, or an installed patch such as `express-async-errors`, is fine |
+| Fastify · Hono · NestJS | `setErrorHandler` · `app.onError` · a global `ExceptionFilter`. Fastify's and Hono's own 400 and 413 become 500 unless the handler recognises them ([sample](#the-frameworks-own-refusals)) |
+| FastAPI | `@app.exception_handler(AppError)` |
+| Next.js route handlers | No global hook exists. Wrap each export: `export const POST = withErrors(async (req) => …)`. `error.tsx` covers rendering only. `redirect()` and `notFound()` work by throwing, so the wrapper must let those errors through |
+| Next.js Server Actions | Return expected failures as values, `{ ok: false, error }`, as the Next.js docs advise, so the form can show them (`auth.md` has the shape) |
 
-Discover which framework the repo uses and register one global handler there. Route-level `try/catch` is then reserved for cases where the handler needs to *act* on the error (e.g. roll back a transaction) before re-throwing — not for formatting the response.
+## The framework's own refusals
 
----
+Malformed JSON, a body over the limit and a bad upload are refused before your handler runs, with the
+framework's own error. A mapper that knows only `AppError` answers them with 500. Keep their 4xx, but
+not by passing through every error that carries a 4xx status: a provider SDK's 401 or 429 is your
+failure, and stays a 500. Recognise the framework's errors where they are raised (all tested: Express
+5.3, multer 2.5, Fastify 5.12 and 4.29, Hono 5 and 4).
+
+```ts
+// Express 5: wrap the parser. Everything it passes on with a 4xx is a refused body, a corrupt gzip one included.
+const json = express.json();
+app.use((req, res, next) => json(req, res, (err?: any) =>
+  next(err?.status >= 400 && err.status < 500
+    ? new AppError(ErrorCode.VALIDATION_FAILED, "Request body refused", err.status) : err)));
+
+// multer 2: a cut-off or malformed form arrives as a plain Error, so it is recognised by busboy's message.
+// A fileFilter's AppError and a storage failure go through unchanged.
+const BAD_MULTIPART = /^(Multipart: Boundary not found|Malformed (content type|part header|urlencoded form)|Unexpected end of (form|file)|Unsupported content type|Missing Content-Type|Request (aborted|closed))/;
+const single = upload.single("file");
+app.post("/upload", (req, res, next) => single(req, res, (err?: any) => {
+  if (err instanceof multer.MulterError)
+    return next(new AppError(ErrorCode.VALIDATION_FAILED, "Upload refused", err.code === "LIMIT_FILE_SIZE" ? 413 : 400));
+  next(err && !(err instanceof AppError) && BAD_MULTIPART.test(err.message)
+    ? new AppError(ErrorCode.VALIDATION_FAILED, "Malformed upload", 400) : err);
+}), handler);
+```
+
+```ts
+// Fastify and Hono: a framework's refusal keeps its status and takes the registry's code for that status.
+const REFUSAL: Record<number, [ErrorCode, string]> = {
+  401: [ErrorCode.AUTH_MISSING, "Sign in to continue"],
+  403: [ErrorCode.AUTH_FORBIDDEN, "Not allowed"],
+  404: [ErrorCode.NOT_FOUND, "Not found"],
+  429: [ErrorCode.RATE_LIMITED, "Too many requests"],
+};
+function refusal(status: number): AppError {
+  const [code, message] = REFUSAL[status] ?? [ErrorCode.VALIDATION_FAILED, "Request refused"];
+  return new AppError(code, message, status);
+}
+
+// Fastify 5 (the recogniser also holds on 4.29). A route schema reports its first failing field only, so
+// `details` has one entry. Ajv's `allErrors` reports them all, but it also keeps validating a hostile body
+// past the first failure: leave it off on routes the public can reach, and validate in the handler
+// (validation.md) where the form needs every field at once.
+app.setErrorHandler((err, _req, reply) => {
+  let e: unknown = err;
+  const { code, statusCode = 0, validation } = err as {
+    code?: unknown; statusCode?: number;
+    validation?: { instancePath: string; message?: string; params?: { missingProperty?: string } }[];
+  };
+  const framework = (typeof code === "string" && code.startsWith("FST_")) || // FST_ERR_…, and plugin codes such as FST_REQ_… and FST_JWT_…
+    (err instanceof SyntaxError && statusCode === 400); // Fastify 4's JSON parser sets no code
+  if (code === "FST_ERR_VALIDATION" && validation) // a route schema refused the input
+    e = new AppError(ErrorCode.VALIDATION_FAILED, "Request validation failed", 400, validation.map((v) => ({
+      field: [v.instancePath.slice(1).replace(/\/(\d+)(?=\/|$)/g, "[$1]").replace(/\//g, "."), v.params?.missingProperty].filter(Boolean).join("."),
+      message: v.message ?? "Invalid value",
+    })));
+  else if (framework && statusCode >= 400 && statusCode < 500) e = refusal(statusCode);
+  const r = handleError(e);
+  return reply.status(r.status).send(r.body);
+});
+// @fastify/rate-limit's 429 carries no code: give it one of yours, or the mapper answers 500.
+// errorResponseBuilder: (_req, ctx) => new AppError(ErrorCode.RATE_LIMITED, "Too many requests", ctx.statusCode)
+
+// Hono. Read JSON with readJson(c.req.raw) (validation.md) or validator("json"): a bare c.req.json() throws a
+// SyntaxError with no status on malformed JSON, which nothing here can tell from a bug.
+app.onError((err, c) => {
+  let e: unknown = err;
+  if (err instanceof HTTPException && err.status < 500) {
+    e = refusal(err.status);
+    for (const name of ["www-authenticate", "retry-after"]) { // keep the challenge and the wait the middleware set
+      const value = err.res?.headers.get(name);
+      if (value) c.header(name, value);
+    }
+  }
+  const r = handleError(e);
+  return c.json(r.body, r.status as ContentfulStatusCode);
+});
+```
 
 ## What must not reach the client
 
-These things are never in the error response body:
-
-- **Stack traces.** File paths, line numbers, and function names expose the internal structure of your codebase.
-- **ORM / database error messages.** `duplicate key value violates unique constraint "invoices_pkey"` tells an attacker your table name, constraint name, and DB dialect.
-- **SQL strings.** Never, under any circumstances.
-- **Third-party API error bodies.** An upstream error from Stripe, Twilio, or any vendor may include internal keys, request ids, or rate-limit metadata you don't want clients to see.
-- **Internal identifiers.** Correlation ids / trace ids *can* be safe to expose if they don't reveal structure — but confirm before doing so. A request id that maps 1:1 to a log line is useful for support; a DB row id for an internal audit record is not.
-- **Upstream `error.message` passed through verbatim.** Even your own service-layer errors may contain details authored for developers, not users.
-
-All of that detail is *valuable* — it belongs in your log event and error tracker (see **`craft-observability`** → `logging.md` and `sentry.md`), never in the HTTP response.
-
----
-
-## Validation errors
-
-Validation failures (malformed request body, missing required field, invalid enum value) get the `400` / `VALIDATION_FAILED` treatment with one addition: a `details` array that tells the client *which field* failed and *why*. Without `details`, the client shows a generic error; with it, the client can highlight the right field.
-
-```ts
-// A single failed field entry
-interface ValidationIssue {
-  field: string;   // dot-path: "address.postalCode", "items[0].quantity"
-  message: string; // human-readable: "Must be a positive integer"
-  code?: string;   // optional machine code: "TOO_SMALL", "INVALID_FORMAT"
-}
-
-// The envelope for a validation failure
-{
-  "error": {
-    "code": "VALIDATION_FAILED",
-    "message": "Request validation failed",
-    "status": 400,
-    "details": [
-      { "field": "amount", "message": "Must be a positive number" },
-      { "field": "currency", "message": "Must be a 3-letter ISO code" }
-    ]
-  }
-}
-```
-
-Most validation libraries (Zod, Valibot, Yup, Joi, Arktype) produce their own error structures. Write one adapter per library that converts its native issue format into `ValidationIssue[]` — then throw an `AppError` carrying that array as `details`. The adapter lives in one place; the envelope shape stays identical regardless of which library produced the failure.
-
-**Path serialization note:** Zod and Valibot represent field paths as arrays (e.g., `["items", 0, "quantity"]`), not dot-notation strings. Your adapter must serialize these to the dot-path convention: `path.reduce((acc, seg) => typeof seg === "number" ? \`${acc}[${seg}]\` : \`${acc}${acc ? "." : ""}${seg}\`, "")`. A developer following this doc will be surprised if they pass `issue.path` directly — it won't match the advertised format.
-
-This is the only case where `details` is populated. `details` on a `NOT_FOUND` or `INTERNAL_ERROR` is a red flag.
-
----
+- Stack traces, SQL, ORM or driver messages. A constraint message names your tables.
+- A provider's error body or `error.message` handed on unchanged.
+- Internal ids of records the caller cannot see. A request id that maps to a log line is fine and helps
+  support.
 
 ## Quick-reject checklist
 
-Flag with `file:line` and the fix:
-
 | Pattern | Fix |
 | --- | --- |
-| `res.json(err)` or `res.json({ error: err.message })` forwarding a raw exception | Catch, classify, log internal detail, return only the safe envelope |
-| Stack trace visible in the response body | Remove; send to logger / error tracker (`craft-observability` → `sentry.md`) |
-| ORM error message (`PrismaClientKnownRequestError`, etc.) forwarded to client | Catch before it reaches the handler; return `INTERNAL_ERROR` + log the original |
-| `{ success: false }` on a `200` | Return the semantically correct HTTP status + typed envelope |
-| `404` returned for an auth failure | `401` for missing/invalid auth, `403` for forbidden — but `404` is also acceptable when the API intentionally obscures resource existence per the security convention (`craft-security` → `authz.md`); apply that convention consistently across the API |
-| `400` returned for a state conflict (duplicate, version mismatch) | Use `409 CONFLICT` with a domain-specific code |
-| Free-text `code` strings like `"error"`, `"failed"`, `"unknown"` | Use the code registry; pick a specific, stable code |
-| Different error shapes on different routes (`{ message }` vs `{ error: { code } }`) | Centralize in the global handler; all routes return `{ error: ApiError }` |
-| `try/catch` in each handler formatting its own response | Register one global error handler; per-handler catch only for pre-throw cleanup |
-| `VALIDATION_FAILED` with no `details` | Include per-field issues so the client can surface the failing field |
-| `details` populated on a non-validation error (`NOT_FOUND`, `INTERNAL_ERROR`) | `details` is for field-level validation only; strip it from other codes |
-| New error scenario, no entry in the code registry | Add a typed constant to the registry; never inline a raw string |
+| `res.json({ error: err.message })` or a raw exception in a response | Map through the one handler; log it with the `safeErr` serializer |
+| Invalid form or malformed JSON answers 500 | `parseInput` / `readJson` (`validation.md`) |
+| Async handler on Express 4 whose rejection nothing catches or forwards | `.catch(next)`, or Express 5 |
+| `{ success: false }` or `{ error }` with a 200 | The matching 4xx or 5xx |
+| Two error shapes in one API | One mapper; migrate the smaller group |
+| `400` for a duplicate or state conflict | `409` with a specific code |
+| Known unique violation answers 500 | Catch it in the query layer, throw `CONFLICT`. Not on public signup: answer an existing email exactly like a new one |
+| Inline code strings such as `"error"` or `"failed"` | A constant from the registry |
+| Schema failure answered without `details` | Include every failing field the validator reports (malformed JSON or a refused file has none) |

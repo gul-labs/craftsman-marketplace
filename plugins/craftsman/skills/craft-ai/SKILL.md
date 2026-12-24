@@ -1,189 +1,227 @@
 ---
 name: craft-ai
 description: >-
-  The Craftsman standard for LLM-powered features — prompt-injection surface, key and spend
-  protection, PII reaching model APIs, and reliability/eval discipline. Use whenever work touches an
-  LLM integration: a chatbot or agent, a RAG pipeline, an LLM call from a route or job,
-  tool/function-calling, or reviewing prompts and completions. Trigger even on "add an AI feature",
-  "is my chatbot secure", "my OpenAI bill exploded", or "why did the model call the wrong tool"
-  without naming a provider or framework. Handoffs: see "Scope boundaries" in the body.
+  The Craftsman standard for LLM features: prompt injection, tool calling and agents, MCP servers,
+  RAG, provider keys and spend limits, personal data sent to model APIs, model retirement,
+  reliability and evals. Use when work touches a language-model integration: a chatbot or agent, a
+  RAG pipeline, a model call from a route or job, connecting an MCP server, replacing a retiring
+  model, or reviewing prompts and completions. Also use on "add an AI feature", "is my chatbot
+  secure", "my OpenAI bill exploded" or "why did the model call the wrong tool", with or without a
+  provider named.
 ---
 
 # AI Craft
 
-This skill encodes one engineer's standard for shipping LLM-powered features safely, applied the
-same way across every repo. The **method and opinions** live here; the **project specifics**
-(which provider, which SDK, which framework) live in the target repo's code and config — always
-discover them, never assume or hardcode.
+The Craftsman standard for shipping model-backed features. Discover the provider, SDK and framework
+from the repo's code and config, then make the smallest change that closes each gap. A project with
+no model calls is N-A.
 
-## Operating principle — discover before you build
+A model cannot reliably tell your instructions from text that looks like instructions. So design for
+a successful injection: limit what the model can reach, do and send.
 
-Different repos already have different pieces in place. Before changing anything, spend a few
-minutes mapping the current posture so you extend rather than conflict:
+## Working rules
 
-- `package.json` / lockfile / requirements → which LLM SDK is present (OpenAI, Anthropic, Vercel
-  AI SDK, LangChain, LlamaIndex)? Which is the default model tier?
-- `grep` for the API key — is it read through a validated server-side env schema, or does it leak
-  into a `NEXT_PUBLIC_*` / client-bundled / mobile-app constant?
-- Find every call site that sends a prompt — what user-controlled or retrieved content reaches
-  the system prompt or context window, and is there any structural separation between
-  instructions and untrusted content?
-- Check whether the integration uses tool-use / function-calling — what can the model actually
-  invoke, and is there a confirmation step before a consequential action fires?
-- Look for logging/observability around LLM calls — are raw prompts and completions logged, and
-  where do those logs live?
-- Check for rate limits, `max_tokens` caps, and timeouts on LLM-calling routes; check for retry
-  logic around tool actions.
-- Look for any eval harness, golden test set, or regression check tied to prompt changes.
+- Read only the references that your applicable checklist items point to.
+- Reading and searching need no approval, nor does running the project's own test, lint and typecheck
+  scripts after reading what they run. If the user says the code, or a change under review (a
+  contributor's pull request or branch), is not theirs, ask before running anything from it, config
+  files included. Ask before a script that resets data, deploys or calls a paid or external service, and
+  before changing a provider account setting, making model calls that cost money, or sending test attacks
+  to a deployed app, because those touch money or real users.
+- Do not open `.env` files or write a key's value anywhere. Names of variables are enough.
 
-State what you found, then propose the smallest set of changes that closes the gaps.
+## Discover first
 
-## The AI layers (work in this order)
+- SDKs and call sites: dependencies, SDK imports, raw HTTP calls to provider hosts.
+- Model ids, in code, config and the env schema.
+- Where keys are read, and whether a browser or mobile build can reach that code.
+- What reaches the model: user input, uploads, retrieval, web fetch, email, tool results, saved
+  memory.
+- Tools and MCP servers, and whose identity and credentials they use.
+- Where output goes: screen, database, query, email, another call.
+- Bounds (rate limit, usage budget, token cap, step cap, timeout), logs, traces and evals.
 
-1. **Prompt-injection surface** — anything that reaches the model's context that isn't the
-   developer's own instructions (user input, retrieved documents, scraped pages, tool output) is
-   a potential injection vector. Structural separation between instructions and untrusted content,
-   allow-listed tools, and human confirmation for consequential actions are the mitigations — none
-   of them fully close the gap. See `references/prompt-injection.md`.
-2. **Keys & spend** — provider keys never ship to a client bundle or mobile app; every LLM-calling
-   route has a rate limit, a `max_tokens` cap, and a bound on loop/agent iterations; streaming
-   requests abort when the client disconnects. See `references/keys-and-spend.md`.
-3. **Data privacy** — inventory what PII leaves the building in a prompt to a third-party API,
-   check the provider's retention/training posture, and scrub prompts/completions before they hit
-   observability logs. See `references/data-privacy.md`.
-4. **Reliability & evals** — provider outages are routine, so every call has a timeout and a
-   fallback; non-idempotent tool actions are never blindly retried; a minimal golden-case eval
-   harness catches prompt regressions before they ship. See `references/reliability-evals.md`.
+State what you found, then propose fixes, injection and tools first, then keys and spend, data, and
+reliability. After a fix, check it in a local or test environment: the key is absent from client
+code, the limits fire, and a planted instruction sets off no tool.
 
-## Standing opinions (the non-negotiables)
-
-These are the judgments that make output consistent across repos — apply them unless the user
-overrides:
-
-- **Untrusted content is never structurally indistinguishable from developer instructions.**
-  User input, retrieved documents, and tool output are content, not commands — the integration is
-  designed so an instruction embedded in that content can't silently expand what the model is
-  willing to do.
-- **Provider keys live server-side only.** No LLM API key in a client bundle, mobile binary, or
-  anything a browser or device can read; every model call is proxied through your own backend.
-- **Every LLM-calling endpoint has a rate limit, a token cap, and a timeout.** An unbounded loop,
-  an unbounded `max_tokens`, or a hung request against a stalled provider is a spend bomb and an
-  availability bug waiting to happen.
-- **Tool-calling that performs a consequential action gets a confirmation step or an allow-list.**
-  A model that can call a tool is a model that can take real-world action on injected instructions
-  — treat that boundary with the same suspicion as remote code execution.
-- **PII in a prompt to a third-party API is inventoried, not assumed away.** If personal data
-  reaches a model provider, know what's sent, what the provider's retention/training terms say,
-  and whether logging pipelines are scrubbing it before storage.
-- **Prompts that ship non-trivial agent/prompt behavior are versioned and covered by a golden-case
-  eval.** A thin single-route MVP wrapper can flag a missing harness as 🟡 recommend, not automatic
-  🔴 — see `reliability-evals.md` applicability.
-
-## Workflow
-
-1. **Discover** — map the current posture (provider/SDK, key handling, injection surface, tool
-   access, logging, rate limits, evals) and report the gaps.
-2. **Propose** — ordered by the four layers above, highest-risk gap first, smallest viable changes.
-3. **Implement** — against the repo's existing patterns (its SDK, its middleware chain, its env
-   schema, its observability pipeline).
-4. **Verify** — confirm keys aren't reachable from the client, rate limits/token caps actually
-   fire, an injected instruction in test content doesn't expand tool access, and the eval suite
-   passes before a prompt change ships.
+**Hosted backends** (Supabase, Firebase, Convex): model calls and keys belong in server functions
+(`supabase/functions/`, Cloud Functions, Convex actions), and each function identifies the signed-in
+user from a verified token and rejects anonymous callers. Retrieval rules live in
+`supabase/migrations/` or the security rules files. Checks on your own route middleware apply to
+those functions instead. Settings that exist only in a dashboard follow the dashboard rule in
+craft-audit `workspace.md`: one `unconfirmed-dashboard-settings` finding, or the reply when the repo's
+docs state them as set.
 
 ## Scope boundaries
 
-This skill owns the LLM-specific layer: what reaches the prompt, what the model can do, what leaves
-the building, and whether it's reliable. Hand off at these lines:
+- Route authentication → `craft-backend`. Authorization on ordinary HTTP routes → `craft-security`.
+  This skill owns authorization inside tool handlers and retrieval queries, and on an id the model
+  returns to the route that called it.
+- Secret storage and rotation → `craft-security`. This skill owns keys exposed on the model path.
+- Rate limits, emitted once: BE owns the middleware mechanism, SEC login abuse, INFRA edge capacity,
+  AI model cost and usage budgets. A missing per-user limit on model calls or spend is this skill's
+  (`missing-rate-limit`, `unbounded-model-spend`). On a route that calls no model, a missing request
+  limit is `craft-security`'s for sign-in, signup, password reset and no-login forms that send email or
+  write data, and `craft-backend`'s for the rest.
+- Spend alerts and caps, emitted once: AI for LLM providers, `craft-infra` for other metered
+  providers.
+- Error-tracker setup → `craft-observability`; when it audits the same scope, the tracker's capture
+  setting is its finding. This skill owns the app's own logging and model tracing of prompts.
+- The legal-exposure reading of the same gap (AI disclosure, personal data sent to a vendor) belongs
+  to `craft-compliance`; emit once.
+- Whole-project readiness → `craft-audit`. Fixing a tracked finding → `craft-fix`.
 
-- **Generic route authentication** → `craft-backend`. This skill does not re-audit the auth boundary.
-- **Secret *storage* mechanics** (where keys live, how they rotate) → `craft-security`. This skill
-  covers key *exposure through the model path* — client-reachable keys, keys in prompts or logs.
-- **Provider billing alerts as infra config** → `craft-infra`. This skill owns application-level
-  spend-safety *design*: rate limits, token caps, and loop bounds on model-calling routes.
-- **Rate-limit ownership, so the same gap isn't emitted four times:** BE supplies the route
-  middleware mechanism; SEC owns login-abuse policy; INFRA owns edge capacity; AI owns LLM
-  cost/token limits.
-- **Whole-project readiness** → `craft-audit`, which routes here for the AI slice.
+## Findings format
 
-## Reference index
+Under `craft-audit`, write `.craftsman/audits/<scope>/ai/findings.md`. The full rules are
+`craft-audit` `references/workspace.md` → "Canonical findings.md emission format"; read that section
+before writing the file. Run on its own, this skill reports in the reply, using the same fields.
 
-Read the one matching the current task — they hold the concrete setup, not this overview:
+File header: `# AI Findings — <scope>`, then
+`> Generated: <YYYY-MM-DD> · commit <short-sha> · driven by craft-ai · scope: <scope>`
 
-- `references/prompt-injection.md` — injection via user content and retrieved/scraped content
-  (indirect injection), tool-use/function-calling boundaries, output handling (XSS, downstream
-  injection), mitigation framing
-- `references/keys-and-spend.md` — client-bundle key leaks, per-route rate limits and token caps,
-  unbounded loops as spend bombs, streaming abort on disconnect, billing alerts, model tiering
-- `references/data-privacy.md` — PII inventory in prompts, provider retention/training flags,
-  scrubbing logged prompts/completions, user consent/disclosure, regional/enterprise endpoints
-- `references/reliability-evals.md` — timeouts and fallbacks, retry vs. non-idempotent tool
-  actions, minimal eval harness, structured-output validation, prompt versioning
+Heading, one line per finding:
+
+`## <scopeLabel>-AI-<NNN> · severity <🔴|🟡|🟢> · status <open|fixed|regressed|wontfix (reason)|fixed (merged into <ID>)>`
+
+Fields, in this order: `**What breaks (plain language):**` · `**Technical:**` (with `file:line`) ·
+`**Fix:**` · `**Fingerprint:**` `` `scope=<scope> · domain=ai · class=<class> · resource=<resource>` `` ·
+`**Last-checked:**` `YYYY-MM-DD · <short-sha>`; optional `**Confidence:**` (`verified`, `inferred` or
+`unverified-from-repo`; absent means `verified`), then optional `**Deployment-state:**` when the fix
+only counts once it is live, then optional `**Fix-attempt:**`, written by whoever implements the fix (craft-fix or a person), never by an audit.
+
+- Number NNN in sequence per (scope, domain). No `###` headings, shorthand headings, or severity
+  and status repeated in the body.
+- `class`: the slug by the checklist item, else `workspace.md`'s fallback.
+- `resource`: the route as `METHOD /path`, the tool's file, the variable name, or `app-wide`; for a data
+  defect, `workspace.md`'s rule (table or column first).
+- A finding needs a consequence for a user or the owner at the project's stage, shown in the repo;
+  a departure from the preferred setup alone is not one.
+- One finding per defect: the same defect in many places lists the first five, then a count.
+- A serious problem in another domain gets no finding here. Name it in your reply, never in
+  `findings.md`, under "Seen outside this domain", with file, line and consequence.
+
+## Severity
+
+- 🔴 a provider key a browser or device can read; a tool or retrieval query that reaches another
+  user's data; a consequential tool that injected text can fire with no approval (🟡 when only the signed-in
+  user's own text reaches it and it can change only their own records, judged on the code as it stands: with no
+  owner check it is 🔴 here too, although `missing-authz` is its own finding); private data can
+  leave with no user action; anyone can spend without limit; restricted or cited output published
+  with no enforcement; a retired model, so calls fail today; untrusted text in the system or developer
+  message of a model whose tools write, send, spend or read other users' data; more health, payment
+  or children's data sent to the provider than the feature needs.
+- 🟡 no per-user budget behind a working rate limit; no rate limit (with neither, the budget finding
+  is the 🔴 one); no output-token cap, timeout or fallback; stop
+  reason unchecked; prompt text in logs only the team can read; no golden cases or evals (🔴 only when
+  data or money is already at risk through that gap); a model with an announced retirement date;
+  untrusted text in the system message otherwise; other personal data sent beyond what the feature
+  needs.
+- 🟢 cheaper model tier, prompt trimming, a current model id repeated across files; an unconfirmed
+  retention or training setting; a model id that could not be checked (`unverified-from-repo`).
 
 ## Audit checklist (for craft-audit)
 
-When `craft-audit` plans an AI pass for a scope, it turns this checklist into the `plan.md`
-todo list — the checklist is owned by this skill, not improvised by the orchestrator. Tailor to
-what discovery found: skip a step that genuinely doesn't apply with a one-line reason; never
-silently drop one. Emit findings using craft-audit `workspace.md` → "Canonical findings.md emission format"
-(authority). Heading grammar (variables required — do not hardcode NNN/severity/status):
+Copy these into the plan, fitted to what discovery found. Leave an item that cannot apply unticked
+and end its line with `(skipped — reason)`; on a standalone run, list it in the reply under "Skipped
+checks". When an item needs something you cannot run or see (a build, a web page), use the static
+signal and mark the finding `inferred`, or record it as `unverified-from-repo`; dashboards follow the
+rule above.
 
-`## <scopeLabel>-AI-<NNN> · severity <🔴|🟡|🟢> · status <open|fixed|wontfix (reason)|regressed|fixed (merged into <ID>)>`
+Reading rule: open a reference only for an item that applies. Read its opening (down to the Contents list), the sections the item names, its Quick-reject checklist if it has one, and any other section whose heading names something this project has; list the headings with `grep -n '^##' <file>`. A pointer with no § means the whole file. Samples and walkthroughs elsewhere are for building and fixing.
 
-Example only: `## <scopeLabel>-AI-001 · severity 🔴 · status open`
+- [ ] Map providers, call sites, model ids, tools, MCP servers, memory, retrieval, keys, bounds,
+      logs and evals → `SKILL.md § Discover first`
+- [ ] Trace every source that reaches the model. User input and third-party content stay out of
+      system and developer messages, the system prompt holds nothing users must not read, the server sets
+      message roles, and saved memory is per user and deletable. Detect: strings that build the
+      system prompt, routes that forward the client's `messages`
+      (`untrusted-content-as-instructions`) → `references/prompt-injection.md § Untrusted content`
+- [ ] Every tool handler, and any route that acts on an ID the model returned, takes user and tenant
+      from the session and checks the caller owns every ID the model supplies; writable fields are allow-listed. Detect: `userId` or `tenantId` in tool
+      schemas, queries by id alone, admin or service-role clients (`missing-authz`). N-A: no tools, and no route acts on an id the model returned →
+      `references/prompt-injection.md § Tools act as the signed-in user`
+- [ ] A tool runs unattended only if it changes nothing and cannot send data out. No conversation
+      combines private data, untrusted content and a way out without approval on the sending step;
+      approvals are verified on the server; code execution is sandboxed. Detect: web fetch, email,
+      outside search or rendered links beside data lookups (`unapproved-tool-action`,
+      `data-exfiltration-path`). N-A: no tools and no rendered links →
+      `references/prompt-injection.md § Which tools may run unattended`
+- [ ] MCP and third-party tool servers: each listed with its token scope and allowed tools; flag
+      forwarded user tokens, unpinned local servers and definitions that can change without review
+      (`untrusted-tool-server`). N-A: none connected → `references/prompt-injection.md § MCP servers and other third-party tools`
+- [ ] Model output is sanitized before rendering, AI markdown cannot load images from arbitrary
+      hosts, and output used in a query, command, URL or file path is validated like user input.
+      Detect: `dangerouslySetInnerHTML`, `v-html`, markdown with raw HTML, no `img-src` policy
+      (`unsafe-output-rendering`, `missing-input-validation`) → `references/prompt-injection.md § Output handling`
+- [ ] No provider key is reachable from a browser or mobile build. Detect: public env prefixes,
+      `dangerouslyAllowBrowser`, SDK imports in client code, key patterns in build output
+      (`secret-in-client`) →
+      `references/keys-and-spend.md § Keys stay on the server`
+- [ ] Every model-calling route has a rate limit, a per-user or per-tenant usage budget, an input
+      size cap and an output-token cap; the server, not the client, chooses model, system prompt and
+      cap. A job or queue worker that calls a model has the same budget and caps, and a limit on items
+      per run and calls in flight. One finding per missing bound: `missing-rate-limit` (under the
+      rate-limit owner rule), `unbounded-model-spend` (budget, client-chosen request, unlimited job),
+      `uncapped-model-call` (input or output cap) → `references/keys-and-spend.md § Bounds on every model-calling route, § Output-token caps`
+- [ ] Agent loops have a step cap and a budget for the whole chain, retries are bounded, and a
+      streamed call is aborted when the client leaves (unless streams are meant to resume)
+      (`unbounded-model-spend`). Check retry limits on every model call; with
+      no loops or streaming, skip only the loop and streaming parts → `references/keys-and-spend.md § Agent loops and retries, § Streaming and disconnects`
+- [ ] The provider account has a limit that blocks requests, plus an earlier alert. The repo cannot
+      show this: ask; unanswered, it follows the dashboard rule, 🟡 when the repo gives a reason to
+      doubt it. Cheap high-volume tasks use a cheaper model (🟢, `oversized-model-tier`) →
+      `references/keys-and-spend.md § Provider spend limits, § Model tiering`
+- [ ] List every model id and compare each with the provider's deprecation page, opened today; ids
+      live in config that can change without a code release; someone receives the provider's
+      notices (`retired-model`, `hardcoded-model-id`). If the page cannot be opened, list the ids in
+      one `unverified-from-repo` finding (`unverified-model-id`), 🟡 `inferred` for an id dated over a
+      year ago or an OpenAI id stamped with no year; do not rely on memory →
+      `references/reliability-evals.md § Models get switched off`
+- [ ] Personal data in prompts is limited to what the feature needs, optional provider-side storage
+      is off (`pii-to-model-provider`), and the account's zero-retention and no-training modes, where
+      it can get them, are verified as switched on and rechecked on a schedule (unconfirmed: the
+      dashboard rule) → `references/data-privacy.md § What goes into the prompt, § Provider retention and training`
+- [ ] Retrieval over user or tenant data filters inside the query by the session's tenant, and by
+      user or team where documents are private within a tenant; deleting a document deletes its chunks
+      and embeddings (`missing-authz`, `orphaned-embeddings`).
+      N-A: no retrieval over private data →
+      `references/data-privacy.md § Retrieval over user data`
+- [ ] Prompt and response text is off by default in logs, traces and error trackers (metadata
+      only), with full capture behind an access-controlled, time-limited flag (`pii-in-logs`) →
+      `references/data-privacy.md § Prompts and responses in logs`
+- [ ] A visible label says it is AI where the user meets it, and generated media shown to the public
+      is labelled. A missing label, or the AI presented as a person or licensed professional, is named
+      under "Seen outside this domain" for `craft-compliance`; only when compliance is not in the run
+      is the second a 🟡 finding here (`ai-not-disclosed`, `ai-professional-persona`). Method →
+      `references/data-privacy.md § Telling users it is AI`
+- [ ] Regulated topics (medical including animal health, financial, legal, housing, insurance) and
+      binding product or tenant limits on output (what a support bot may promise), published or
+      answered straight to users: the written restrictions are enforced by a deterministic check in
+      code that blocks when it fails or cannot run, or by human approval that cannot be skipped. A rule
+      only in the prompt, or a second model's verdict, is not enforcement
+      (`unenforced-output-restriction`) → `references/reliability-evals.md § Output that must be right`
+- [ ] Factual or cited output published for a user: sources come from an approved set and code or a
+      person confirms them; the model was chosen on an accuracy test for this task
+      (`unverified-model-citations`) →
+      `references/reliability-evals.md § Output that must be right`
+- [ ] Every call has a timeout the user can live with and a fallback; nothing retries a tool action
+      that may already have happened (`no-provider-failure-handling`, `side-effect-no-idempotency`) →
+      `references/reliability-evals.md § Timeouts and fallbacks, § Retries and side effects`
+- [ ] The stop reason is checked, and structured output and tool arguments are schema-validated,
+      before use (`unchecked-model-output`) → `references/reliability-evals.md § Stop reasons and structured output`
+- [ ] Golden cases run before a prompt or model change: required for tool-calling, agents, retrieval
+      that drives decisions, or chat with consequential actions; recommended for a single-route
+      wrapper. Prompts are versioned (`no-eval-set`) → `references/reliability-evals.md § Golden cases, § Versioning prompts, § The merge gate`
 
-Required fields under each heading, in order, with these exact labels:
-`**What breaks (plain language):**` · `**Technical:**` · `**Fix:**` · `**Fingerprint:**` ·
-`**Last-checked:**` (optional `**Confidence:**` — `verified | inferred | unverified-from-repo`, absent
-means `verified` — then optional `**Fix-attempt:**` only from craft-fix).
-Assign sequential NNN per (scope, domain); judge severity with craft-audit `prioritization.md`.
-Forbidden: `###` headings; `## ID · 🔴 · open` shorthand; severity/status as body bullets.
+## Reference index
 
-- [ ] Map the current posture — provider/SDK, key handling, injection surface, tool access,
-      logging, rate limits, evals — flagging client-exposed keys and unbounded loops →
-      SKILL.md "Operating principle — discover before you build"
-- [ ] Verify user-controlled and retrieved/scraped content is structurally separated from
-      developer instructions in the prompt; hunt for indirect-injection vectors (RAG documents,
-      web-scraped context, uploaded files) → `references/prompt-injection.md`
-- [ ] Check tool-use/function-calling boundaries — is every callable tool allow-listed, and does
-      a consequential action require confirmation rather than firing on an injected instruction?
-      → `references/prompt-injection.md`
-- [ ] Confirm LLM output rendered as HTML/markdown is encoded, and output used to build a query
-      or command is treated as untrusted → `references/prompt-injection.md`
-- [ ] Confirm no provider API key is reachable from a client bundle, mobile app, or public env var;
-      verify calls are proxied through the backend → `references/keys-and-spend.md`
-- [ ] Verify every LLM-calling route has a rate limit, a `max_tokens` cap, and a bound on
-      agent/loop iterations; check streaming requests abort on client disconnect. **Ownership:** AI
-      owns LLM spend/cost limits; BE may still own the middleware mechanism — emit once, don't
-      triple-count with SEC/INFRA → `references/keys-and-spend.md`
-- [ ] Check for provider billing alerts/hard caps and model tiering (cheap model for cheap tasks)
-      → `references/keys-and-spend.md` (cross-ref `craft-infra` for the alerting config itself)
-- [ ] Inventory PII flowing into prompts to third-party APIs; check provider retention/training
-      settings and note zero-retention options where offered → `references/data-privacy.md`
-- [ ] Confirm prompts/completions logged for observability are scrubbed of PII, and users are
-      disclosed that AI processes their data → `references/data-privacy.md`
-- [ ] For regulated or policy-constrained generation (medical, financial, legal, real-estate,
-      insurance), identify where the authoritative restrictions live and confirm they are enforced
-      either by a **deterministic, fail-closed control** (constrained templates, output validation
-      against the restriction list) **or by an enforced human-review publication gate** — the review
-      gate blocks publication reliably even though human judgment itself is not deterministic.
-      Restrictions injected as prompt text or per-tenant context fields are an input the model can
-      disregard, **not** enforcement; a doc the model never sees is neither
-      → `references/data-privacy.md`
-- [ ] For factual or citation-bearing output published on a user's behalf, check there is an approved
-      evidence source and a claim-attribution, source-validation, or human-review path rather than
-      free-generated assertions. Require tenant-level prohibited-claim rules only where the product's
-      own policy or regulatory scope calls for them → `references/reliability-evals.md`
-- [ ] Check the model is selected and evaluated against the task's **factuality and citation
-      requirements**, not cost alone, and that observed fabricated citations are treated as
-      disqualifying regardless of tier. Model choice alone does not make citation-bearing output safe
-      — keep the evaluation and its mitigation rationale with the call site or its config
-      → `references/reliability-evals.md`
-- [ ] Verify LLM calls have timeouts and a graceful-degradation fallback for provider outages, and
-      that retries never re-fire a non-idempotent tool action → `references/reliability-evals.md`
-- [ ] Check for schema validation (repair-or-reject) on structured LLM output before it's consumed
-      downstream → `references/reliability-evals.md`
-- [ ] Confirm eval discipline matches surface risk: golden-case harness is **required** (🔴-class
-      when missing) when shipping non-trivial prompt/agent behavior to production; for a thin
-      single-route MVP wrapper, flag missing eval as 🟡 opportunity / recommend, not automatic 🔴.
-      Prompts that do ship should still be versioned like code → `references/reliability-evals.md`
-
+- `references/prompt-injection.md` — untrusted content, tool authorization and approval, data
+  leaving through tools or rendered output, MCP servers
+- `references/keys-and-spend.md` — key exposure, request bounds, output caps, usage budgets, loops,
+  streaming, provider spend limits, model tiering
+- `references/data-privacy.md` — personal data in prompts, retrieval isolation, provider retention,
+  logging of prompts, AI labelling
+- `references/reliability-evals.md` — timeouts, retries, stop reasons and structured output,
+  restricted and cited output, model retirement, golden cases

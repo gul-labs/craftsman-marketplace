@@ -1,644 +1,231 @@
-# The `.craftsman/` Workspace — durable audit state
+# The `.craftsman/` workspace
 
-The audit needs memory. A production-readiness pass is too big for one session and gets re-run as the
-project evolves, so its state lives on disk in a `.craftsman/` folder at the **root of the project
-being audited** (never in this plugin). This file is the spec: the layout, the file templates, the
-stamping rules, and how re-runs behave.
+The audit's state lives in `.craftsman/` at the root of the project being audited, never in this
+plugin. It holds the only record of open findings, so a later session can resume and a second audit
+can say what changed. This file covers the layout, the identity of a finding, and the three files in
+each `audits/<scope>/<domain>/` folder.
 
-> **Pairs with:** `discovery.md` writes `discovery.md` + `applicability.md` here;
-> `prioritization.md` defines the finding voice and tiers the tracker quotes. Read both alongside
-> this.
+> **Elsewhere:** the files at the top of `.craftsman/`, including the tracker and the grade rules →
+> `templates.md`. The check every `findings.md` must meet → `findings-gate.md`. Comparing with an
+> earlier audit → `rerun.md`.
 >
-> **Worked example:** a complete, illustrative `.craftsman/` tree — discovery → applicability →
-> per-domain plans/findings → master tracker with grades, climb sequence, and rollup — lives in the
-> plugin at `plugins/craftsman/examples/craftsman-output/`. Read it to see how these templates compose into a
-> coherent whole (it's a reference artifact, not live state).
-
----
+> **Worked example:** a full, invented workspace ships with the plugin in
+> `examples/craftsman-output/`, two levels above this skill's folder.
 
 ## Contents
 
-- [Where it lives and gitignore](#where-it-lives-and-gitignore)
+- [Location and gitignore](#location-and-gitignore)
 - [Concurrency marker](#concurrency-marker)
 - [Layout](#layout)
-- [Stamping — every artifact is dated](#stamping--every-artifact-is-dated)
-- [Stable finding IDs and status](#stable-finding-ids-and-status)
-- [Re-run behavior — diff, don't overwrite](#re-run-behavior--diff-dont-overwrite)
-- [File templates](#file-templates)
+- [Stamping](#stamping)
+- [Finding identity](#finding-identity)
+- [Severity, status and the optional fields](#severity-status-and-the-optional-fields)
+- [Template: `plan.md`](#template-planmd)
+- [Template: `remediation-reviews.md`](#template-remediation-reviewsmd)
+- [Canonical findings.md emission format](#canonical-findingsmd-emission-format)
 
 ---
 
-## Where it lives and gitignore
+## Location and gitignore
 
-Create `.craftsman/` at the target project root as the **first** step of any audit, and add it to
-that project's `.gitignore` (append the line if a `.gitignore` exists; create one if not). It's
-working state — per-developer, regenerable, not source — so it should not be committed. Confirm the
-ignore took effect (`git check-ignore .craftsman` or equivalent) before writing findings into it.
-
-> If the user explicitly wants audit findings tracked in version control (some teams turn them into
-> tickets/PR artifacts), that's their call — surface the option, but default to gitignored.
-
----
+Check for symbolic links and claim the marker first (next section); the marker is the first file in
+`.craftsman/`. Then add the folder to the project's `.gitignore` (create the file if there is none), and
+confirm it is ignored with `git check-ignore .craftsman` **before** writing anything else into it. The
+folder lists the app's security holes, so a later `git add .` must not publish it. If the user wants
+the findings committed, that is their choice. Offer it, but default to ignored.
 
 ## Concurrency marker
 
-At the start of a run, write a marker file `.craftsman/.run-in-progress` containing the date and a
-brief session label. If one already exists when starting, warn the user and ask before proceeding —
-a crashed or interrupted run leaves a stale marker behind, so check the marker's date against today
-to tell a stale leftover from a run that's genuinely still active. Approving past an existing marker
-is **stale-run recovery** (overwrite only when the prior run is abandoned), not permission for
-concurrent writers. **`craft-fix` also respects this marker** — it refuses to mutate findings or
-the tracker while the marker is active (user override only after acknowledging race risk). Delete
-`.run-in-progress` at the end of step 8 (successful completion).
+`.craftsman/.run-in-progress` says that a run owns the workspace. `craft-audit` and `craft-fix` both
+claim it before they write and both respect it, because two writers would overwrite each other's
+findings.
 
----
+- **Before claiming it:** if `.craftsman`, or any path the run is about to write, is a symbolic link
+  (`find .craftsman .gitignore -type l` lists them), stop and tell the user, because the write could
+  land outside the project.
+- **Claim it** with a create that fails if the file is already there, so that two runs starting together
+  cannot both succeed:
+  `mkdir -p .craftsman && (set -C; printf '%s\n' '<skill> <date> <time> <label> <step>' > .craftsman/.run-in-progress)`
+- **Contents:** the skill name, date, time, a session label unique to this run and the current step.
+  Refresh it with a plain overwrite at the start of each step. Read it before you refresh or delete it:
+  if the label is not yours, another run has taken over, so stop and tell the user.
+- **If the create fails because it exists,** another run holds the workspace: tell the user
+  what it says and ask before going on. If it has not been touched for more than an hour it is probably
+  left over from a run that died. Say so when you ask.
+- **Taking over** means the earlier run is abandoned. Replace its marker with your own, only after the
+  user's yes. It never means two runs may write at once.
+- **Delete it** when the run finishes (step 8 of the audit loop). Leave it if the run stops early.
 
 ## Layout
 
 ```
 .craftsman/
-  README.md            # what this folder is, how to read it, when it was generated
-  discovery.md         # project shape, stack, frameworks — with file citations (see references/discovery.md)
-  applicability.md     # the 10 domains → applies / partial / N-A, capability evidence, and a count
-  dedup-map.md         # required synthesis evidence: exact groups, semantic review, distinct totals
-  master-tracker.md    # which audits exist, status, last-run stamp, the ordered climb sequence
+  README.md              # what this folder is and how to read it
+  discovery.md           # shape, stack, maturity, invariants, with file citations
+  applicability.md       # each craft domain: applies / partial / N-A, and why
+  dedup-map.md           # how duplicate findings were merged
+  master-tracker.md      # climb sequence, grades, status of each audit
+  worker-brief.md        # delegated runs only: the brief every worker reads, copied from this skill
+  findings-format.md     # delegated runs only: the format section, copied from this file
+  rerun-brief.md         # delegated re-runs only: what each worker is told about the earlier findings
   audits/
-    <scope>/             # workspace-relative path: `root` (single app), `apps/web`, or `packages/ui`
-      ux/
-        plan.md          # the tailored audit plan for this surface (also surfaced as a todo list)
-        findings.md      # findings with stable IDs, fingerprints, severity, status, file:line
-        remediation-reviews.md # append-only review evidence for attempted fixes; created on first review
-      backend/
+    <scope>/             # `root`, `apps/web`, `packages/ui`
+      <domain>/          # one folder per applicable domain: ux, backend, compliance, ...
         plan.md
         findings.md
-      ...                # one subdir per APPLICABLE domain for this scope
+        remediation-reviews.md  # created when a re-run first reviews a fix
+        evidence/        # optional: raw output a finding relies on, such as a resolved lint config
+  history/
+    <date-time>/<scope>/<domain>/  # copies taken before a re-run writes, and archived audits (see rerun.md)
 ```
 
-The path is **always** `audits/<scope>/<domain>/`. A single-app repo has one scope, `root`
-(`audits/root/ux/`). A multi-app monorepo gets one scope per app (`apps/*`) and per shared package
-that is an independently audited surface (`packages/*` when it has its own consumers/API surface
-worth separating — e.g. `audits/apps/web/ux/`, `audits/packages/ui/ux/`). A library monorepo
-(publishable packages, little/no apps) prefers a single `root` scope for workspace-wide
-release/CI/supply-chain findings; open per-package scopes only when packages have meaningfully
-different surfaces (see `discovery.md` → "Scoping a library monorepo"). Never blend two scopes'
-findings under one directory when multiple scopes exist — the per-scope split keeps records
-unambiguous via the raw scope path and fingerprint tuple; the display ID labels are reference-only
-and may collide across scopes.
+`history/` stays outside `audits/` because the findings gate reads every `findings.md` under
+`audits/`.
 
----
+**Scopes:**
 
-## Stamping — every artifact is dated
+- **Single app:** one scope, `root`.
+- **Monorepo with several apps:** one scope per app, and one for each shared package worth auditing by
+  itself. Add a `root` scope for what the whole repo shares: CI, the lockfile and dependency policy,
+  root lint config, deploy config. Usually only infra and lint run there, plus the dependency part of
+  security. File those findings once under `root`, not once per app.
+- **Monorepo of libraries:** prefer `root` alone. See `discovery.md`, "Scoping a library monorepo".
 
-Discovery rots the moment the project changes. Every generated file carries a header so a reader (or
-the next run) knows whether to trust it:
+Keep each scope's findings in its own folder.
+
+## Stamping
+
+Every generated file starts with the real date and commit of the run:
 
 ```
 > Generated: 2026-06-19 · commit a1bec8f · craft-audit
 ```
 
-Use the **actual** current date and the project's current `git rev-parse --short HEAD`. If a file's
-stamp is older than the project's latest commit by a meaningful margin, treat it as stale and
-regenerate rather than trusting it. (Stamp with real values discovered at run time — don't copy the
-example date above.)
+- Take the commit from `git rev-parse --short HEAD`. `plan.md` and `findings.md` use the longer form
+  shown in their templates.
+- **Uncommitted changes in the tree:** stamp the commit as usual, and in `discovery.md` add "plus
+  uncommitted changes" with the list of files. The next run needs that list.
+- **No git:** stamp `commit none (no git)`. Check the ignore entry by reading `.gitignore`. Note in
+  `discovery.md` that a later run can only compare dates, and recommend `git init`: it makes re-runs
+  cheap, and the project needs history before it ships anyway.
 
-### No-git projects
+A `Generated` line on `findings.md` means the whole domain was audited at that commit. Staleness is
+measured from it.
 
-If the project is **not** a git repo, there's no commit to stamp or diff against. Stamp
-`commit: none (no git)` plus the date instead of a real sha, e.g. `> Generated: 2026-06-19 · commit
-none (no git) · craft-audit`. Skip the `git check-ignore` verification step in "Where it lives
-and gitignore" — instead verify the ignore textually: read the `.gitignore` (or equivalent) and
-confirm the `.craftsman` entry is present. Note in `discovery.md` that re-run staleness will be
-**date-based only** here — there's no commit history to diff changed files against, so scope-aware
-staleness (`rerun.md` → "Part 1 — Staleness detection") can't narrow what changed. Recommend the user
-run `git init`: frame it as a prerequisite for cheap re-runs, and arguably for shipping at all.
+## Finding identity
 
----
+Two things name a finding. The **fingerprint** is its identity, used for all matching. The **ID** is
+a label for people.
 
-## Stable finding IDs and status
+**Fingerprint:** `scope` · `domain` · `class` · `resource`. It has no line number, so it survives
+edits and moved files. Two findings in the same scope and domain with the same class and resource are
+the same finding. How to choose `class` and `resource` is in the emission format below.
 
-Each finding has two parts: an **authoritative key** (used for all matching and uniqueness) and a
-**human-readable ID label** (used for reference in prose and tables).
-
-**The authoritative key is the fingerprint — never the ID string.** Scope identity is the explicit
-`scope` field (the workspace-relative path, slashes kept: `root`, `apps/web`, `apps/web-admin`,
-`packages/ui`). Uniqueness and rerun-matching key on the full fingerprint tuple
-**(`scope` path, `domain`, `class`, `resource`)** — see the fingerprint section below. **Never reverse-parse
-the ID string back into a path** to recover scope: that's exactly what breaks on hyphenated paths
-(`apps/web-admin` and `apps/web/admin` would both look like `apps-web-admin`). The raw `scope` path
-in the fingerprint and the Scope column is the source of truth; the ID is just a label.
-
-**The ID label** is `<scopeLabel>-<DOMAIN>-<NNN>`, where `scopeLabel = scope.replaceAll('/', '-')`
-and `<DOMAIN>` is the fixed short code for the craft domain (use these exact codes so labels don't
-get invented inconsistently across runs):
+**ID:** `<scopeLabel>-<CODE>-<NNN>`, where `scopeLabel` is the scope with every `/` turned into `-`:
+`root-SEC-001`, `apps-web-SEC-001`, `packages-ui-UX-003`. Labels of two scopes can collide
+(`apps/web-admin` and `apps/web/admin`), so never work a scope back out of an ID. Show the scope next
+to the ID in every table.
 
 | Domain | Code | Domain | Code |
-| ------ | ---- | ------ | ---- |
-| ux | `UX` | security | `SEC` |
-| frontend | `FE` | infra | `INFRA` |
-| backend | `BE` | observability | `OBS` |
-| db | `DB` | testing | `TEST` |
-| lint | `LINT` | ai | `AI` |
-
-Assign `<NNN>` sequentially within a (scope, domain); **never reuse** a number — a fixed finding
-keeps its label with status `fixed`:
-
-- **Single-app project:** scope `root` — dir `audits/root/`, label `root-SEC-001`, `root-UX-014`.
-- **Monorepo app:** scope `apps/web` — dir `audits/apps/web/`, label `apps-web-SEC-001`.
-- **Hyphenated path:** scope `apps/web-admin` — dir `audits/apps/web-admin/`, label `apps-web-admin-SEC-001`.
-- **Shared package:** scope `packages/ui` — dir `audits/packages/ui/`, label `packages-ui-UX-003`.
-
-Because the label is derived one-way (path → label) and **never** parsed back, two distinct paths
-that happen to share a label (`apps/web-admin` vs a hypothetical `apps/web/admin`) are still
-unambiguous: they're told apart by the authoritative `scope` path in the Scope column and the
-fingerprint, not by the label. Always show the Scope column next to the label so a reader never has to
-guess. The label exists for human reference; it carries no contract on its own.
-
-**Severity and status are two separate fields — never fold one into the other.**
-
-- **Severity** (set once, from `prioritization.md`): `🔴` / `🟡` / `🟢`.
-- **Status** (lifecycle, changes across runs): `open` · `fixed` · `regressed` · `wontfix (reason)` ·
-  `fixed (merged into <ID>)`.
-  The last form is a documented merge annotation under the `fixed` lifecycle family (see re-run
-  behavior) — use it when two findings collapse into one kept ID.
-
-Everywhere a finding is recorded — heading, tracker row, findings entry — severity is the emoji and
-status is the lifecycle word; don't emit a combined `🔴 open` token.
-
-**`findings.md` is append-only for humans.** Resolve a finding via status `wontfix (reason)`, never
-by deleting its entry — deletion destroys the ID record and corrupts history. The re-run process
-cross-checks tracker rows against the findings files and **reports** discrepancies; it never silently
-repairs them. `next-NNN` (the next sequential ID number for a scope/domain) is derived from
-`max(IDs in findings files ∪ tracker) + 1` — compute the next ID from the actual max across both
-sources, not just by incrementing the last-seen number.
-
-Each finding also carries a **`last-checked: <date · commit>`** line — the run that last actually
-re-verified its resource (not merely the run that wrote the file). On re-runs this is what lets the
-diff tell `fixed` (the pass ran and the defect is gone) apart from "not re-checked" (the pass never
-ran), so a skipped pass can't masquerade as a fix. See `rerun.md` → "not seen ≠ fixed". First run:
-`last-checked` equals the `Generated` stamp.
-
-**Confidence (optional field).** A finding may carry a **`Confidence: verified | inferred |
-unverified-from-repo`** line, appended after `**Last-checked:**` (the canonical optional-label order
-is: `**Last-checked:**`, then optional `**Confidence:**`, optional `**Deployment-state:**`, then
-optional `**Fix-attempt:**`). Absent
-means `verified` — every existing `findings.md` stays valid unchanged. The three values:
-
-- `verified` — directly observed at a cited `file:line`.
-- `inferred` — reasoned from adjacent evidence, not directly observed.
-- `unverified-from-repo` — the claim depends on something outside the repo: dashboard config, branch
-  protection, WAF rules, deployment/env settings, secret values. A large class of production-critical
-  configuration is invisible from the repo itself, and a finding like "nothing in the repo establishes
-  preview/production DB separation" should not read with the same apparent certainty as a
-  directly-verified vulnerability.
-
-**Hard rule for `unverified-from-repo`:** the finding must describe the **repo gap actually observed**
-plus the **human check needed** — it must **never** assert the external condition is true or false.
-Absence of evidence is not evidence of absence.
-
-**Hard rule for secret values.** A finding about a credential — a key hardcoded in source, a committed
-`.env`, a token behind a public prefix — cites the `file:line` and the **variable name**, never the
-value. Do not paste the value into `findings.md`, the tracker, or any workspace file, even partially
-or masked; the workspace is gitignored but it is still a plain file on disk. Do not open `.env` or
-`.env.local` to confirm a value exists — the committed/ignored status and the schema are the evidence.
-
-`Confidence` is deliberately **not** folded into the `status` enum (`open|fixed|regressed|wontfix
-(reason)|fixed (merged into <ID>)`): `status` is the lifecycle field the re-run fingerprint diff
-matches on, and a finding that is inherently unverifiable from the repo would never resolve to `fixed`
-on a normal re-run — conflating the two fields would corrupt the "not seen ≠ fixed" guarantee.
-
-An `unverified-from-repo` finding does not gate the readiness grade the way a verified 🔴 does — see
-"Readiness (derived — never hand-set)" below.
-
-**Deployment-state (optional field).** Record this separately from finding lifecycle whenever a
-finding's resolution depends on production activation: `active`, `pending (reason)`,
-`unverified-from-repo`, or `not-applicable`. `pending` covers default-off flags, unapplied
-migrations, staged rollouts, and any code-only change not yet active; it keeps the finding `open`.
-`unverified-from-repo` means source review cannot prove the production state and also keeps the
-finding `open`. Only `active` (with runtime evidence) or `not-applicable` permits a deployment-
-dependent finding to become `fixed`. This field follows optional `Confidence` and precedes every
-`Fix-attempt` line.
-
-**Fix-attempt (optional field).** A finding may carry one or more
-**`Fix-attempt: <YYYY-MM-DD> · <identity> · <one-line what changed>`** lines, appended by the
-`craft-fix` companion (or any session that implements a fix) after the code change + regression
-test land. `<identity>` is the short SHA of the commit that contains the fix when one exists, or the
-literal token `working-tree` when the fix is uncommitted (never a pre-change HEAD SHA). Prefer
-committing first when the user allows, so the line can carry a real SHA. A finding may accumulate
-multiple Fix-attempt lines over time — never delete them, they're the repair history. A Fix-attempt is a **claim, not a verification**: status stays `open`, `last-checked` is
-**not** touched by a fixer (it means "last re-verified by an audit pass," not "last edited"), and
-readiness grades / tracker counts treat a finding with Fix-attempts exactly like any other `open`
-finding. The re-run's fingerprint diff plus its remediation-diff review are the only verifiers —
-that's what keeps the tracker honest. The review is recorded separately in the same domain's
-`remediation-reviews.md`; it is not an optional field on a finding and does not alter the canonical
-finding grammar.
-
-**Verification deadline (derived, not a new lifecycle field).** Every open Fix-attempt carries a
-targeted-verification due date derived from its existing date and severity: 🔴 within **7 calendar
-days**, 🟡 within **14**, 🟢 before the next release or within **30**, whichever comes first. The
-tracker shows `verification due <date>` after the attempt and `verification overdue <date>` after the
-deadline. An overdue 🔴 attempt must be presented for targeted verification before `craft-fix` begins
-another pick-set, unless the user explicitly defers it; record the defer reason in the tracker. An
-overdue 🟡/🟢 attempt remains at the top of the next verification queue. None of this changes status:
-only `rerun.md`’s targeted verification can close the finding.
-On a re-run that re-observes the fingerprint (the fix didn't hold), the audit appends ` · did not
-hold (<YYYY-MM-DD>)` to the end of **the most recent Fix-attempt line that lacks a suffix** — i.e.
-the most recent one that hasn't already been marked with a "did not hold" or other suffix. (A finding
-can accumulate multiple Fix-attempt lines over time; without this rule, "that Fix-attempt line" is
-ambiguous.) The line itself is never deleted, and no other note field exists for this purpose.
-
-**The ID is a label; the fingerprint is the identity.** A sequential ID alone can't survive a rerun —
-line numbers move, files get renamed, duplicates get merged. So each finding also carries a
-**fingerprint**: a stable, content-derived key that says *what the problem is*, independent of where
-it currently sits. Compose it from:
-
-`scope` (the workspace-relative path, exactly as used in `audits/<scope>/` — `root`, `apps/web`,
-`packages/ui`; **never** a bare app slug like `web`) · `domain` · `class` (the kind of defect, e.g.
-`missing-authz`, `no-empty-state`, `unparameterized-sql`) · `resource` (the canonical thing it's
-about — a route, table, component, or env var — **not** a line number).
-
-**`resource` preference, not a rule:** when the defect is about a file, prefer the repo-relative path
-(`src/app/api/webhooks/square/route.ts`) as `resource` over a hand-written slug. Independent parallel
-subagents coin different vocabulary for the same defect — the same bug can arrive as
-`class=webhook-signature-check-dead-code resource=square-webhook-signature-verification` from one
-domain pass and `class=webhook-signature-not-verified resource=POST /api/webhooks/square` from
-another, with zero string overlap, which silently defeats the `prioritization.md` §2b cross-domain
-rollup (it groups on an exact `(scope, class, resource)` match). A shared file path is the value
-independent passes actually agree on. This is a preference, not a mandate — `resource` stays "the
-canonical thing it's about," so a DB table, an env var, or a component name remains correct where no
-single file is the subject; do not force a file path onto a finding about a table or env var. It
-composes with, and does not relax, the cross-run stability rule below: once a `resource` string is
-chosen for a finding, later runs must reuse it exactly, whether it's a path or a slug.
-
-The `scope` here is the *same* path the directory uses (`audits/<scope>/`) and that the ID label is
-derived from one-way (`scopeLabel = scope.replaceAll('/', '-')`). The fingerprint always carries the
-**slash path**, never the label — the label is display-only and is never parsed back.
-
-Two findings with the same fingerprint tuple are the same finding, even if the file moved or its line
-shifted. Matching on the fingerprint — `(scope, domain, class, resource)` — not on the line or the ID
-label, is what makes "fixed / regressed / new" reproducible and collision-proof.
-
-**`class` and `resource` strings must be stable across runs**, or the match silently fails and a
-fixed finding resurfaces as "new". Since a rerun reads the prior `findings.md` first (next section),
-**reuse the prior run's exact `class`/`resource` strings** when it's the same defect — don't rephrase
-`missing-authz` to `missing-authorization`. Treat the first run's vocabulary as canonical.
-
----
-
-## Re-run behavior — diff, don't overwrite
-
-> **The hardened, exercisable procedure lives in `rerun.md`** — staleness detection (what to
-> regenerate vs keep), the finding-by-finding diff, the "not seen ≠ fixed" rule, and the delta report.
-> This section is the identity model it keys on; load `rerun.md` to actually execute a re-run.
-
-On a second audit of the same project, match by **fingerprint**, not by ID or line number:
-
-1. Read the existing `findings.md` first and build the set of prior fingerprints (with their IDs).
-2. Run the audit fresh. For each new observation, compute its fingerprint and look it up:
-   - **fingerprint matches an `open` prior** → same finding, keep its ID, leave status `open`.
-   - **fingerprint matches a `fixed` prior, but the problem is back** → keep its ID, set `regressed`.
-   - **no fingerprint match** → genuinely new; assign the next sequential ID for that scope/domain.
-3. For each prior `open` finding whose fingerprint is **not** re-observed → set status `fixed`
-   **only if the domain pass for its scope actually ran this re-run and specifically re-checked that
-   resource, and any applicable remediation-diff review is cleared** (don't delete either way — the
-   history is the value). If the domain pass **did not run** this re-run — skipped for budget, deemed
-   unchanged, or failed — or the required review is incomplete, the finding stays `open` with its prior
-   `last-checked` stamp untouched. It is *stale-unknown* or *remediation-review pending*, not fixed,
-   and it is never silently dropped from `findings.md`. `rerun.md` is authoritative on the full
-   classification table, targeted verification, remediation review, and Fix-attempt handling — load it
-   before executing a re-run rather than relying on this summary.
-4. **Merge/split/rename:** if two prior findings collapse into one (e.g. "no validation anywhere"),
-   keep the lowest ID, mark the other `fixed (merged into <ID>)`. If one splits into two, the
-   original keeps its ID and the new aspect gets a fresh ID. A renamed file changes no fingerprint, so
-   no status changes — that's the point.
-5. Re-stamp the file with the new date/commit. The master tracker shows the delta ("3 fixed, 1
-   regressed, 2 new since last run").
-
-Matching on line numbers or re-numbering from scratch each run is what loses the fixed/regressed
-signal — half the point of tracking. The fingerprint is the anchor.
-
----
-
-## File templates
-
-These are the **complete** set of durable-state templates. Every file the audit loop writes has one
-here — if a step says "write `.craftsman/<x>`", its template is below.
-
-### `discovery.md`
-
-```markdown
-# Discovery
-
-> Generated: <date> · commit <sha> · craft-audit
-
-## Shape
-<one of: marketing/static · single full-stack app · SPA + separate API · monorepo (multi-app) ·
-library monorepo · library/package> — <evidence: file path(s) that prove it>
-
-## Maturity (sets the audit register — see references/discovery.md)
-<pre-Tier-1 · partially Tier-1 · post-Tier-1> — <evidence: tests + CI + validated env + auth AND
-per-resource authz, each with a file citation; "auth installed ≠ authz enforced" — verify both>
-
-## Toolchain
-- Package manager: <pnpm/npm/yarn/bun> (evidence: <lockfile>)
-- Frameworks: <…> (evidence: <config/dep>)
-- Build/deploy: <…> (evidence: <Dockerfile/CI/host config>)
-
-## Existing stack (meet the project where it is)
-| Surface | Chosen | Evidence (file) |
-| ------- | ------ | --------------- |
-| Auth | <Clerk/Auth.js/none> | <file> |
-| DB + access | <Postgres+Drizzle/none> | <file> |
-| Hosting/runtime | <Vercel/Fly/…> | <file> |
-| Observability | <Sentry/none> | <file> |
-| Validation | <Zod/none> | <file> |
-
-## Apps (monorepo only)
-- <app-slug> — <path> — <shape> — <one-line purpose>
-  (for library monorepo, list packages instead/as well)
-
-## Unknowns
-- <anything that couldn't be determined from the repo — itself a finding>
-```
-
-### `applicability.md`
-
-```markdown
-# Applicability
-
-> Generated: <date> · commit <sha> · craft-audit
-> <N> of 10 domains apply.
-
-| Domain | Verdict | Capability evidence | Compatible / skipped checklist sections | Reason |
-| ------ | ------- | ------------------- | -------------------------------------- | ------ |
-| ux | applies / partial / N-A | <browser-dom-css / native-ui-swiftui / none> | <sections run; incompatible sections + N-A reason> | <one line> |
-| frontend | … | … |
-| backend | … | … |
-| db | … | … |
-| security | … | … |
-| infra | … | … |
-| observability | … | … |
-| testing | … | … |
-| lint | … | … |
-| ai | … | … |
-
-<In a monorepo, repeat the table per app — applicability differs between a marketing site and a
-dashboard in the same repo. `partial` without compatible and skipped sections is invalid.>
-```
-
-### `README.md`
-
-This file is the first thing a builder sees when they return to a started audit. It must orient them
-without requiring them to read any other file first. The template:
-
-```markdown
-# .craftsman — production-readiness audit workspace
-
-> Generated: <date> · commit <sha> · craft-audit
-
-This directory contains a craftsman-marketplace audit for [project name / repo]. It is gitignored —
-working state, not source. See `master-tracker.md` for current status and the prioritized fix list,
-and `audits/<scope>/<domain>/findings.md` for per-domain findings.
-
-## How to read this folder
-
-- **`master-tracker.md`** — start here. Shows audit status, the ordered climb sequence (do-these-first
-  findings), readiness grades per surface, and the delta report from the last re-run.
-- **`discovery.md`** — what this project is: shape, stack, maturity read, with file citations.
-- **`applicability.md`** — which of the 10 craft domains apply here, and why (N of 10 apply).
-- **`audits/<scope>/<domain>/plan.md`** — the tailored audit plan for each applicable surface.
-- **`audits/<scope>/<domain>/findings.md`** — findings with stable IDs, severity, status, and fix links.
-- **`audits/<scope>/<domain>/remediation-reviews.md`** — append-only evidence that a fix attempt's
-  actual diff was reviewed before a finding was closed; absent until the first review.
-
-`<scope>` is `root` for a single-app repo, or the workspace-relative path in a monorepo (e.g.
-`apps/web`, `packages/ui`).
-
-Grades and statuses are as of the `Generated` commit shown in `master-tracker.md` — if the project
-has moved since, run `git log <sha>..HEAD --oneline` (or, if the workspace is stamped `commit: none
-(no git)`, compare the Generated date to your latest changes) to check, and treat the grades/statuses
-as historical and re-run the audit if so.
-
-## Resuming a partial audit
-
-If the audit ran only some domains, check `master-tracker.md` → "Audit status" for which entries
-show ❔ Unaudited. Re-invoke craft-audit with the `.craftsman/` in place — it will pick up from
-the last completed step, diffing rather than rewriting. See `references/rerun.md` in the plugin for
-the full re-run protocol.
-```
-
-> **All templates below carry the raw `scope` path as the authoritative key, plus a display-only ID
-> label `<scopeLabel>-<DOMAIN>-<NNN>`** (`scopeLabel = scope.replaceAll('/', '-')`; `root` for a
-> single app, the workspace path for monorepos). The label is **never validated, parsed, or matched**
-> for identity — it can collide across paths and that's fine. Consistency and rerun-matching are
-> checked **only** by the raw `Scope` column and the `Fingerprint: scope=… · domain=… · class=… ·
-> resource=…` tuple. Treat the label as a human reference, nothing more.
-
-### `dedup-map.md`
-
-Write this during synthesis, before `master-tracker.md`. It is the evidence that exact matching and
-semantic reconciliation both happened; it is not optional when there are findings.
-
-```markdown
-# Deduplication Map
-
-> Generated: <date> · commit <sha> · craft-audit
-> Raw eligible findings: <N> · Exact-key groups: <N> · Semantic candidates reviewed: <N> · Distinct eligible defects: <N>
-
-## Exact-key groups
-| Evidence key (scope · class · resource) | IDs | Decision |
-| --- | --- | --- |
-| <key> | <IDs> | roll up under <canonical ID> / keep separate (<reason>) |
-
-## Semantic reconciliation
-Review candidates based on overlapping cited file:line, route, table, component, environment key,
-or other concrete resource—not only matching fingerprint text.
-
-| Candidate IDs | Evidence compared | Decision | Canonical ID / reason |
 | --- | --- | --- | --- |
-| <ID, ID> | <same route/table/file:line/etc.> | roll up / keep separate | <canonical ID or concrete reason> |
+| ux | `UX` | infra | `INFRA` |
+| frontend | `FE` | observability | `OBS` |
+| backend | `BE` | testing | `TEST` |
+| db | `DB` | lint | `LINT` |
+| security | `SEC` | ai | `AI` |
+| compliance | `COMP` | | |
 
-## Attestation
-<Semantic reconciliation completed. If no candidates exist, state the search basis and `0 candidates after review` here.>
-```
+Number findings from 001 within a (scope, domain). The next number is one above the highest found in
+the findings file and the tracker together. Numbers are never reused, and entries are never deleted.
+Close an unwanted finding with `wontfix (reason)`, because deleting it destroys the history. If the
+tracker and the findings files disagree, report it.
 
-`Raw eligible findings` counts open/regressed findings except `Confidence: unverified-from-repo`.
-`Distinct eligible defects` counts every rollup group once. The tracker’s headline and grade-distance
-counts use the distinct eligible total; the domain files retain every original finding and ID.
+## Severity, status and the optional fields
 
-### `master-tracker.md`
+**Severity** (🔴 🟡 🟢) and **status** are separate, and both live in the heading.
 
-`master-tracker.md` has a **three-stage lifecycle** — it is not written once at the end:
+| Status | Means |
+| --- | --- |
+| `open` | the defect is there, or nobody has confirmed that it is gone |
+| `fixed` | an audit re-checked the resource and the defect is gone |
+| `regressed` | it was `fixed` and is back |
+| `wontfix (reason)` | the user accepted it, or a person confirmed the matter is fine outside the repo |
+| `fixed (merged into <ID>)` | recorded under another ID; the defect itself may still be open there |
 
-1. **Skeleton (created early, right after applicability — SKILL.md step 3/4).** As soon as
-   `applicability.md` exists, write the tracker header and the "Audit status" table with one row per
-   applicable (scope, domain), every row ❔ Unaudited, every grade `—`. This is the todo list the rest
-   of the run fills in.
-2. **Incremental updates (as each domain pass completes).** After every domain pass, update that
-   row only: findings count, Last run date, and the mechanical grade for that (scope, domain) — derived
-   straight from its `findings.md`. Rows for domains not yet run are left untouched at ❔ Unaudited.
-3. **Synthesis (step 8, once all passes are done).** Fill in the Climb sequence, the Cross-cutting
-   rollups, and the overall project readiness grade — these require every applicable pass to have run
-   and can't be computed from a partial tracker.
+**Last-checked** is the date and commit of the run that last re-checked this finding's resource. On a
+first run it equals the stamp. A run that did not look, or could not clear a required fix review,
+leaves it alone.
 
-```markdown
-# Master Tracker
+**Confidence** (optional; absent means `verified`):
 
-> Generated: <date> · commit <sha> · craft-audit
-> Applicable domains: <N> of 10 · Last full run: <date> (date of the last run in which every
-> applicable pass executed; write "—" and note the partial scope otherwise)
+- `verified`: seen directly at the cited place.
+- `inferred`: reasoned from nearby evidence.
+- `unverified-from-repo`: depends on something outside the repo, such as a dashboard, branch
+  protection, a firewall rule or a deployed value. Describe the gap seen in the repo and the check a
+  person must make. Never state that the outside condition is true or false.
 
-## Climb sequence (do these first)
-Ordered, persona-tiered — see prioritization.md for how this is built. The **Scope** column is what
-makes every row unambiguous in a multi-app repo (the ID label is reference-only and may repeat across
-scopes); always pair the label with its Scope. Filled in at synthesis (step 8) — left empty while
-domain passes are still running.
+An open `unverified-from-repo` finding stays out of the climb sequence and the defect counts. It is
+listed under "Human verification required" in the tracker. If it is rated 🔴 or 🟡, it holds the
+surface at ⚪ Unconfirmed, because a control nobody has checked is not a solid one. When the user
+reports what they found:
 
-| # | ID | Scope | Finding (plain language) | Severity | Blast radius | Status |
-| - | -- | ----- | ------------------------ | -------- | ------------ | ------ |
-| 1 | apps-web-SEC-001 | apps/web | Anyone can open another user's data by changing the URL | 🔴 | all tenants | open |
-| 2 | packages-ui-UX-003 | packages/ui | ... | 🟡 | one surface | open |
-| 3 | ... | ... | ... | | |
+- **Fine:** set `wontfix (confirmed outside the repo <date>: <what was seen>)`.
+- **Not fine:** change Confidence to `verified`, say in Technical who confirmed it and when, and
+  re-judge the severity. It then counts like any other finding.
+- **A finding that lists several settings** (`unconfirmed-dashboard-settings`, `human-checks`): note
+  each answer in Technical. A setting that is not fine becomes a finding of its own. The listing
+  finding becomes `wontfix` only when every setting in it is confirmed.
 
-(Single-app repo: scope is `root`, so IDs are `root-SEC-001` — the prefix is never dropped.)
+**Deployment-state** (optional) is for a finding whose fix counts only once it is live: a migration to
+apply, a flag to switch on, a staged rollout. Values: `active`, `not-applicable`,
+`unverified-from-repo`, `pending (reason)`. Only `active`, with runtime evidence, or `not-applicable`
+lets the finding become `fixed`.
 
-The climb sequence contains only grade-eligible, distinct defects. `unverified-from-repo` items
-belong in **Human verification required**, not in its count or rank.
+**Fix-attempt** (optional, repeatable) is written by `craft-fix`, or by any session that implements a
+fix: `<YYYY-MM-DD> · <identity> · <what changed>`. The identity is the short SHA of the commit that
+holds the fix, or `working-tree` if it is not committed. It is a claim, not a verification: status
+stays as it was (`open` or `regressed`), Last-checked is untouched, and grades ignore it. Keep every line as repair history. If a
+re-run sees the defect again, it adds ` · did not hold (<YYYY-MM-DD>)` to the latest Fix-attempt line
+that has no suffix.
 
-## Cross-cutting (one defect, multiple domains)
-One real defect can legitimately appear in two domains' `findings.md` with two different fingerprints
-(the tuple includes `domain` by design). Reconcile them **here**, at the tracker level — do **not**
-alter the fingerprints or mark either finding `fixed`. Group by the rollup key `(scope, class,
-resource)`, pick the canonical owner (the domain that owns the fix), show only that row in the climb
-sequence above, and record the cross-link below. See `prioritization.md` step 2b.
+**When a fix attempt is due for checking:** 🔴 within 7 days, 🟡 within 14, 🟢 within 30 or before the
+next release, whichever is first. The tracker shows the date. An overdue 🔴 attempt is checked before
+`craft-fix` starts another set, unless the user defers it and the reason is recorded.
 
-| Rollup (scope · class · resource) | Canonical ID | Also surfaced as (rolled up under canonical) |
-| --------------------------------- | ------------ | -------------------------------------------- |
-| apps/api · cron-never-runs · setInterval jobs | apps-api-INFRA-001 | apps-api-BE-001 |
-
-(Each rolled-up finding keeps its own `open`/`regressed` status in its domain `findings.md`; "rolled
-up under <ID>" is tracker metadata, not a lifecycle status. Omit this section if no cross-domain
-duplicates exist.)
-
-The `craft-fix` companion sets a climb-sequence row's **Status** cell to `open · fix-attempted
-<YYYY-MM-DD>` after recording a Fix-attempt on that finding. Like "rolled up under", this is tracker
-**display metadata**, not a lifecycle status — counts and grades still treat the finding as plain
-`open`. The next re-run resolves it per the "not seen ≠ fixed" rule: to `fixed` only if the domain
-pass ran, the fingerprint isn't re-observed, and the remediation review is `cleared`; back to plain
-`open` (fix-attempt annotated "did not hold") if it's re-observed, or left `open` with the stamp
-untouched if the domain pass didn't run or the review is pending.
-
-## Readiness (derived — never hand-set)
-One honest grade per applicable (scope, domain), **computed mechanically from open findings** so it
-can't drift into theater — it's just a restatement of "do you still have open criticals here":
-
-| Grade | Means | Rule (recomputed every run) |
-| ----- | ----- | --------------------------- |
-| 🔴 **Blocked** | not production-ready | ≥1 open or regressed 🔴 in this (scope, domain) |
-| 🟡 **At risk** | usable, has holes | no open 🔴, but ≥1 open 🟡 |
-| 🟢 **Solid** | production-grade for this surface | only 🟢 open, or nothing open |
-| — **N-A** | surface doesn't exist here | domain marked N-A in `applicability.md` |
-| ❔ **Unaudited** | applies, not yet run | applicable but no `findings.md` yet |
-
-No numeric scores — they invite false precision and become theater. The grade is the three-state
-severity model already in use, surfaced per surface. **Overall project readiness = the worst grade
-across all applicable scopes/domains** (a project is only as production-ready as its weakest applicable
-surface). Recompute both on every run; never carry a stale grade. The companion **distance** is not a
-score: it states the exact number of distinct eligible 🔴 blockers needed to reach 🟡, or eligible 🟡
-risks needed to reach 🟢, and ranks that work by blast radius.
-
-An `unverified-from-repo` finding (see "Stable finding IDs and status" above) does not gate this grade
-or the ordinary distinct-defect count. It belongs in the separate **Human verification required**
-section below, with the repo gap and exact human check needed.
-
-## Audit status
-| Scope | Domain | Applies | Plan | Eligible findings | Human checks | Last run | Open 🔴 / 🟡 / 🟢 | Grade · distance |
-| ----- | ------ | ------- | ---- | ----------------- | ------------ | -------- | ----------------- | ---------------- |
-| apps/web | security | yes | ✅ | 6 | 1 | <date> | 2 / 3 / 1 | 🔴 Blocked · 2 blockers to 🟡 |
-| apps/web | ux | yes | ✅ | 4 | 0 | <date> | 0 / 2 / 2 | 🟡 At risk · 2 risks to 🟢 |
-| apps/admin | security | yes | ⏳ | — | — | — | — | ❔ Unaudited |
-| packages/ui | ux | partial | ⏳ | — | — | — | — | ❔ Unaudited |
-| ... | | | | | | | | |
-
-**Overall readiness: 🔴 Blocked** — 2 distinct 🔴 blockers remain in `apps/web` security; clearing
-them reaches 🟡 At risk. Show the next threshold even when multiple domains are blocked.
-
-(Single-app repo: one scope `root` — the Scope column still appears, valued `root`.)
-
-## Human verification required
-These are retained durable findings but excluded from ordinary finding totals, the climb sequence,
-and grade computation until a human or runtime system verifies them.
-
-| ID | Scope | Repo gap observed | Human/runtime check required |
-| -- | ----- | ----------------- | ---------------------------- |
-| apps-web-INFRA-004 | apps/web | No repository evidence of preview-to-production DB isolation | Confirm deployment environment bindings and data-source policy |
-
-## Verification follow-up
-Derived from open Fix-attempt dates; not a lifecycle status. List every due/overdue attempt and any
-explicit defer so a repair claim cannot disappear into the ordinary open count.
-
-| ID | Severity | Fix-attempt date | Targeted verification | State |
-| -- | -------- | ---------------- | --------------------- | ----- |
-| apps-web-SEC-001 | 🔴 | 2026-06-25 | due 2026-07-02 | overdue — verify before next pick-set |
-| packages-ui-UX-003 | 🟡 | 2026-06-25 | due 2026-07-09 | queued |
-
-## Delta since last run
-See `rerun.md` → "The delta report" for the format. Example:
-✅ 3 fixed · ↩ 1 regressed · ➕ 2 new · ❔ 0 not re-checked
-```
-
-### `audits/<scope>/<domain>/plan.md`
+## Template: `plan.md`
 
 ```markdown
 # <Domain> Audit Plan — <scope>
 
-> Generated: <date> · commit <sha> · driven by <domain>-craft · scope: <root | apps/web | packages/ui>
+> Generated: <date> · commit <sha> · driven by craft-<domain> · scope: <root | apps/web | packages/ui>
 
-Scope for THIS surface (from discovery): <one line>.
-Surface this list as a live todo so the audit runs in steps and nothing is skipped.
+Scope for this surface (from discovery): <one line>.
 
-## Discovery contracts for this pass
+## From discovery
 
-- [ ] Capability profile: <capabilities evidenced for this surface>; skip <incompatible checklist sections> as N-A with reasons.
-- [ ] Invariant adoption: <each applicable discovery invariant>; inventory every matching call site and record coverage, exclusions, or a finding.
-- [ ] Source-of-truth consistency: for every content/configuration defect, trace the governing contract, fixture, seed, generator, or prompt and verify all generated surfaces before closure.
+- [ ] Capabilities: <those evidenced here>; skip <checklist sections that cannot apply>, with reasons.
+- [ ] Invariant: <each project rule this domain owns>. Inspect every call site; record coverage,
+      exclusions, or a finding.
+- [ ] Content and configuration defects: trace each to the contract, fixture, seed, generator or
+      prompt that produces it, and check every surface generated from it.
 
-The steps are **sourced from the domain skill's own `## Audit checklist (for craft-audit)`
-section** — the domain owns its checklist, the orchestrator copies it here and tailors it to what
-discovery found (skip an inapplicable step with a one-line reason; never silently drop one). Don't
-improvise the steps from scratch — if a domain skill has no checklist section, fall back to deriving
-steps from its references (and that absence is itself worth reporting as a skill gap).
+## Checklist
 
-- [ ] <step 1 — from the domain's audit checklist, mapped to its reference>
-- [ ] <step 2>
-
-<!-- Before acting on this plan: verify each file:line reference still exists — paths drift
-     between audit and fix. -->
+- [ ] <item from the domain skill's "Audit checklist (for craft-audit)" section>
 ```
 
-### `audits/<scope>/<domain>/findings.md`
+The domain owns the checklist. Copy its items here and fit them to what discovery found. If a domain
+skill has no such section, derive items from its references and report the gap.
 
-```markdown
-# <Domain> Findings — <scope>
+**This file is where every checklist item ends up.** Tick an item that was checked, whether or not it
+produced a finding. Leave a skipped item unticked and end its line with the reason: `(skipped — no
+CORS middleware, same-origin app)` or `(skipped — needs a browser, none available)`. Never drop one
+silently.
 
-> Generated: <date> · commit <sha> · driven by <domain>-craft · scope: <root | apps/web | packages/ui>
+## Template: `remediation-reviews.md`
 
-## apps-web-SEC-001 · severity 🔴 · status open
-**What breaks (plain language):** Anyone can open another customer's invoice by changing the number
-in the URL — their private data is exposed.
-**Technical:** No per-resource authorization on `GET /api/invoices/:id` (IDOR). `apps/web/api/invoices/[id]/route.ts:12`.
-**Fix:** Scope the query to the authenticated tenant; deny by default. See craft-security → authz.md.
-**Fingerprint:** `scope=apps/web · domain=security · class=missing-authz · resource=GET /api/invoices/:id`
-**Last-checked:** 2026-06-19 · a1bec8f
-**Deployment-state:** pending (tenant migration not applied to production)
-**Fix-attempt:** 2026-06-25 · b2c9d1e · scoped the query to req.auth.orgId (optional — appended by craft-fix)
-```
-
-### `audits/<scope>/<domain>/remediation-reviews.md`
-
-Create this append-only file when a re-run reviews its first fix attempt. It is deliberately separate
-from `findings.md`: a remediation review is evidence about a code change, not a new lifecycle field or
-a free-form alteration to the canonical finding grammar. One record is required for every attempted
-fix that a re-run wants to close; retain failed and superseded reviews as repair history.
+Append-only. One record for each fix a re-run wants to close, including reviews that failed. When and
+how to review → `rerun.md`, Part 1.5.
 
 ```markdown
 # Remediation Reviews — <scope> / <domain>
@@ -647,117 +234,188 @@ fix that a re-run wants to close; retain failed and superseded reviews as repair
 
 ## <finding-ID> · review <cleared|pending|follow-up-found>
 
-**Fix-attempt:** <verbatim Fix-attempt line being reviewed, or `none — unrecorded remediation`>
-**Diff provenance:** <fix SHA^! plus SHA..HEAD, or working-tree relative to HEAD; state any unavailable range>
-**Invariant:** <the original security, payment, migration, or data-integrity property>
-**Risk triggers:** <none | auth/authz | payment | migration | data integrity; list all that apply>
-**Changed boundaries:** <callers, alternate entry points, jobs, webhooks, schema/data paths reviewed>
-**Evidence checked:** <named tests, migration/backfill/rollback evidence, or why evidence is unavailable>
-**Conclusion:** <why this change is clear, pending, or unsafe>
-**Follow-up findings:** <none | finding IDs emitted by this review>
+**Fix-attempt:** <the line under review, verbatim, or `none — unrecorded remediation`>
+**Diff provenance:** <ranges reviewed, working tree, or `unavailable: <why>` (pending)>
+**Invariant:** <the security, payment, migration or data property the finding was about>
+**Risk triggers:** <none | auth/authz | payment | migration | data integrity | consent or deletion>
+**Changed boundaries:** <callers, other entry points, jobs, webhooks, data paths reviewed>
+**Evidence checked:** <tests, migration or rollback evidence, or why there is none>
+**Conclusion:** <why this is clear, pending or unsafe>
+**Follow-up findings:** <none | IDs>
 ```
 
-`cleared` means the original fingerprint is absent **and** the review found no unaddressed regression.
-`pending` keeps the finding open; it is required when provenance, affected boundaries, or relevant
-evidence could not be reviewed. For a closure with no Fix-attempt line but changed code since
-`last-checked`, write `none — unrecorded remediation` and review the available range rather than
-silently treating the missing annotation as proof that no remediation occurred. `follow-up-found`
-also keeps the original finding open until the reviewer records the new/regressed finding IDs; never
-bury a discovered side effect in this file.
+- `cleared`: the defect is gone and the review found no new problem.
+- `pending`: something the conclusion depends on could not be reviewed. The finding stays open.
+- `follow-up-found`: the fix caused or exposed another defect. Record it as a finding of its own. The
+  original stays open until that is done.
 
-(The `apps-web-SEC-001` label is display-only and derived one-way from the fingerprint's
-`scope=apps/web`; matching/uniqueness key on the fingerprint tuple, never on parsing the label.
-Single-app would be `scope=root` with label `root-SEC-001`.)
+---
 
-The **Fingerprint** line is what makes reruns deterministic (see "Re-run behavior" above) — severity
-and status live in the heading, never duplicated below it. The **Last-checked** line is set by the run
-that actually re-verified the resource (`rerun.md`); on the first run it equals the `Generated` stamp.
+## Canonical findings.md emission format
 
-### Canonical findings.md emission format (mandatory)
+This section is everything a worker needs to write a findings file. A delegated worker reads it as
+`findings-format.md` in the workspace, copied from here by a command (`delegation.md`). It is the only accepted shape, because re-runs and the findings gate match on it.
 
-This is the **only** allowed finding-block grammar for domain skills and subagents. Authority is this
-section plus the template above; domain skills restate it so solo runs match orchestrated runs. Do not
-invent alternate heading shapes.
+**The whole file:**
 
-**Heading grammar (exactly):**
+```markdown
+# <Domain> Findings — <scope>
+
+> Generated: <YYYY-MM-DD> · commit <short-sha> · driven by craft-<domain> · scope: <scope>
+
+## apps-web-SEC-001 · severity 🔴 · status open
+**What breaks (plain language):** Anyone can open another customer's invoice by changing the number
+in the URL, so their private billing data leaks.
+**Technical:** No per-resource authorization on `GET /api/invoices/:id` (this is called IDOR).
+`apps/web/app/api/invoices/[id]/route.ts:12`.
+**Fix:** Scope the query to the signed-in customer's organization and deny by default. See
+craft-security → `authz.md`.
+**Fingerprint:** `scope=apps/web · domain=security · class=missing-authz · resource=GET /api/invoices/:id`
+**Last-checked:** 2026-06-19 · a1bec8f
+```
+
+The `> Generated` line is always there, even when there are no findings, and may be followed by one
+`<!-- coverage: … -->` comment. Without git, write `none (no git)` for the SHA, there and in `**Last-checked:**`.
+
+**Heading,** as one line starting at column 0:
 
 ```
-## <scopeLabel>-<DOMAINCODE>-NNN · severity <🔴|🟡|🟢> · status <open|fixed|regressed|wontfix (reason)|fixed (merged into <ID>)>
+## <scopeLabel>-<CODE>-<NNN> · severity <🔴|🟡|🟢> · status <open|fixed|regressed|wontfix (reason)|fixed (merged into <ID>)>
 ```
 
-(`fixed (merged into <ID>)` is a documented merge annotation under the `fixed` lifecycle family —
-see Stable finding IDs and re-run behavior.)
+`scopeLabel` is the scope with every `/` turned into `-` (`root`, `apps-web`). `CODE` goes by domain: ux
+`UX`, frontend `FE`, backend `BE`, db `DB`, security `SEC`, infra `INFRA`, observability `OBS`, testing
+`TEST`, lint `LINT`, ai `AI`, compliance `COMP`. `NNN` starts at 001 in a new file; in a file that already
+has findings, keep their IDs and number a new one above the highest in the file, never reusing a number.
 
-Example: `## apps-web-SEC-001 · severity 🔴 · status open`
+**Fields,** in this order:
 
-**Required fields under each heading, in this order:**
+1. `**What breaks (plain language):**` the consequence, and for whom.
+2. `**Technical:**` the name of the defect and where it is, as `file:line`.
+3. `**Fix:**` the change, and the reference that explains it.
+4. `**Fingerprint:**` `` `scope=<scope> · domain=<domain> · class=<class> · resource=<resource>` ``, where
+   `<scope>` is the scope as its folder under `audits/` spells it: `root` for a single app, never `.`
+5. `**Last-checked:**` `YYYY-MM-DD · <short-sha>`
+6. optional `**Confidence:**` `verified`, `inferred` or `unverified-from-repo`
+7. optional `**Deployment-state:**` `active`, `not-applicable`, `unverified-from-repo` or
+   `pending (reason)`, when the fix only counts once it is live
+8. optional `**Fix-attempt:**`, written only by whoever implements a fix, never by an audit. A fixer may
+   also leave a `> re-verified <date>: …` note under a record
 
-1. `**What breaks (plain language):**` …
-2. `**Technical:**` … (with `file:line` when known)
-3. `**Fix:**` …
-4. `**Fingerprint:**` `` `scope=<path> · domain=<domain> · class=<class> · resource=<resource>` ``
-5. `**Last-checked:**` `YYYY-MM-DD · <short-sha>` or `YYYY-MM-DD · none (no git)`
-6. optional `**Confidence:**` `verified | inferred | unverified-from-repo` — absent means `verified`
-7. optional `**Deployment-state:**` `active | not-applicable | unverified-from-repo | pending (reason)`
-8. optional `**Fix-attempt:**` lines — only appended by craft-fix, never invented by the audit pass
+**Not accepted:** any other heading level or shorthand (`### …`, `## ID · 🔴 · open`), severity or
+status repeated as a bullet in the body, a missing or repeated required field, or a `## ` section that
+is not a finding. The words confidence, deployment state, fix attempt, last checked and fingerprint are
+reserved for their labels: on any other line, in any spelling or markup, the gate refuses the file, so
+use other words in prose (certainty, live, an earlier try). Skipped checks go in `plan.md`, not here. With no `plan.md` (a domain skill run on
+its own), list them in the reply under "Skipped checks". A serious problem that belongs to another
+domain in the run also goes in the reply, never in this file, under "Seen outside this domain" with file,
+line and consequence; when that domain is not in the run (or the skill is used on its own), write it as a
+finding where your skill or the owner table below gives you the defect in that case, and otherwise name
+it in the reply.
 
-The canonical optional-label order after the required fields is: `**Last-checked:**`, then optional
-`**Confidence:**`, then optional `**Deployment-state:**`, then optional `**Fix-attempt:**`.
+**Severity,** by what it costs a real user or the business:
 
-**Forbidden (reject / re-emit):**
+- 🔴 a breach, lost or corrupted data, lost money, or the product unusable for real users.
+- 🟡 real users are degraded or the team is exposed, but nothing is lost today.
+- 🟢 polish and hygiene.
 
-- `###` (or any non-`##`) finding headings
-- Heading shorthand like `## ID · 🔴 · open` — missing the words `severity` and `status`
-- Folding severity+status into one token (`🔴 open`) in the heading
-- Putting severity/status only as body bullets (`- **Severity:**`, `- **Status:**`) — they live in the
-  heading only; never duplicate them below
-- Omitting `**Fingerprint:**` or `**Last-checked:**`
+Use the examples in the domain skill's own severity block. If you are unsure between two levels, it is
+🔴 when an outsider can reach data, money or accounts, or when data can be lost. Otherwise take the
+lower one.
 
-**Mechanical validation checklist** (orchestrator runs this per `findings.md` before synthesis):
+**Reported as done, but it did not happen** (a delete, a save, a payment, an unsubscribe): 🔴 when the
+user relies on it and cannot see that it failed (personal data kept after a deletion request, money,
+lost work), otherwise 🟡. The domain whose code hides the failure writes it: backend when the server
+returns success on failure, frontend when the client ignores a failed response, ux when the code
+handles it but the screen says nothing or the wrong thing. Observability writes its own finding only as
+the owner table below allows. Compliance adds its own finding only when a stated promise is
+contradicted with the code working as written (a published claim, or an on-screen confirmation of a deletion, unsubscribe or cancellation; the owner table below has the split); other domains name that for compliance in the reply. An untrue confirmation of a deletion, with the code working as written, is compliance's alone (craft-security's when compliance is not in the run): ux hands it on while either is in the run. One shown because a failure went unchecked is the cause's owner's, as the table says.
 
-- Prefer the helper script in `scripts/validate-findings.mjs`.
-- Run it against the target repo's workspace. The plugin is installed outside the project, so always
-  address the script through `${CLAUDE_PLUGIN_ROOT}` rather than a relative or guessed path:
+**What counts as a finding.** It needs a consequence for a user or the owner at the project's current
+stage, shown by evidence in the repo. A departure from the skill's preferred setup with no such
+consequence is not a finding. A practice the skill's stage table places at a later stage is N-A until
+then.
 
-  ```bash
-  node "${CLAUDE_PLUGIN_ROOT}/skills/craft-audit/scripts/validate-findings.mjs" /absolute/path/to/target-repo/.craftsman
-  ```
+**One finding per defect.** The same defect in many places is one finding: list the first five
+locations, then a count. Different defects in one file are separate findings. Two gaps are the same
+defect when one change, or the same change repeated, would close both: an unchecked response in eight
+views is one finding that lists the views. Split it only when the severity differs or each place needs
+its own decision. A grouped finding names every fault and place it covers (past five places, the rest
+by count): one it leaves out is a defect not reported.
 
-- If the script isn't available or fails to run, fall back to executing the six checks below by hand
-  — they are the spec the script implements, and remain the documented fallback.
+**One owner where two domains see the same defect.** When the owner named here is in the run, it alone
+writes the finding, and every other domain names the file, line and consequence under "Seen outside this
+domain". When the owner is not in the run, write the finding yourself. This table decides even where your
+skill's checklist item or one of its references asks for the same defect, or calls it "ours", "this skill's" or
+"alone": those sentences describe the skill run by itself.
 
-1. Every finding heading matches (full line, conceptual regex):
-   `^## [A-Za-z0-9][A-Za-z0-9-]*-(UX|FE|BE|DB|SEC|INFRA|OBS|TEST|LINT|AI)-\d{3} · severity [🔴🟡🟢] · status (open|fixed|regressed|wontfix \(.+\)|fixed \(merged into .+\))$`
-   Status forms: `open` · `fixed` · `regressed` · `wontfix (reason)` (reason non-empty) ·
-   `fixed (merged into <ID>)` (ID non-empty). ID shape is
-   `<scopeLabel>-<DOMAINCODE>-NNN` (DOMAINCODE one of UX|FE|BE|DB|SEC|INFRA|OBS|TEST|LINT|AI; NNN exactly 3 digits).
-2. For each finding block (from a `## ` heading until the next `## ` or EOF):
-   - Contains exactly one of each required label lines in this order (allow multi-line values after
-     the label until the next `**` label or heading):
-     `**What breaks (plain language):**` then `**Technical:**` then `**Fix:**` then
-     `**Fingerprint:**` then `**Last-checked:**`
-   - Fingerprint value matches: `` `scope=... · domain=... · class=... · resource=...` ``
-   - Last-checked value is non-empty and matches:
-     `\d{4}-\d{2}-\d{2} · ([0-9a-f]{4,40}|none \(no git\))`
-   - Optional `**Confidence:**` line, if present, comes immediately after Last-checked (before any
-     Fix-attempt lines) and its value is exactly one of `verified | inferred | unverified-from-repo`;
-     absent means `verified`
-   - Optional `**Fix-attempt:**` lines only after Last-checked (and after Confidence, when present)
-3. No `###` finding headings anywhere in the file
-4. No body bullets `- **Severity:**` or `- **Status:**`
-5. Empty findings file (header only, zero findings) is valid if it has the file header stamp and no
-   malformed headings
-6. **Path binding (orchestrated runs):** for a file at
-   `audits/<scope>/<domain>/findings.md`, every finding must bind to that path:
-   - Fingerprint `scope=` equals the directory `<scope>` path exactly (e.g. `apps/web`, `root`)
-   - Fingerprint `domain=` equals the directory `<domain>` name exactly (e.g. `security`, `db`)
-   - Heading label uses `scopeLabel = scope.replaceAll('/', '-')` and the DOMAINCODE from the
-     domain-code table for that `<domain>` (e.g. `audits/apps/web/security/` → headings start
-     `apps-web-SEC-`, fingerprint `scope=apps/web · domain=security · …`)
-   A shape-valid finding written to the wrong scope/domain file is a blocker — reject it; do not
-   re-home it during synthesis. Solo domain runs (no orchestrator path) still emit the correct
-   scope/domain for the surface they audited.
+| Defect | Owner |
+|---|---|
+| Trackers, analytics or session replay that start before the visitor's choice is read; a consent banner with no equal decline, that saves nothing, or that nothing obeys; replay that records typed input or sensitive screens | compliance |
+| Renewal terms missing beside the pay button; no way to cancel online; false urgency; invented testimonials, numbers or badges; no privacy policy or terms at all; a signup or checkout step with no link to them beside the act of agreeing | compliance |
+| Any other page or screen, the home page included, with no link to a privacy policy or terms that exist | ux |
+| A statement to the user that the code makes untrue: an on-screen "deleted", "unsubscribed" or "cancelled", a line in the privacy policy or terms | compliance, where the code does what it was written to do and the statement is still untrue (a "deleted" over a flag that only hides the row, a privacy line the code contradicts): it quotes the statement and points at the cause (rows left behind, personal data sent to an error tracker), which is its own owner's finding. Neither restates the other. A message shown because a failure went unchecked is the cause's owner's alone (backend, frontend), which quotes it |
+| In the browser or a page component: a data read whose code never reaches a loading, empty or error state (status unread, error dropped, no error boundary); a submit handled by script with no pending state or double-submit guard | frontend, also where a read's state is reached but the screen stays blank or shows "no results" for a failure, and where a form's server error never shows. ux writes only how a state that is shown looks or reads (unreadable, misleading wording, nothing announced). A server route that drops a read error is backend's. For an action that failed but looks done, "Reported as done" above decides |
+| Request input not parsed by a schema; internal error text or stack traces sent to the client | backend |
+| A money, access or deletion rule with no test that would fail if the rule broke | testing. backend keeps `inconsistent-layering` for a rule that is copied or sits in the wrong place |
+| What a file upload may be: type, size cap, name, where it is stored and served | security. backend keeps body-size limits on other routes |
+| An id, owner, price, plan, role or other writable field taken from the request without checking that the caller may set it | security. An id the model supplied is the ai row's |
+| A model provider key reachable from the browser or a mobile build (the same key in a log line or the repo is security's); an id the model supplied, used by a tool handler or by the route that called the model without an owner check; model output rendered as HTML | ai. A stored field rendered as HTML is security's even where a model tool can write it: ai names that route in its tool finding and does not report the rendering |
+| No request limit on a route | ai for any route that calls a model, a no-login form included; security for sign-in, signup, password reset and no-login forms that send email or write data; backend for any other, public read endpoints included, and for a limiter that exists and does not work, except on the routes named here as security's (which reports it as missing) or on a model route (ai's). infra writes only that no platform or edge limit exists, and does not list routes those findings cover |
+| In server code, no timeout on a call to another service | backend; ai for a model call. infra keeps the platform's own limits |
+| A list read with no limit | backend in a server route; db anywhere else (a browser query, a script, a job) |
+| No validated configuration module; raw environment reads with no secret exposed | infra |
+| Rows, files or vendor records an account leaves behind after its deletion; reads and sends that still show, email or text a deleted account | security, in its one deletion finding (db keeps the missing deleted-row filter on any other record: a removed post, an archived project). A subscription left billing at the payment provider after a deletion or a cancellation is backend's |
+| A repeated webhook or payment event handled twice | backend, the event id's missing unique key included. db keeps an event row committed before database-only writes (`non-atomic-write`) |
+| A balance, counter or stock changed by read-then-write | db |
+| A failed database write or outside call (email, text message, payment, storage, model) whose result is never checked | backend in server code, frontend in the browser. observability writes a finding only when the caller is told the truth and the failure just never reaches error tracking |
+| Personal data sent to logs or an error tracker; what the tracker's own settings collect (`sendDefaultPii`: cookies, headers, addresses) | observability. A model prompt that the app's own code logs or traces is ai's; a prompt the tracker collects through its own settings stays in this row's finding. What replay records is the first row's. A credential the code prints in a log line or returns in an error (API key, password, session cookie, bearer token), with or without a logger, is security's `secret-in-logs` |
+| Lint and type checks that do not gate | lint for what the repo's scripts and build config hold: no linter, no lint script, a script that cannot fail, `ignoreBuildErrors`, `ignoreDuringBuilds`. infra for whether CI or the deploy runs those scripts and blocks on them, and for a Python, Go or Rust linter that is missing or cannot fail (lint covers JavaScript and TypeScript only) |
 
-A file that fails any check is a blocker — do not synthesize from it; re-prompt the domain pass (or
-fix the file) with this template before continuing. Prefer re-emission over inventing a normalizer
-that accepts broken variants.
+**Settings the repo cannot show** (a dashboard, a provider console) are never one finding each. When the
+repo's own docs (README, runbook, a config comment) state that one is on, write no finding for it and
+list it in the reply under "Stated, not checked". The rest go in one 🟢 finding per domain,
+`class=unconfirmed-dashboard-settings`, `resource=app-wide`, `**Confidence:** unverified-from-repo`,
+listing each setting and where to look. Raise it only when the domain skill names a higher level for one
+of them and the repo gives a reason to doubt it. Compliance lists its outside-the-repo checks under
+`human-checks`, except one its own skill rates 🟡, which is a separate finding with its own class.
+
+**No lockfile that pins the version:** judge by the range in the manifest (`latest` included); with a
+lockfile, use the version it pins. If any version the range allows is
+affected, report it `inferred` and say the installed version is unknown. The missing lockfile itself is
+one security finding.
+
+**`class`** names the defect in lower-case words joined by hyphens: `missing-<safeguard>`,
+`no-<thing>`, or the wrong behaviour. No file, product or table names. Use these where they fit,
+because several domains see the same defects and matching names are how duplicates are found:
+
+`missing-authn` · `missing-authz` · `authz-check-skippable` · `no-row-level-security` ·
+`missing-input-validation` · `secret-in-client` · `secret-in-repo` · `missing-rate-limit` ·
+`webhook-not-verified` · `side-effect-no-idempotency` · `missing-async-states` ·
+`missing-fk-constraint` · `no-error-tracking` · `pii-in-logs` · `no-ci-quality-gate` ·
+`no-money-path-tests` · `tracking-before-consent` · `consent-banner-not-wired` ·
+`replay-captures-input` · `sensitive-data-to-third-party` · `third-party-resource-before-choice` ·
+`marketing-email-no-unsubscribe` · `no-online-cancel` · `false-urgency` · `no-content-report-route` ·
+`ai-not-disclosed` · `ai-professional-persona` · `claim-contradicts-code` · `human-checks` ·
+`unconfirmed-dashboard-settings`
+
+The domain skill's own name for a checklist item counts too. When no listed name fits, name the defect,
+not the file, in two to four hyphenated words. When one line of code fits several classes, use the class
+for the consequence the user meets and name the others in `**Technical:**`.
+
+**`resource`** names the thing that is wrong, never a line number. Take the first that fits, except
+that for a data defect the table or column comes before the route:
+
+1. An HTTP route: `METHOD /path`, with parameters as `:id` whatever the framework writes.
+2. A table or column: `invoices table`, `invoices.customer_id`.
+3. An environment variable: its name.
+4. Anything else in one file: the repo-relative path.
+5. One defect across many places: the shared file or folder that holds them, otherwise `app-wide`.
+6. Something that does not exist: where it would live, such as `.github/workflows`.
+
+Two findings in one domain never share a `class` and a `resource`. Where one class needs two findings
+(the parts differ in severity or in fix), give each a narrower `resource` (a route, a function, a
+file, or for a contrast finding the color or token that fails); where it cannot be narrowed, write one finding at the higher severity that lists both parts.
+
+On a re-run, reuse the earlier run's exact `class` and `resource` for the same defect, even if this
+list would now give another name. A changed word makes a known finding look new.

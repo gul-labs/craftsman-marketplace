@@ -1,133 +1,96 @@
-# Data Privacy
+# Data sent to models
 
-Every prompt sent to a third-party LLM API is data leaving your infrastructure boundary and
-entering someone else's — a different trust relationship than a database query that never leaves
-your own servers. The discipline here is knowing exactly what leaves the building, on what terms,
-and where it lands afterward (including your own logs).
-
-> **Scope split.** This file owns the LLM-specific data-egress question (what's in the prompt,
-> what the provider's terms say, what your logging pipeline retains). The general PII inventory
-> and data-subject-rights framework (what counts as PII, deletion/export obligations) is
-> `craft-security` → `data-rights.md` — read that first for the taxonomy, then apply it here to
-> the LLM-specific egress point.
+A prompt leaves your infrastructure. Know what is in it, what the provider keeps, and where copies
+land in your own systems. What counts as personal data, deletion and export are in
+`craft-security` → `data-rights.md`. Whether a law applies is `craft-compliance`'s question.
 
 ## Contents
 
-- [Inventory what leaves the building](#inventory-what-leaves-the-building)
-- [Provider retention and training flags](#provider-retention-and-training-flags)
-- [PII in logged prompts and completions](#pii-in-logged-prompts-and-completions)
-- [User consent and disclosure](#user-consent-and-disclosure)
-- [Regional and enterprise endpoints](#regional-and-enterprise-endpoints)
-- [Quick-reject checklist](#quick-reject-checklist)
+- [What goes into the prompt](#what-goes-into-the-prompt)
+- [Retrieval over user data](#retrieval-over-user-data)
+- [Provider retention and training](#provider-retention-and-training)
+- [Prompts and responses in logs](#prompts-and-responses-in-logs)
+- [Telling users it is AI](#telling-users-it-is-ai)
 
 ---
 
-## Inventory what leaves the building
+## What goes into the prompt
 
-Before anything else, know what's actually in the prompts your app sends.
+Trace each call site: names, emails, free text, uploads, order history, health or money details,
+including what arrives through history, retrieval and tool results. Watch for whole rows or
+`select('*')` pasted in because they were easy to fetch. Send what the feature needs; a ticket
+summary rarely needs the account history.
 
-- **Trace every call site that builds a prompt** and list what user/customer data flows into it —
-  names, emails, free-text support messages, uploaded documents, order history, health or
-  financial details if the product touches those domains.
-- **Distinguish "necessary for the feature" from "convenient to include."** A support-summarization
-  feature needs the ticket text; it may not need the customer's full account history pasted into
-  the same prompt just because it was easy to fetch. Smaller prompts are both cheaper and lower
-  privacy-exposure.
-- **RAG and retrieval pipelines widen the inventory** — if the retrieved documents themselves
-  contain PII (support tickets, internal notes, user-generated content), that PII reaches the
-  model provider the moment it's retrieved into context, even if the querying user never typed it.
-- Use `craft-security` → `data-rights.md` for the general PII taxonomy and classification method;
-  apply it specifically to "what's in the prompt" here.
+## Retrieval over user data
 
-## Provider retention and training flags
+- **Filter by tenant inside the retrieval query**, using the session's tenant, before results are
+  ranked. Filtering afterwards, or telling the model to ignore other customers' documents, is not a
+  control. Where some documents are private to one user or team inside the tenant, the same query
+  applies that rule too: the search returns only what this user could open in the app.
+- **Check what runs the search.** A `security definer` Postgres function runs as its owner, and usually
+  skips row-level security: it does when that owner is a superuser, has `bypassrls`, or owns the
+  tables without `force row level security`. An admin client skips it too. A search that skips it
+  must filter itself. In a vector store, check the namespace or metadata filter on every
+  query.
+- **Deleting a document deletes its chunks and embeddings.**
+- **Test:** upload a unique phrase as tenant A, ask for it as tenant B. Where documents can be private
+  inside a tenant, repeat it with two users of the same tenant.
 
-Providers differ, and their terms change — check the actual current settings/DPA for the specific
-account in use rather than assuming a posture.
+## Provider retention and training
 
-- **Check the provider's data-retention terms for the plan/tier actually in use.** Consumer-tier
-  and enterprise/business-tier agreements from the same provider commonly carry different
-  retention and training defaults — confirm which tier the project's API account is on.
-- **Check whether prompts/completions are used for model training by default**, and whether an
-  opt-out or zero-retention mode is available and actually enabled — a training opt-out toggle
-  that exists but isn't switched on provides no protection.
-- **Zero-retention / no-training endpoints, where a provider offers them, are the safer default
-  for any prompt containing customer PII** — the cost/latency tradeoff (if any) is usually worth
-  it once real customer data is involved.
-- **Re-verify this periodically, not just once.** Provider terms and default settings change; a
-  posture that was safe at integration time can drift without an obvious signal.
+Do the free things first: send less, and turn off optional storage in code. Then read the
+provider's current data page for the account and model in use (summary verified 2026-12; terms
+change):
 
-## PII in logged prompts and completions
+- OpenAI and Anthropic say API data is not used for training without permission. Consumer accounts
+  and resellers have their own terms; on a cloud platform, check whose terms apply.
+- OpenAI's Responses API stores responses for 30 days by default; set `store: false`. Chat
+  Completions follows the project's logging setting.
+- Zero retention needs the provider's approval and may not cover every model or feature. Some
+  models require retention. Do not promise it to users until it is confirmed in writing.
 
-Observability pipelines default to logging everything, and "everything" for an LLM call includes
-the full prompt and the full response — which is exactly where PII ends up persisted somewhere
-nobody was thinking about when they wired up logging.
+For customer personal data, use zero-retention and no-training modes where the account can get them.
+Verify each is switched on, not merely offered, and recheck on a schedule (quarterly is a Craftsman
+starting default) and when the provider or plan changes. What a law requires is `craft-compliance`'s
+question.
 
-- **Assume your LLM SDK's default logging/tracing behavior captures full request and response
-  bodies** unless proven otherwise — many observability integrations for LLM calls are built to
-  show you the whole conversation for debugging, which is also the whole conversation for a
-  privacy audit.
-- **Scrub PII before it lands in logs, APM traces, or third-party observability tools**, the same
-  way you'd scrub a password from an error log — a raw prompt containing a customer's email,
-  address, or health detail sitting in a log aggregator is a data exposure surface most teams
-  don't think to check.
-- **If prompt/completion logging is needed for debugging, prefer a redacted or truncated capture**
-  by default, with full capture behind an explicit, access-controlled opt-in for active incident
-  investigation — not the default state for all traffic.
-- **Never log raw prompts/completions by default — full stop.** Redacted or truncated capture is
-  the standing state for all traffic, always on. Full, unredacted capture is only ever available
-  behind an explicit flag that is access-controlled (not every engineer can flip it) and
-  time-boxed (it's turned back off when the incident is closed, not left on "just in case").
-- **Reject scrubbing-as-default.** "Log everything but run it through a PII scrubber" sounds safer
-  than it is: scrubbers miss things — a name in an unexpected format, a free-text field a regex
-  didn't anticipate, a PII shape nobody wrote a rule for. An audit cannot verify a scrubber's
-  coverage; scrubber quality is an unbounded, ongoing claim. An audit *can* verify a flag exists,
-  is off by default, and is scoped and time-limited when on. Prefer the thing you can check.
+Account settings and agreements are outside the repo and follow the dashboard-settings rule (craft-audit
+`workspace.md`): one the repo's docs state is set goes in the reply under "Stated, not checked"; the rest
+share the one 🟢 `unconfirmed-dashboard-settings` finding. If the
+product handles health or other regulated data, or promises a data region, record which endpoint and
+region the code uses and name the question for `craft-compliance`.
 
-## User consent and disclosure
+## Prompts and responses in logs
 
-Users interacting with an AI feature — especially one that sends their input to a third-party
-provider — generally have a reasonable expectation of knowing that's happening.
+**Do not store prompt or response text by default.** Log metadata: model, token counts, latency,
+status, stop reason, an internal id. Full capture sits behind a flag that is off by default,
+limited to named people, and switched off again when the investigation ends.
 
-- **Disclose when a user's input is processed by an AI system**, particularly a third-party one,
-  rather than presenting it as if handled entirely in-house — this is both a trust practice and,
-  increasingly, a regulatory expectation in several jurisdictions.
-- **Distinguish "AI-assisted" from "fully automated"** in user-facing disclosure where the
-  distinction is material (e.g., an automated decision with real consequences vs. an AI-drafted
-  suggestion a human reviews) — the level of disclosure and consent expected scales with impact.
-- **Don't bury the disclosure in a general privacy policy if the feature is a visible,
-  interactive AI surface** (a chatbot, an AI-drafted email) — a short, visible note at the point
-  of use is the stronger practice.
+"Log everything and scrub it" is not an acceptable default: scrubbers miss names and free text, and
+nobody can verify their coverage. A flag that is off can be verified.
 
-## Regional and enterprise endpoints
+Look for capture in all of these:
 
-For products with genuine compliance obligations (HIPAA, GDPR data-residency, SOC 2 commitments
-to customers), the provider's standard public API endpoint may not meet the requirement even if
-the model behavior is identical.
+- the app's own logger and `console` calls;
+- model tracing tools (Langfuse, LangSmith, Helicone and similar);
+- AI SDK telemetry, which records inputs and outputs once enabled unless `recordInputs` and
+  `recordOutputs` are false (verified 2026-12);
+- SDK debug logging, which can include request bodies (Anthropic's SDK and OpenAI's before v7 do);
+- error trackers that capture AI calls or request bodies (`craft-observability`).
 
-- **Check whether the provider offers a regional or data-residency-specific endpoint** when a
-  compliance obligation requires data to stay in a specific jurisdiction — using the standard
-  global endpoint can violate a residency commitment even though nothing about the request looks
-  different.
-- **Check whether a BAA (Business Associate Agreement) or equivalent is available and signed**
-  before sending health-related PII to a provider in a HIPAA-context product — sending PHI to a
-  provider without a BAA in place is a compliance gap regardless of the provider's general
-  security posture.
-- **Enterprise-tier agreements are often the lever that unlocks the zero-retention and
-  regional-endpoint options** described above — for a product with real compliance obligations,
-  the account tier itself is a design decision, not just a pricing one.
+Chat history the product shows to users is a feature, not a log. Check it has access control,
+retention and deletion like any other user data.
 
-## Quick-reject checklist
+## Telling users it is AI
 
-Flag with `file:line` and the fix:
+- The first screen of a chat or assistant says it is AI in plain words ("AI assistant"), at the
+  point of use, not only in a privacy policy. It is not given a human name and photo with no label.
+- Realistic generated images, audio or video shown to the public carry a visible label.
+- Where the difference matters to the user, say whether a person reviews the result or the decision
+  is automated.
+- Companion or emotional-support chat, or an AI feature minors are likely to use, goes under "Seen
+  outside this domain" for `craft-compliance`.
 
-| Pattern | Fix |
-| --- | --- |
-| Prompt includes customer PII not needed for the feature | Trim the prompt to what the feature actually needs |
-| RAG-retrieved documents contain PII with no handling for it | Extend the PII inventory to retrieved content |
-| Provider account tier/retention settings never checked | Verify actual DPA/dashboard settings for the tier in use |
-| Training opt-out available but not enabled | Enable it; re-verify periodically |
-| Full prompts/completions logged to APM/observability with no scrubbing | Scrub PII before logging; redact by default |
-| Raw prompt/completion logging always-on, or gated only by a scrubber rather than a flag | Default to redacted/truncated capture; full capture only behind an access-controlled, time-boxed flag |
-| No user-facing disclosure that AI (esp. third-party) processes their input | Add a visible disclosure at the point of use |
-| PHI sent to a provider with no BAA in place | Establish a BAA or route through a compliant endpoint before sending |
-| Data-residency requirement exists but standard global endpoint is used | Use the provider's regional/residency endpoint |
+A missing label, and presenting the AI as a person or a licensed professional, are
+`craft-compliance`'s to emit. Only when compliance is not in the run is the second a 🟡 finding
+here.

@@ -1,230 +1,250 @@
-# Authentication & Request Context
+# Authentication, Request Context and Webhooks
 
-Every handler has the same first obligation: establish *who is calling* and *on whose behalf*, then make those facts available as a typed object before any business logic runs. **Resolve the authenticated principal and tenant context once, in a shared helper, called at the top of every handler — never inline, never deferred.** A request that can't be authenticated or can't be scoped to a tenant must be rejected immediately, not after a DB round-trip or halfway through a mutation.
+Before anything else, every handler establishes who is calling and for which tenant. One shared helper
+does it and throws on failure, so a handler cannot continue without an identity.
 
-> **Scope split.** This file owns **request-lifecycle authN mechanics**: invoking and wiring credential/token verification (calling the library/SDK in the shared helper), extracting and typing the principal, resolving tenant/workspace context, and structuring the helper every handler calls. It does **not** own the *security criteria* that verification must meet (pin the algorithm, reject `alg:none`, check `exp`/`iss`/`aud` — JWT verification depth), per-resource authorization, IDOR/tenant-scoping in queries, or RBAC/ABAC policy — all of that is the security standard and lives in **`craft-security`** → `authz.md`. In short: **this file wires the verification; `authz.md` defines what correct verification requires.** The signing key/session secret itself (where it lives, how it rotates, how it's loaded) belongs to **`craft-security`** → `secrets.md`.
->
-> **See also:** `validation.md` (validate the principal's *input* after you have the context, not before) · `api-design.md` (how the context object flows through thin handlers into the service layer) · **`craft-db`** → `access-patterns.md` (tenant-scoped query patterns that consume the context this file produces).
-
----
+> **Scope split.** This file owns how a request is authenticated, how the tenant is resolved, how the
+> result reaches the data layer, and how webhooks prove who sent them. What a correct token check
+> requires, and who may touch which record, are **`craft-security`** → `authz.md`. Secrets are
+> **`craft-security`** → `secrets.md`. The tenant-scoped query helper is **`craft-db`** →
+> `access-patterns.md`.
 
 ## Contents
 
-- [Authorization is not in this file — and it is blocking](#authorization-is-not-in-this-file--and-it-is-blocking)
-- [The context object](#the-context-object)
 - [The shared helper](#the-shared-helper)
-- [Credential types and where to find them](#credential-types-and-where-to-find-them)
+- [Making the authorization check unskippable](#making-the-authorization-check-unskippable)
+- [Finding the auth mechanism](#finding-the-auth-mechanism)
 - [Tenant resolution](#tenant-resolution)
-- [Failing fast — reject before the handler body](#failing-fast--reject-before-the-handler-body)
-- [Provider SDKs vs hand-rolled extraction](#provider-sdks-vs-hand-rolled-extraction)
-- [Edge and middleware placement](#edge-and-middleware-placement)
+- [Server Actions](#server-actions)
+- [Server Action shape](#server-action-shape)
+- [Next.js proxy and runtimes](#nextjs-proxy-and-runtimes)
+- [Edge functions and database functions](#edge-functions-and-database-functions)
+- [Incoming webhooks](#incoming-webhooks)
+- [Webhook handler example](#webhook-handler-example)
 - [Quick-reject checklist](#quick-reject-checklist)
-
----
-
-## Authorization is not in this file — and it is blocking
-
-This file produces a trusted principal + tenant context. That is **authentication**. It is necessary
-but **never sufficient** to touch a specific record. The authorization invariants below live in full
-in **`craft-security`** → `authz.md` and **`craft-db`** → `access-patterns.md` — and because a task
-that secures or adds an endpoint can trigger `craft-backend` alone, **load those two before treating
-any auth/endpoint work as done.** This is a required step, not an advisory link. Until you've applied
-them, the endpoint is not secure no matter how clean the authN helper is:
-
-- [ ] **Deny by default.** A handler that can't *prove* the principal is entitled refuses. New
-      endpoints/fields/actions start with no access and earn it explicitly.
-- [ ] **Authorize per resource, every request.** `isAuthenticated` (or a coarse role) is not
-      authorization. Check that *this* principal may perform *this* action on *this* object, against
-      the loaded record — in the handler, not just in middleware. → `craft-security` → `authz.md`.
-- [ ] **Scope every tenant query (IDOR/BOLA defense).** Every read/write of a tenant-owned table
-      filters by the `tenantId` from this file's context — enforced in a shared query helper, never
-      from a body/param id. A missing scope is a cross-tenant data leak. → `craft-db` →
-      `access-patterns.md`.
-- [ ] **Verify the token, don't just decode it.** Signature, `exp`, issuer/audience checked with a
-      vetted library; claims treated as untrusted input until verified. → `craft-security` →
-      `authz.md`.
-
-The rest of this file is the authN plumbing those checks depend on.
-
-## The context object
-
-Every handler needs a single, typed value that answers two questions without any further work:
-
-1. **Who is the authenticated user** — a stable server-assigned `userId` (not the raw token, not an email, not a name).
-2. **Which tenant/workspace they're operating in** — a stable `tenantId` / `workspaceId` / `orgId` that comes from the *session or token*, never from the request body.
-
-Define a type for it and export it so callers get autocomplete and refactors are safe. The shape is deliberately minimal — downstream layers look up rich profile data from the DB rather than carrying a fat object through every function:
-
-```ts
-// Example shape — discover the conventions in the repo (field names, nullability, extra claims)
-type RequestContext = {
-  userId: string;
-  tenantId: string;
-  roles?: string[];   // include only if the auth layer provides them reliably
-};
-```
-
-What the context object is **not**:
-- It is not the raw token or session cookie — don't pass those downstream.
-- It is not the full user record from the DB — load that in the handler if needed, scoped by `userId`.
-- It is not a JWT payload object — extract and map only the fields you trust and name explicitly.
-
----
 
 ## The shared helper
 
-Write one function — `getRequestContext`, `requireAuth`, `getAuth`, whatever name fits the repo — that every handler calls at its opening line. Its contract:
-
-1. Extract the credential from the request (cookie, `Authorization` header, API-key header — whichever the repo uses).
-2. Verify it (signature, expiry, issuer — the full verification rules are in **`craft-security`** → `authz.md`; implement them here, don't skip them).
-3. Map the verified claims to the typed `RequestContext`.
-4. Resolve tenant context (see below).
-5. **Throw / return an error immediately** if any step fails. Do not return a nullable context that callers might forget to check.
-
 ```ts
-// Example — Next.js App Router style; adapt to the framework in the repo
-// (Express/Fastify would pass req/res; Hono uses c.get; NestJS uses guards)
-async function getRequestContext(req: Request): Promise<RequestContext> {
-  // RFC 7235: auth-scheme is case-insensitive ("Bearer", "bearer", "BEARER" are all valid).
-  // Use a case-insensitive regex rather than startsWith("Bearer "), which rejects valid variants.
-  const authHeader = req.headers.get("authorization");
-  const token = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1] ?? null;
-  if (!token) throw new AuthError(401, "missing_credentials");
+// TypeScript, Web Request API (Next.js route handlers, Hono, edge runtimes)
+export type RequestContext = { userId: string; tenantId: string };
 
-  // Extend JWTPayload to avoid `any` — add whichever custom claims your auth layer signs
-  interface AppJWTPayload extends JWTPayload { roles?: string[] }
-  const payload = await verifyToken(token) as AppJWTPayload;  // throws on invalid sig, exp, iss, or aud — see craft-security → authz.md for the full checklist
-  if (!payload.sub) throw new AuthError(401, "missing_subject");
-  const tenantId = await resolveTenant(payload);  // throws if user has no tenant
-
-  return { userId: payload.sub, tenantId, roles: payload.roles ?? [] };
-}
-
-// In every handler:
-export async function GET(req: Request) {
-  const ctx = await getRequestContext(req);  // ← first line, always
-  // ctx.userId and ctx.tenantId are now trusted facts
-  // ...
+export async function getRequestContext(request: Request): Promise<RequestContext> {
+  // The scheme is case-insensitive, so startsWith("Bearer ") would refuse valid clients.
+  const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (!token) throw new AuthError(401);
+  const claims = await verifyToken(token); // provider SDK or jose; criteria in craft-security authz.md
+  if (!claims?.sub) throw new AuthError(401);
+  const tenantId = await resolveTenant(claims.sub, claims);
+  if (!tenantId) throw new AuthError(403);
+  return { userId: claims.sub, tenantId };
 }
 ```
 
-The helper is the only place that touches raw token data. When the auth provider or token shape changes, one file changes, not every handler. A grep for `getRequestContext` produces the full audit surface; a grep for `req.headers.get("authorization")` in handler files is a flag.
+- **Throw, do not return `null`.** A nullable result moves the check to every caller, and one will forget.
+  In an audit, report it only where a caller skips the check; where the skipped check lets a user reach
+  another's record, it is `craft-security`'s finding when that skill is in the run.
+- **A failed verification must become a 401.** `verifyToken` returns `null` or throws `AuthError` for a bad
+  or expired token. A library error that escapes becomes a 500.
+- **Reject before any business query or write.** The lookup that authenticates the caller (a session row,
+  an API key, a membership) is part of authentication and is fine.
+- **Keep the context small.** Ids and roles only, not the token or the whole user row.
+- **Repeating the call is fine; repeating the logic is not.** `const user = await requireUser()` at the top
+  of every handler is the intended shape. Several hand-written versions of token parsing are the defect.
+- **Public routes say so.** Health checks, OAuth callbacks and webhooks carry a comment or sit in a public
+  route group, so a missing check stands out from an intended one.
 
----
+Use the framework's own layer where it exists: a NestJS guard, a Fastify `preHandler`, Express or Hono
+middleware, a FastAPI `Depends(current_user)`. Next.js is the exception, below.
 
-## Credential types and where to find them
+## Making the authorization check unskippable
 
-Discover the auth mechanism by reading the repo — don't assume. Common patterns:
+Knowing who is calling does not say what they may touch. The rules belong to `craft-security`. The handler
+structure belongs here: a developer who forgets the check should get an error or an empty result, not
+someone else's data. Any of these is a sound structure:
 
-| Mechanism | What to look for | Extraction point |
-| --- | --- | --- |
-| **Session cookie (httpOnly) — stateful** | `express-session` + store adapter (e.g. `connect-pg-simple`), next-auth database sessions | Server-side session store lookup via cookie value |
-| **Session cookie (httpOnly) — stateless** | `iron-session`, `better-auth` (sealed-cookie mode) | Encrypted cookie (stateless) — decrypt and deserialize the cookie value directly; no server-side store lookup |
-| **Raw cookie parsing (Express)** | `cookie-parser` | Parses raw cookies into `req.cookies` only — pairs with a session library (`express-session`, `iron-session`) that provides the actual store lookup or decryption |
-| **Bearer JWT** | `Authorization: Bearer <token>` header; libraries: `jose`, `jsonwebtoken`, provider SDK | `Authorization` header; verify with the signing key from the secret store |
-| **Auth provider SDK** | Clerk (`auth()`, `getAuth()`); NextAuth v4 (`getServerSession()`); Auth.js v5 / next-auth@5 (`auth()` — same call pattern as Clerk but scoped to the Auth.js config export; detect version by checking `next-auth` in `package.json` and looking for the v5 `auth` export pattern); Supabase (`createServerClient(...).auth.getUser()`) | Provider helper — prefer it over hand-rolling extraction |
-| **API key** | Custom header (`X-API-Key`, `Authorization: ApiKey <key>`) | Header; look up in DB to resolve the associated user/tenant |
-| **mTLS / service-to-service** | Certificate identity in `req.socket.getPeerCertificate()` | Platform/proxy-level; peer cert maps to a service principal |
+- data functions that require the context as an argument: `getInvoice(ctx, id)`, never `getInvoice(id)`;
+- a server-only data access layer that resolves the session itself and checks ownership;
+- a database client that carries the user's identity, so row-level security applies;
+- a policy call the framework enforces (a guard, a dependency) on every route of a group.
 
-For API keys specifically: the key itself is a lookup token, not a self-contained credential. The handler calls the helper; the helper looks up the key in the DB and resolves `userId` + `tenantId` from that row. The flow is identical from the handler's perspective — it always gets back the same `RequestContext` shape.
+**How to detect a weak structure:** open the handlers that take an id from the client. If the id goes
+straight into a query with no principal beside it, and nothing underneath adds one, the check depends on
+memory. A record that another user or team can read or change today is `craft-security`'s finding alone when
+that skill is in the run: name each such route, with file and line, first under "Seen outside this domain" and
+write no finding for it. With no security audit in the run, report it (a gap inside a database policy, grant, view or SQL function is `craft-db`'s when that skill is in the run). Write one finding for the structure (🟡, class
+`authz-check-skippable`) only for a gap nobody can reach today, such as a helper that skips the check but has
+no exposed caller. Where the gap is a database query with no tenant filter that row-level security or a scoped caller still
+stops, or that nothing calls yet, wherever the query sits (a query function, a service, inline in the route), and `craft-db` is in the
+run, it belongs in `craft-db`'s one structural finding: name it there and write none here. A query whose
+only protection is a permission check in Next.js middleware or Proxy is not in that finding: it is
+`craft-security`'s `authz-check-skippable`, and this skill's when no security audit is in the run.
 
-The signing key for JWT verification lives outside the codebase. See **`craft-security`** → `secrets.md` for where it's loaded from and how. Never hardcode it; never commit it; verify you're reading from the secret store, not from a `.env` file checked into the repo.
+## Finding the auth mechanism
 
----
+Search for the existing call before adding one.
+
+| Mechanism | Where to look |
+| --- | --- |
+| Clerk | `await auth()` from `@clerk/nextjs/server` |
+| Auth.js / NextAuth | v5: `auth()` from the project's own config file. v4: `getServerSession(authOptions)` |
+| Better Auth | `auth.api.getSession({ headers })` |
+| Supabase on a server | `auth.getClaims()` verifies identity. `auth.getUser()` fetches the current record from the Auth server. `auth.getSession()` reads the cookie without verifying it, so an identity decision based on it alone in server code is a finding |
+| Session cookie | A session library with a store, or a sealed cookie. Cookie flags are `craft-security` → `authz.md` |
+| Bearer JWT | `jose` or the provider SDK. Decoding (`.split(".")`, `decodeJwt`) is not verification |
+| API key | A header, looked up by its hash inside the shared helper, resolving to the same context type |
+
+Prefer the provider's helper over hand-written parsing.
 
 ## Tenant resolution
 
-In multi-tenant applications the session or token establishes the user, but the active tenant context requires an additional step. Get it wrong and the correct user sees another tenant's data.
+In order of preference: an organization claim the provider sets on the server (Clerk `orgId`); the user's
+active membership (a revoked or pending row never counts); a slug from the subdomain or path, accepted only
+after an active-membership check. A user with several memberships needs an explicit active workspace from the
+verified session or that checked slug, never whichever row comes first. An id from the body, the query or a
+custom header is a request, not proof. With no valid tenant, answer 403 instead of
+continuing with an empty scope: a query filtered by `undefined` may return every tenant's rows.
 
-**Sources of tenant context (in order of preference):**
+## Server Actions
 
-1. **Embedded in the token/session directly** — the auth provider includes a `tenantId` or `orgId` claim (Clerk `orgId`, WorkOS `organizationId`, etc.). Cheap: no extra lookup. Reliable if the provider guarantees it's server-set.
+In the Next.js App Router every exported function in a `"use server"` file, and every inline function marked
+`"use server"`, is a public endpoint that anyone can POST to with any arguments. (A production build gives
+no id to an export that nothing imports, so that one cannot be called until something imports it: check it
+like the rest.) A check on the page does not cover it, and one in
+`proxy.ts` covers it only while the matcher happens to include the path it is posted to, so the function
+still needs its own check. List them all (search for `use server`), not only `route.ts` files.
 
-2. **Derived from the user's memberships** — query the membership table: `SELECT tenantId FROM memberships WHERE userId = ? AND status = 'active'`. A user in exactly one tenant: simple. A user in multiple tenants (workspace switching): requires an unambiguous signal for *which* tenant is active this request.
+Server functions in TanStack Start and form actions in Remix or SvelteKit are public in the same way.
 
-3. **Disambiguated via subdomain / path prefix** — `acme.app.example.com` or `/api/workspaces/acme/...` supplies the tenant slug/id. Valid only after verifying the authenticated user is actually a member of that tenant (see **`craft-security`** → `authz.md` — never trust a client-supplied org id as proof of membership).
+## Server Action shape
 
-For multi-workspace apps, workspace switching is a UI/session concern — the *active workspace* is typically stored in the session, not derived from every request independently. The helper reads it from the verified session, not from a request body field.
-
-If tenant resolution fails (user has no tenant, token doesn't match the requested org), return `403` — not a blank context that reaches the DB.
-
----
-
-## Failing fast — reject before the handler body
-
-The helper must be the first thing that runs, and it must **throw** (or in frameworks that use return-based errors, return an error type that the handler must check before continuing). The failure mode to prevent: a handler that calls `getRequestContext` but only uses it ten lines in, or that has an early `return` path that skips the call entirely.
-
-Patterns to enforce this:
-
-- **Throw on failure, never return `null`.** A nullable return puts the safety check at the call site, where it will be forgotten. An error thrown from the helper propagates up and is caught by the framework's error handler, returning the right HTTP status.
-
-- **Wire into the framework's guard/middleware layer where the framework supports it.** NestJS guards, Fastify `preHandler` hooks, Express middleware, Hono middleware — all let you run `getRequestContext` before the handler function is reached, so the handler body receives a pre-verified context. Know the mechanism your framework provides; use it consistently.
-
-- **For route groups that share an auth requirement** (e.g. all `/api/` routes), a single route-group middleware is better than per-handler calls — fewer call sites to audit, fewer places to forget. Still pass the resolved context to handlers explicitly (typed) rather than stashing it in a mutable request object with an `any` cast.
-
-- **Public routes are the exception, not the default.** A route that genuinely needs no auth (health checks, OAuth callbacks, webhooks from known providers) is explicitly marked public. The code review question for any handler without an auth call at the top: is this intentionally public, or is the check missing? Webhook endpoints from known providers are not authenticated with the user-session pattern, but they are NOT unauthenticated — they must verify the provider's HMAC signature (e.g. `Stripe-Signature` header, GitHub webhook secret) before processing any payload. That verification is the auth substitute and belongs in the handler or a dedicated webhook-verification helper.
-
----
-
-## Provider SDKs vs hand-rolled extraction
-
-If the repo already uses an auth provider (Clerk, Auth.js/NextAuth, Supabase Auth, WorkOS, Firebase Auth, etc.), **prefer the provider's SDK for extraction**. Provider SDKs handle the low-level verification details (key rotation, algorithm pinning, session hydration) and stay current as the provider evolves:
+Each action, or the server-only data function it calls, does four things:
 
 ```ts
-// Discovery: look for the provider SDK in package.json, then find the server-side helper.
-// The call pattern varies by provider — shown below for two common cases:
-
-// Clerk on Next.js App Router (@clerk/nextjs in package.json)
-import { auth } from "@clerk/nextjs/server";
-async function getRequestContext(): Promise<RequestContext> {
-  const { userId, orgId } = await auth();
-  if (!userId) throw new AuthError(401, "unauthenticated");
-  if (!orgId) throw new AuthError(403, "no_active_org");
-  return { userId, tenantId: orgId };
+// Next.js App Router Server Action, Zod 4
+"use server";
+import { unstable_rethrow } from "next/navigation";
+export async function renameProject(input: unknown) {
+  try {
+    const ctx = await requireContext();                      // 1. who: read the session inside the action
+    const { id, name } = parseInput(RenameProject, input);   // 2. parse the arguments
+    const { rows } = await db.query(                         // 3. ownership is part of the write
+      `UPDATE projects SET name = $1 WHERE id = $2 AND tenant_id = $3 RETURNING id, name`,
+      [name, id, ctx.tenantId],
+    );
+    if (rows.length === 0) throw new AppError(ErrorCode.NOT_FOUND, "Project not found", 404);
+    return { ok: true as const, project: rows[0] };          // 4. only the fields the UI needs
+  } catch (err) {
+    unstable_rethrow(err); // a redirect() or notFound() thrown inside the try, by requireContext for one
+    return { ok: false as const, error: handleError(err).body.error }; // error-contract.md
+  }
 }
-
-// Auth.js v4 (next-auth@4): import { getServerSession } from "next-auth/next"
-// Auth.js v5 (next-auth@5, beta): import { auth } from "@/auth" (the project's own config export)
-// Detect version: check "next-auth" in package.json; look for the v5 `auth` export pattern.
 ```
 
-When hand-rolling JWT verification (no provider SDK, or service-to-service tokens), use a maintained library (`jose` for Web Crypto / Edge-compatible, `jsonwebtoken` for Node). Do not implement `RS256` or `HS256` verification by hand. The full verification checklist (algorithm pinning, `exp`/`iss`/`aud` checks, rejecting `alg: none`) is in **`craft-security`** → `authz.md`.
+Call `redirect()` after the `try`, because it works by throwing.
 
-**Discover before you write.** Grep for the existing auth call pattern (`auth()`, `getServerSession`, `getAuth`, `req.user`, `ctx.state.user`) before introducing a new one. Extending what exists is always the first choice.
+## Next.js proxy and runtimes
 
----
+- **Use `proxy.ts` / `middleware.ts` for redirects, not as the only check.** A matcher edit or a moved
+  action silently removes its coverage, and a 2025 vulnerability let requests skip it (CVE-2025-29927).
+  Verify again in each route handler, action or data function. A data access layer that calls a cached
+  session helper is a good place.
+- **Runtime** (verified 2026-12). Next.js 16 renamed `middleware` to `proxy`, which runs on Node.js. In 15
+  and earlier, `middleware` runs on the Edge runtime by default; the Node.js option is stable from 15.5.
+- **On Edge and Cloudflare Workers** only part of the Node.js API exists. Prefer `jose` for tokens and check
+  each library.
 
-## Edge and middleware placement
+## Edge functions and database functions
 
-**Discover the runtime constraints before placing auth logic** — some runtimes restrict the APIs available, which directly affects which verification libraries work and where session hydration can happen.
+For an app on a hosted backend these are the handlers.
 
-General principles:
+- **Supabase edge functions** (`supabase/functions/*`). The platform's `verify_jwt` check is on unless
+  `verify_jwt = false` is set for that function in `supabase/config.toml`. With it off, the code must check
+  something itself (a user token, a secret key for scheduled calls, a provider signature), unless the
+  function is meant to be public and exposes or changes nothing private. Left on, it does
+  not prove a signed-in user: a request carrying only the project's publishable key passes it too
+  (Supabase's docs, 2026-12), so the function still has to check its caller itself: a user and what
+  they own for user data, a secret or a signature for a scheduled job or a webhook.
+- **Which client.** A client created with the caller's `Authorization` header obeys row-level security. A
+  service-role or secret-key client bypasses it, so each query made with it needs its own ownership check.
+- **Postgres functions called through `rpc()`.** By default any role, including `anon`, can execute a
+  function in an exposed schema. Check for `revoke execute … from public, anon`, and for `security definer`
+  functions that do not check `auth.uid()` or do not fix `search_path`. Their SQL belongs to `craft-db`; a
+  function through which another user's records can be read or changed today is `craft-security`'s finding
+  when that skill is in the run, like any other reachable leak.
+- **Firebase callable functions.** `request.auth` is filled in, but it is empty for a signed-out caller, and
+  the code has to refuse that itself.
+- **Convex.** Every `query`, `mutation` and `action` is public. Check that each one calls
+  `ctx.auth.getUserIdentity()` (or a shared helper that does) and declares `args` validators. Scheduled and
+  internal work uses `internalMutation` and its siblings.
 
-- **Some runtimes have no Node.js APIs at all.** Cloudflare Workers and similar edge runtimes run in a Web Crypto environment. Libraries that call Node's `crypto` module (`jsonwebtoken`, `connect-pg-simple`, many session adapters) will fail at runtime with no warning at deploy time. Use Web Crypto-compatible libraries (`jose`) or the provider's edge-compatible SDK.
-- **Bare Node has no split** — all Node APIs are available in every handler. No constraint to discover, but still prefer a maintained library over hand-rolled crypto.
-- **Middleware that only checks for the presence of a token** is a UX convenience (redirect to login), not a security control. The real verification and context resolution must happen in the handler, where the full runtime is available. Don't mistake a redirect middleware for the auth enforcement layer.
-- **Session stores backed by platform-specific drivers** (e.g. `connect-pg-simple`, Redis adapters) may not be available in constrained runtimes — session hydration must happen where the driver works.
+## Incoming webhooks
 
-*Next.js-specific example:* Next.js middleware runs on the Edge runtime by default. Pages Router API routes and App Router route handlers default to the Node.js runtime, but App Router route handlers can opt into Edge with `export const runtime = "edge"`. `jsonwebtoken` works in Node.js API routes but is incompatible with the Edge runtime due to its Node.js `crypto` dependency — it will fail at runtime (and may fail at bundle time with a hard error or missing-module warning, not silently). For any auth logic running in Edge middleware or an Edge route handler, use a Web Crypto-compatible library such as `jose` or the provider's Edge-compatible SDK.
+A webhook route has no user session, but it is not public: anyone who finds the URL can post "payment
+succeeded" to it. The provider's signature is the authentication.
 
----
+1. **Verify the signature before writing or acting on anything,** with the provider's SDK and by its
+   documented method. Most sign the raw body: verify that before parsing, because parsing and re-serializing
+   changes the bytes, verification then fails, and people "fix" that by removing it. Twilio signs the exact
+   URL plus the parsed form fields (for JSON, a hash of the raw body), so parsing a form first is right there.
+   Raw body: `await request.text()` on the Web Request API; on Express, `express.raw({ type:
+   "application/json" })` on this route, registered before `express.json()`; on FastAPI,
+   `await request.body()`.
+2. **Refuse old timestamps.** Stripe's SDK allows five minutes by default, and a tolerance of `0` turns the
+   check off. If the scheme has no signed timestamp (GitHub), de-duplicate on
+   something inside the signed body: a delivery id in an unsigned header can be changed by whoever replays it.
+3. **Record the event id under a unique constraint, so a second delivery does nothing.** Record it together
+   with the work: either in the same transaction as the effect, or by storing the whole event for a worker.
+   An id committed before the work is done, with nothing stored for a worker to retry, loses the event
+   for good if the work then fails.
+4. **Do not rely on order.** Fetch the object's current state from the provider, or refuse to move a record
+   backwards.
+5. **Answer 2xx quickly, and only after the event is stored.** Return non-2xx if storing fails, and
+   know what the provider does then. Stripe retries for up to three days. GitHub never redelivers by itself:
+   run a scheduled script that redelivers failed ones through its API, or do it by hand in the webhook settings.
+
+Signatures may be HMAC or public-key (Discord uses Ed25519). A hand-written check needs a constant-time
+comparison. Some providers offer only a shared secret or an IP list: accept the strongest one available and
+note it.
+
+## Webhook handler example
+
+```ts
+// Next.js route handler, stripe-node 23, Postgres. On Deno and edge runtimes use constructEventAsync.
+export async function POST(request: Request) {
+  const raw = await request.text();
+  let event: Stripe.Event;
+  try {
+    event = stripe.webhooks.constructEvent(raw, request.headers.get("stripe-signature") ?? "", webhookSecret);
+  } catch {
+    return new Response("Invalid signature", { status: 400 });
+  }
+  // Store first, answer, and let a worker process rows that have no processed_at.
+  await db.query(
+    `INSERT INTO webhook_events (provider, event_id, type, payload)
+     VALUES ('stripe', $1, $2, $3) ON CONFLICT (provider, event_id) DO NOTHING`,
+    [event.id, event.type, raw],
+  );
+  return new Response(null, { status: 200 });
+}
+```
+
+The worker locks a row, applies the effect and sets `processed_at` in one transaction. With no worker and
+only a small database effect, do the insert and the effect in one transaction in the handler. Add
+`RETURNING event_id` to the insert there, and skip the effect when no row comes back. Without `RETURNING` no
+insert returns a row, and every effect is skipped.
 
 ## Quick-reject checklist
 
-Flag with `file:line` and the fix:
-
 | Pattern | Fix |
 | --- | --- |
-| Handler with no `getRequestContext` call (or equivalent) at the top | Determine if intentionally public; if not, add the auth call as the first line |
-| `getRequestContext` returns `null` / `undefined` on failure | Make it throw — don't leave the null-check to the caller |
-| Auth call present but its result is unused for 10+ lines (early-return paths exist) | Hoist to the absolute first line; ensure no code path skips it |
-| `userId` or `tenantId` read from the request body, query param, or custom header as a trusted value | Read from the verified session/token only; treat any client-supplied id as untrusted input |
-| JWT decoded (`.split(".")`) without signature verification | Use a maintained library with full verification: pinned alg, `exp`, `iss`, `aud` — see **`craft-security`** → `authz.md` |
-| Signing key / session secret hardcoded or read from a committed `.env` | Move to the secret store; see **`craft-security`** → `secrets.md` |
-| Tenant resolved from a request field without membership check | Resolve from session/token, or verify membership against the DB before trusting the supplied id |
-| `auth()` / `getServerSession()` called inside a service or query function, not the handler | Auth is a handler concern; pass `RequestContext` down as a typed argument, don't re-resolve mid-stack |
-| Multiple divergent auth-extraction patterns across handlers in the same repo | Consolidate into one shared helper; grep for `Authorization` header reads in handler files |
-| Edge middleware doing full JWT verification with a Node-only crypto library | Use `jose` or the provider's edge SDK for Edge-runtime verification |
-| Webhook route without an explicit "public route" marker or without HMAC signature verification | Webhook routes skip user-session auth but MUST verify the provider's HMAC signature (Stripe-Signature, GitHub webhook secret, etc.) — that verification is the auth substitute; add it in the handler or a dedicated webhook-verification helper |
-| OAuth callback route without an explicit "public route" marker or comment | Document why no user-session auth is required; add a comment so reviewers don't flag it as a gap |
-| API-key looked up in the handler inline rather than in the shared helper | Move the DB lookup into the helper; handler receives `RequestContext` like any other auth type |
+| Handler or action with no auth call and no "public" marker | Add the shared helper, or mark it public |
+| Auth helper returns `null` and a caller does not check it | Throw 401 |
+| `userId`, `tenantId` or role read from the request | Take it from the verified session |
+| Data function takes only an id | Require the context argument |
+| Auth only in `proxy.ts`, `middleware.ts` or the page | Check again in the handler, action or data function |
+| `getSession()` trusted on a Supabase server | `getClaims()` |
+| Several token-parsing implementations | One helper |
+| A function not meant to be public whose code checks no user token, secret or signature, with `verify_jwt` off or on (on, the publishable key still passes) | Verify a user token, a secret or a signature |
+| Webhook not verified, acted on before verification, or raw-body signature checked on a re-serialized body | Verify with the SDK, by the provider's method |
+| Webhook event id not stored, or stored apart from the work | One transaction, or store the event for a worker (stored apart in one database: `craft-db`'s `non-atomic-write`) |

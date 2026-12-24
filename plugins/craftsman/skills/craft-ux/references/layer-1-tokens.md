@@ -1,324 +1,192 @@
-# Layer 1 — Tokens
+# Layer 1: tokens
 
-The value foundation of the design system. Everything above (primitives, components) consumes these — never raw values in domain code.
+The values everything above is built from: spacing, type, color, radius, shadow, icons, target size,
+breakpoints. Judge a project against **its own scale**; Tailwind's default scale counts as one. The
+example scales here are for a project that has none. Finding hardcoded values is `token-audit.md`.
 
-> **Discipline note:** When a repo already has a typed token module (e.g. `design-tokens.ts`,
-> `tokens.css`, a shadcn CSS variable block), craft-ux reads and adopts it — tokens are discovered,
-> not reinvented.
-
-> **See also**
->
-> - For "AI tells" and what to flag as anti-patterns → `foundations.md`
-> - For the hard structural constraints ("what you will not accept") → `foundations.md`
-> - For motion craft (when to animate, custom curves, springs) → `layer-5-motion.md`
-> - For implementation (Tailwind, CVA, viewport, dark mode) → `layer-2-primitives.md`
-
----
+Choosing a palette, a typeface or a mood is direction work (`SKILL.md` → Visual direction). This
+file covers what any choice has to supply to ship.
 
 ## Contents
 
-- [Spacing](#spacing)
+- [Color](#color): contrast
+- [Roles and state pairs](#roles-and-state-pairs)
+- [Token format](#token-format)
+- [Spacing and alignment](#spacing-and-alignment)
 - [Typography](#typography)
-- [Alignment](#alignment)
-- [Color](#color)
-- [Border Radius](#border-radius)
-- [Shadows](#shadows)
-- [Icons](#icons)
-- [Touch Targets](#touch-targets)
-- [Transitions and Motion Timing](#transitions-and-motion-timing)
-- [Visual Rhythm](#visual-rhythm)
-- [Responsive Precision](#responsive-precision)
-- [Theming](#theming)
-
----
-
-## Spacing
-
-**4px base grid.** All spacing values are multiples of 4 — the smallest step (`--space-1`) is 4px,
-with larger steps for larger groups. Adopt the project scale; optical alignment can justify
-small adjustments. Consistent relationships matter more than rejecting every off-grid pixel.
-
-- Component internal padding: 8, 12, 16, 20, 24
-- Section spacing: 24, 32, 40, 48, 64
-- Page margins: 16 (mobile), 24 (tablet), 32 (desktop)
-- Section gaps on landing pages: 80–120 px between major sections
-
-Example token scale (4px base, larger steps for larger groups):
-
-```
---space-0:  0
---space-1:  0.25rem   /* 4px */
---space-2:  0.5rem    /* 8px */
---space-3:  0.75rem   /* 12px */
---space-4:  1rem      /* 16px */
---space-5:  1.25rem   /* 20px */
---space-6:  1.5rem    /* 24px */
---space-8:  2rem      /* 32px */
---space-10: 2.5rem    /* 40px */
---space-12: 3rem      /* 48px */
---space-16: 4rem      /* 64px */
---space-20: 5rem      /* 80px */
---space-24: 6rem      /* 96px */
---space-32: 8rem      /* 128px - section gaps */
-```
-
----
-
-## Typography
-
-Clear type hierarchy with defined font-size, line-height, font-weight, and letter-spacing per
-level. Body leading often starts at 1.5; large display type can be tighter. Inspect the actual
-font, line lengths, and wrapping rather than applying one minimum to all headings.
-
-Scale (rem):
-
-```
---font-size-xs:   0.75rem   /* 12px - captions, labels */
---font-size-sm:   0.875rem  /* 14px - secondary text */
---font-size-base: 1rem      /* 16px - body (MINIMUM on mobile) */
---font-size-lg:   1.125rem  /* 18px - lead paragraphs */
---font-size-xl:   1.25rem   /* 20px - H4 */
---font-size-2xl:  1.5rem    /* 24px - H3 */
---font-size-3xl:  2rem      /* 32px - H2 */
---font-size-4xl:  2.5rem    /* 40px - H1 */
---font-size-5xl:  3.5rem    /* 56px - Display */
-```
-
-**Rules:**
-
-- Line length: 45–75 characters (use `max-w-prose` or `max-w-2xl`)
-- Usually one or two typefaces; define their roles. A separate display face is optional.
-- No orphaned words on headings — use `text-wrap: balance`
-- Tracking (letter-spacing) is size-specific, never one value for all sizes: large display text
-  wants *negative* tracking (~`-0.02em` — letters read too far apart as type grows), body stays
-  near `0`. Leading tracks size inversely: tight on large headings, looser on body copy.
-- Text truncation always uses ellipsis with a tooltip or expand mechanism
-- Use `font-variant-numeric: tabular-nums` for any column of numbers
-- Use the ellipsis character `…` not three periods `...`
-- Use real typographic quotes (“ ”, ‘ ’) in prose where appropriate; preserve literal code
-- Add non-breaking spaces in measurements (`10&nbsp;MB`), keyboard shortcuts, and brand names
-
-**Distinctive font suggestions** (when not bound by a project system):
-
-- Display (sans — the default reach): Space Grotesk, Clash Display, Cabinet Grotesk, Satoshi,
-  Geist, Outfit, Bricolage Grotesque
-- Body: Source Serif Pro, IBM Plex Sans, Libre Franklin, Work Sans, Plus Jakarta Sans
-
-**Choose for the brief.** Preserve a good existing typeface. Serif, sans, or a single family can
-work; personality comes from its relationship to content, scale, weight, and space. Do not ban
-Inter, system fonts, Fraunces, or Instrument Serif by name, or rotate fonts across unrelated projects
-as a requirement. Familiarity is not a defect; an unconsidered, interchangeable composition is.
-
-For optional pairing examples with imports, see `starter-kits.md`. Verify font availability,
-weights, loading, and license before adding a new font to a project.
-
----
-
-## Alignment
-
-Every element aligns to the grid. Text baselines align across columns. Icon centers align with
-text cap-height. Form labels, inputs, and helper text follow consistent vertical rhythm.
-Adjacent elements have aligned edges — or the offset is intentional and consistent.
-
-When mathematical centering looks off, trust your eyes. Icons next to text, play buttons in
-circles, and text in buttons often need 1–2 px optical adjustments.
+- [Radius, shadow, icons](#radius-shadow-icons)
+- [Target size](#target-size)
+- [Responsive behavior](#responsive-behavior)
+- [Themes](#themes)
 
 ---
 
 ## Color
 
-All colors through the project token system. Raw values belong in the foundation, not scattered
-through domain components. For choosing harmonious colors, distributing them across the page,
-and building surface/state pairs, read `color-and-surfaces.md`; contrast alone is not design.
+### Contrast (WCAG 2.2 AA)
 
-**Contrast (WCAG 2.2 AA):**
+| Element | Minimum |
+| --- | --- |
+| Normal text, placeholders included | 4.5:1 |
+| Large text (24 px and up, or 18.66 px bold and up) | 3:1 |
+| Borders and icons needed to identify a control or state, and focus indicators the app styles itself (the browser's own unmodified ring is exempt from this ratio, though hiding or clipping it is still a finding where nothing else marks the focus; a text field whose caret shows where focus is needs no ring ratio; a library's ring: a contrast finding only where a browser measurement shows it under 3:1 and nothing else marks the focus, never from source alone, as the stock-ring row in `review-protocol.md` says) | 3:1 against what is next to them |
 
-| Element                         | Minimum ratio |
-| ------------------------------- | ------------- |
-| Body text                       | 4.5:1         |
-| Large text (18pt+ or 14pt bold) | 3:1           |
-| Meaningful UI boundaries/icons | 3:1 against adjacent colors |
-| Focus indicators                | 3:1           |
+Below the threshold is an accessibility finding. It is 🔴 when text the main task needs (the main action's label, a field label, an error message) is under 3:1,
+otherwise 🟡 (a focus indicator follows its own row in `review-protocol.md`: 🔴 where a keyboard user
+cannot complete sign-in, checkout or the main action). Inactive controls and decoration are exempt. A stock library style read from source only
+is not reported at those levels: measure it in a browser, or mark it `inferred` at 🟢 (a stock focus
+ring: measured, or no finding).
 
-**Measure the ratio — never eyeball it, and never infer it from a lightness component.** A lightness
-value in OKLCH, LCH, or HSL is not a WCAG contrast ratio, and judging a pair by comparing the two `L`
-values will pass combinations that fail. Compute the real thing: resolve both foreground and
-background, convert to linear sRGB, and apply the WCAG relative-luminance formula — via a checker or
-a scripted gate.
+**Measure; do not judge by eye or by a lightness number.** With a running app, use the axe scan in
+`live-audit.md` for text; it does not check control edges, icons or focus indicators. For those, and
+from source, resolve the color pairs and compute them. Save this in a scratch folder:
 
-**Re-verify every resolved pair in every theme.** Contrast is a property of a *pair* of resolved
-colors, not of a token name, so a pair passing in light mode establishes nothing about the
-corresponding pair in dark mode — swapping only the surface token is enough to break it. Validate
-each theme, each high-contrast variant, and each brand skin separately.
-
-**Measure opacity-derived variants after compositing.** A muted variant built as semi-transparent
-text over a surface is a *different resolved color* than the token it derives from. Measure the
-composited result over each actual background, and judge it against the threshold for how it's
-rendered — 4.5:1 for normal text, 3:1 where it genuinely qualifies as large text. If a variant only
-clears the bar as large text, that's a constraint to write down, not a free pass at body size.
-
-**Never let color alone carry meaning.** Status, validity, and severity need a text label or an icon
-alongside the hue — required for color-blind users, and it's also what keeps a status system legible
-when the theme changes.
-
-**Roles and states:**
-
-- Define hover, focus, pressed, selected, and disabled treatments where applicable. Selection
-  persists and has a non-color cue; it is not just the hover fill left on.
-- Map `accent` to its actual component-library use. In shadcn-style UI it is usually a quiet
-  interaction fill paired with `accent-foreground`, not a second saturated brand color.
-- Keep decorative edges (`border`) separate from control-identifying edges (`input`).
-- Define status text/surface pairs per supported theme. A fixed red, amber, or green is not
-  automatically readable as text, icon, and button fill in both light and dark mode.
-- Choose color strength and distribution from the brief. No universal saturation cap or color
-  percentage establishes quality. See `color-and-surfaces.md` for the process.
-
-`starter-kits.md` supplies optional full-color examples, including hover and input roles. Match
-those to the target consumer syntax: `var(--primary)` accepts full colors; `hsl(var(--primary))`
-requires HSL channels. Do not mix them. Theme values should be designed and measured as complete
-pairs, not produced by blindly inverting lightness.
-
----
-
-## Border Radius
-
-Use a coherent radius scale suited to the identity and component size. A compact input and a
-large media card may use different steps. Peers should be consistent; nested surfaces need
-optically compatible inner/outer curves. See `cards.md` for the inset relationship.
-
----
-
-## Shadows
-
-Elevation is one way to group and prioritize content, not a requirement for every card. Choose
-outlined, elevated, tonal, or unboxed treatment according to `cards.md`. Border and shadow can
-work together when both are quiet. Neutral or tinted shadows are valid; inspect their appearance
-on the actual canvas. A small contact layer plus a soft ambient layer often gives convincing depth.
-In dark themes, surface and edge contrast usually do more work than black shadows.
-
-Keep recipes in theme/component tokens, with stronger elevation for overlays where needed.
-Do not scatter new shadow values across call sites or animate every static panel on hover.
-
----
-
-## Icons
-
-Single icon library. Don't mix Lucide with Phosphor with Heroicons.
-
-Sizes:
-
-- 16 px inline with text
-- 20 px in buttons
-- 24 px standalone
-
-Stroke width consistent. Button icon gap to label: 8 px. Icon-only buttons: minimum 36 px target
-with `aria-label`.
-
-Choose recognizable metaphors and consistent stroke/size. An existing Lucide, Phosphor, or
-Heroicons set is valid; replacing it for novelty is not a polish improvement.
-
----
-
-## Touch Targets
-
-- 44×44 px minimum on touch devices
-- 36×36 px minimum on desktop
-- 8 px gap minimum between adjacent targets
-
-Touch target can extend beyond visual boundary via padding.
-
----
-
-## Transitions and Motion Timing
-
-```
---duration-instant: 50ms    /* immediate feedback */
---duration-fast:    100ms   /* button clicks, toggles */
---duration-normal:  200ms   /* most transitions */
---duration-slow:    300ms   /* modals, drawers */
---duration-slower:  500ms   /* page transitions */
-
---ease-default: cubic-bezier(0.4, 0, 0.2, 1)
---ease-in:      cubic-bezier(0.4, 0, 1, 1)
---ease-out:     cubic-bezier(0, 0, 0.2, 1)
---ease-bounce:  cubic-bezier(0.34, 1.56, 0.64, 1)
+```js
+// contrast.mjs (Node 18+, no packages): node contrast.mjs <text> <background> [surface under it]
+// e.g. "#6b7280" "oklch(0.985 0 0)"; with a tint: "#b91c1c" "oklch(0.58 0.24 27 / 10%)" "#ffffff"
+const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const num = (v, full) => parseFloat(v) * (v.endsWith("%") ? full / 100 : 1); // full = what 100% means
+const toLinear = (s) => {
+  if (s.startsWith("#")) {
+    const h = s.length < 6 ? s.replace(/[^#]/g, "$&$&") : s;
+    return [1, 3, 5].map((i) => lin(parseInt(h.slice(i, i + 2), 16) / 255));
+  }
+  const [x, y, z] = s.match(/[\d.]+%?/g);
+  if (s.startsWith("rgb")) return [x, y, z].map((v) => lin(num(v, 255) / 255));
+  if (s.startsWith("hsl")) { // hsl(221 83% 48%)
+    const S = parseFloat(y) / 100, L = parseFloat(z) / 100, a = S * Math.min(L, 1 - L);
+    return [0, 8, 4].map((n) => { const k = (n + parseFloat(x) / 30) % 12;
+      return lin(L - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); });
+  }
+  const L = num(x, 1), C = num(y, 0.4), H = (parseFloat(z) * Math.PI) / 180; // oklch
+  const a = C * Math.cos(H), b = C * Math.sin(H);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const t = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * t,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * t,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * t].map((c) => Math.min(1, Math.max(0, c)));
+};
+const alpha = (s) => {
+  if (s.startsWith("#")) return parseInt(s.length === 9 ? s.slice(7) : s.length === 5 ? s[4] + s[4] : "ff", 16) / 255;
+  const v = s.match(/[\d.]+%?/g)[3] ?? "1";
+  return parseFloat(v) / (v.endsWith("%") ? 100 : 1);
+};
+const enc = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
+const over = (s, under) => toLinear(s).map((c, i) => lin(alpha(s) * enc(c) + (1 - alpha(s)) * enc(under[i])));
+const [fg, bg, surface] = process.argv.slice(2);
+const known = /^(#([\da-fA-F]{3,4}|[\da-fA-F]{6}|[\da-fA-F]{8})|(rgb|hsl)a?\([\d.%,\s/]+\)|oklch\([\d.%\s/]+\))$/;
+for (const c of process.argv.slice(2)) if (!known.test(c)) throw new Error("not supported, convert it to hex: " + c);
+if (!bg) throw new Error("give two colors: foreground, background, and optionally the surface under it");
+if (alpha(surface ?? bg) < 1) throw new Error("the last color must be opaque: add or blend the surface under it");
+const back = surface ? over(bg, toLinear(surface)) : toLinear(bg);
+const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const [hi, lo] = [lum(over(fg, back)), lum(back)].sort((p, q) => q - p);
+const ratio = (hi + 0.05) / (lo + 0.05); // compared unrounded, as WCAG asks; printed cut off, not rounded
+console.log(`${Math.floor(ratio * 100) / 100}:1`, ...[4.5, 3].map((min) => `| ${ratio >= min ? "meets" : "BELOW"} ${min}:1`));
 ```
 
-**Default durations:**
+A half-transparent color is blended with what is under it before measuring. The script does that:
+give a tinted background's own surface as a third color.
 
-- 150 ms for micro-interactions (hover, focus)
-- 200 ms for state changes (expand/collapse)
-- 300 ms for enter/exit (modals, sheets)
+**What to measure:** body and muted text on every surface it appears on, button labels at rest and on
+hover, links, placeholders, badges and alerts, input borders. Repeat for each theme: contrast belongs
+to a pair of resolved colors, so a pair that works in light mode says nothing about dark mode.
 
-**Easing direction:**
+APCA (Lc) values can inform a design but do not show WCAG conformance. Report the WCAG 2.2 ratio.
 
-- `ease-out` for entrances
-- `ease-in` for exits (keep duration short, < 150 ms — ease-in on slow exits feels sluggish)
-- `ease-in-out` for state changes
-- `linear` only for continuous loops (marquee, progress)
+## Roles and state pairs
 
-**Performance rules:**
+Skip this part when the project has no color tokens, and report the missing system instead.
 
-- Prefer `transform` and `opacity` for movement; small color/border/shadow state transitions
-  are also valid. Measure paint-heavy effects; no property alone guarantees smooth delivery.
-- Size/spacing transitions can trigger layout. Prefer transform-based movement; profile necessary
-  size animation and judge observed jank rather than the property name alone.
-- Respect `prefers-reduced-motion`
-- Button feedback: 100–150 ms — must feel instantaneous
-- Consider springs for interruptible movement; simple CSS easing is enough for many controls.
-- Stagger only when it helps explain a rare entrance; never delay ordinary worklists or input
-- Prefer an instant theme switch unless a coordinated transition preserves readable pairs throughout
+| Role | Job |
+| --- | --- |
+| `background` | The page |
+| `card`, `popover` | A group above the page, with its own foreground |
+| `muted` | Quiet surface or secondary text |
+| `accent` | Hover and highlight fill for menu items and quiet buttons |
+| `primary` | The strong action, with its own foreground |
+| `border` | Decorative separation. Need not reach 3:1 |
+| `input` | The edge that identifies a control. Must reach 3:1 when nothing else shows where it is |
+| `ring` | Keyboard focus |
 
-For deeper motion craft (when to animate, custom easing curves, gestures, springs), see
-`layer-5-motion.md`.
+- In shadcn-style systems `accent` is a hover fill, not a second brand color. Painting it with a
+  saturated brand color turns every menu hover loud. Give the brand color its own role.
+- Every surface that carries text has a foreground pair, in every state: rest, hover, pressed,
+  selected, and success, warning and error in each theme.
+- Selected differs from hover and has a cue besides color.
+- Do not build hover fills or secondary text from opacity without measuring the blended result.
 
----
+## Token format
 
-## Visual Rhythm
+The stored value has to match how it is used. Both of these are valid; mixing them is not:
 
-Consistent vertical spacing creates rhythm. Section headers maintain the same relationship to
-their content everywhere. Card grids have uniform gaps. Lists have uniform item spacing. When
-rhythm breaks, it's intentional emphasis.
+```css
+--primary: oklch(0.546 0.245 262.9); /* used as: background: var(--primary) */
+--primary: 221 83% 48%;              /* used as: background: hsl(var(--primary)) */
+```
 
-Buttons in card groups must be bottom-aligned across cards of varying content length. Feature
-lists in pricing/comparison columns start at the same vertical position. Shared elements
-(titles, descriptions, prices, buttons) align across side-by-side cards.
+A hex or `oklch()` value inside `hsl(var(--primary))` is invalid, and the color silently disappears.
 
-Symmetrical vertical padding often looks wrong. Adjust optically — bottom padding often needs
-to be slightly larger than top.
+## Spacing and alignment
 
----
+- One scale based on 4 px: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96. Small optical corrections of
+  1 or 2 px are fine; an icon beside text often needs one.
+- Space inside a group is smaller than space between groups. The same relationship gets the same
+  space everywhere.
+- Edges line up. Titles, prices and buttons align across cards that sit side by side.
+- Report off-scale spacing once per pattern, not once per element.
 
-## Responsive Precision
+## Typography
 
-Breakpoints:
+- Defined roles (display, heading, body, small, label), each with size, weight, line height and
+  tracking. Example sizes for a project with none: 12, 14, 16, 18, 20, 24, 32, 40, 56 px.
+- Body text is at least 16 px on phones, with line height near 1.5 and lines of 45 to 75 characters.
+- Large text gets tighter leading and slightly negative tracking (about -0.02em); body stays near 0.
+- `text-wrap: balance` on headings, `pretty` on body, tabular numerals in columns of numbers.
+- Real characters: `…`, “ ”, and `&nbsp;` in `10&nbsp;MB`. Leave code alone.
+- Truncated text has a way to read the rest.
+- Load only the weights in use, with `next/font` or `font-display: swap`, under a license that allows
+  it. Fonts served from another company's servers send visitors' IP addresses there: name that for
+  `craft-compliance`.
 
-| Name  | Min width |
-| ----- | --------- |
-| `sm`  | 640 px    |
-| `md`  | 768 px    |
-| `lg`  | 1024 px   |
-| `xl`  | 1280 px   |
-| `2xl` | 1536 px   |
+## Radius, shadow, icons
 
-**Rules:**
+- Peers share a radius. A nested corner is about the outer radius minus the gap.
+- One elevation scale, stronger for overlays. In dark themes, surface and edge contrast do the work;
+  black shadows vanish.
+- One icon set, one stroke weight, sizes matched to the text (16 inline, 20 in buttons, 24 alone).
+  An existing Lucide, Phosphor or Heroicons set is fine; a mix is the finding.
 
-- Layouts **restructure** at breakpoints — never just shrink
-- Headings and body remain readable on mobile; focused form controls generally need at least
-  16px to avoid iOS input zoom. That behavior is not a threshold for every text node.
-- Touch targets increase on mobile
-- No horizontal overflow
-- No content hidden without disclosure
-- Full-bleed layouts need `env(safe-area-inset-*)` for notches
-- Full-height sections use `min-h-[100dvh]`, never `h-screen` (iOS Safari layout jump)
-- Multi-column layouts use CSS Grid, not flex percentage math (`w-[calc(33%-1rem)]`)
+## Target size
 
----
+- **Floor: 24×24 CSS px** (WCAG 2.2 AA, 2.5.8), or enough space around a smaller one that a
+  24 px circle centred on it touches no other target and no other small target's circle. Exempt: links inside a sentence, a control the browser draws unstyled, a
+  target with an equivalent that meets the floor on the same page, and a size the content needs (a map
+  pin). Below the floor is a 🟡 finding.
+- **Aim, when building: 44×44 for main actions on touch.** An audit does not report a target of 24 px
+  or more.
+- Padding or a pseudo-element can enlarge the target without changing how it looks.
 
-## Theming
+## Responsive behavior
 
-- Set `color-scheme: dark` on `<html>` for dark themes (fixes native scrollbars and form
-  controls)
-- Include `<meta name="theme-color">` matching the current page background
-- Native `<select>`: provide explicit `background-color` and `color` (browser defaults look
-  broken in dark mode)
+- Layouts restructure at breakpoints rather than shrink. Use the project's breakpoints; Tailwind's
+  are 640, 768, 1024, 1280 and 1536 px.
+- No sideways page scroll at 320 px. Fix the child that overflows (often a fixed pixel width); do not
+  clip the page.
+- Nothing disappears on phones without another way to reach it.
+- Focused inputs are at least 16 px, or iOS zooms the page.
+- Edge-to-edge layouts respect `env(safe-area-inset-*)`.
+- Multi-column layouts use CSS Grid, not percentage arithmetic.
+
+## Themes
+
+- Dark mode is a designed set of pairs, not inverted lightness. A site with one theme does not need a
+  second one.
+- `color-scheme` on `<html>` matches the active theme, so native inputs and scrollbars follow. Use
+  `light dark` only when both exist.
+- `<meta name="theme-color">` follows the page background. Native `<select>` gets an explicit
+  background and text color.
+- Colors come from tokens, so `bg-white`, `text-black` and scattered `dark:` overrides are the usual
+  reason dark mode is unreadable.
+- Switch themes at once or together. A card that fades while its text flips is unreadable in between.

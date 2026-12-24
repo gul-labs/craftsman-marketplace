@@ -1,61 +1,152 @@
-# Data Rights
+# Personal data: deletion, export, retention
 
-One GDPR/CCPA deletion request you can't fulfill is a real incident — a support ticket that turns into a compliance escalation, not a bug report. The engineering discipline: **know where PII lives, make deletion actually cascade, and have an export path before someone asks for one.**
+Sooner or later a user writes "delete my data" or "send me what you have on me", or data leaks and
+someone asks whose it was. This file checks that the code can answer: **know where personal data
+lives, decide what happens to each copy, and be able to show it.**
 
-> **Scope split.** This file owns the *engineering-observable* slice of data rights: whether a deletion path exists and cascades, whether an export path exists, and whether PII is inventoried and leak-free. **This is not legal advice** — it does not interpret GDPR, CCPA, or any other regulation, and it does not tell you what the law requires. Loop in a lawyer for that. What it does tell you: an engineer can verify whether "delete my data" actually deletes the data, and that's worth checking regardless of which law is in play. Cascade *mechanics* (FK `ON DELETE CASCADE` vs. app-level cleanup) belong to **`craft-db`** → `integrity.md`; PII leaking into logs is the same failure mode covered in **`craft-observability`** → `logging.md`, cross-referenced here from the data-rights angle.
+> **Scope split.** This file covers mechanisms: what the code and repo should show. Which law applies,
+> its deadlines and what it requires belong to `craft-compliance`, and the decision to a lawyer. How a
+> foreign key or cleanup job enforces an outcome is `craft-db` → `integrity.md`. Personal data in logs
+> and error trackers is `craft-observability`; in prompts and AI traces, `craft-ai`.
+
+Deletion covers people who never had an account too, such as subscribers and waitlist entries.
+
+An on-screen confirmation that says something was deleted when it was not is `craft-compliance`'s
+finding when that domain is in the run; otherwise write it under this skill.
 
 ---
 
 ## Contents
 
+- [When a request has just arrived](#when-a-request-has-just-arrived)
+- [Map the personal data](#map-the-personal-data)
 - [Deletion path](#deletion-path)
-- [Backups are a known limitation](#backups-are-a-known-limitation)
-- [Third-party processors need their own deletion](#third-party-processors-need-their-own-deletion)
+- [Third parties need their own deletion](#third-parties-need-their-own-deletion)
+- [Backups](#backups)
 - [Export path](#export-path)
-- [PII surface inventory](#pii-surface-inventory)
+- [Retention: decide when data expires](#retention-decide-when-data-expires)
+- [If data leaks, could you say whose?](#if-data-leaks-could-you-say-whose)
 - [Quick-reject checklist](#quick-reject-checklist)
+
+---
+
+## When a request has just arrived
+
+For "a user asked us to delete (or export) their data", work in this order:
+
+1. **Confirm the requester controls the account or the address**: through the signed-in app, or a link
+   sent to the address on file (the only route for a subscriber or waitlist entry with no account).
+   Exporting or deleting for an impostor is itself a breach.
+2. **Build the map below** and give every table and vendor an outcome. Show the user the list.
+3. **Run the export first** if they asked for both.
+4. **Delete only after the project owner approves the exact list.** Deletion can't be undone. Rehearse
+   it on a test account or a copy, run it in a transaction, and compare row counts with the list.
+5. **Record what was done and when**, by internal id, without keeping the deleted data in the record.
+
+Reply deadlines and exceptions → `craft-compliance`.
+
+---
+
+## Map the personal data
+
+- **List the tables and columns that hold it:** name, email, phone, address, IP address, government
+  id, payment details, location, uploads, and free text such as support messages and chats. Take it
+  from the schema or migrations. If the project has no such list, write it into the finding or report;
+  a missing document is not a defect by itself.
+- **List where it leaves the database:** payment, email, support, analytics, error tracking, AI
+  providers, storage buckets, spreadsheets. For each vendor note what is sent, the region if the
+  config shows it, and "agreement on file: ask the owner".
+- **Analytics and other third parties get an internal id, not an email.** A hashed email still
+  identifies the person and matches across datasets, so hashing does not fix it.
 
 ---
 
 ## Deletion path
 
-- **A deletion path must exist and actually run.** "We can delete a user" means someone (support, an admin panel, a self-serve setting) can trigger it and it completes — not that a developer could write the query if asked.
-- **It must cascade to every table that holds that user's data**, not just the primary `users` row. Orphaned PII in related tables (`orders`, `comments`, `sessions`, `audit_log`) after a user row is deleted is the classic gap — the user "looks" deleted but their data is still there under a dangling foreign key. Whether that cascade is enforced by `ON DELETE CASCADE` at the schema level or by explicit app-level cleanup code is a `craft-db` → `integrity.md` decision; this skill just checks that one of the two actually happens.
-- **Verify it, don't assume it.** Run the deletion path against a test user, then query every table that references their id. If anything comes back, the cascade is incomplete.
+- **It exists and someone can trigger it:** a setting, an admin action or a tested script. A
+  developer who could write the query is not a path.
+- **It reaches every table that holds the user's data**, not just the `users` row. Give each table one
+  of three outcomes and write it down:
+  - **Delete** what matters only to that user: sessions, tokens, preferences, drafts, their uploads
+    (the files too, not just the rows).
+  - **Anonymize or detach** what others still need: replace the author on shared comments and remove
+    identifying text.
+  - **Keep, with a written reason and an end date**, what the business must retain: orders, invoices,
+    payment records and security audit logs. Strip or detach the personal fields those records don't
+    need.
+- **Don't cascade from `users` into orders, invoices, payments or audit logs.** With `ON DELETE
+  CASCADE` there, one account deletion erases the books and the security trail. If you find that
+  cascade it is 🔴, and `craft-db` emits it: cite the location and add no second finding. The fix is `SET NULL` (the record stays, detached), or `RESTRICT` with the user row
+  blanked in place, plus clearing personal fields on the kept record. Follow the chain, because a
+  cascade through `workspaces` or `customers` does the same damage.
+- **Shared data needs a decision.** When the user is the last owner of a workspace, transfer it or
+  block the deletion with a clear message. Don't delete other members' work.
+- **Soft delete hides, it does not erase.** A row with `deleted_at` is still personal data until a job
+  removes or anonymizes it. Queries and sends that still show, email or text that account belong in the
+  same deletion finding.
+- **Verify on a test account in a test environment:** note the ids of its rows in every table, delete the
+  account, then look those rows up by their own ids, because `SET NULL` hides a kept row from a search by
+  user. Each row still there must be anonymized or on the written keep list. In a read-only audit,
+  trace the handler against the schema's foreign keys and mark the finding `inferred`.
+- **On a hosted backend**, deleting the auth user does not necessarily delete its rows or files. Check
+  the foreign keys to the auth table, and storage, separately.
 
 ---
 
-## Backups are a known limitation
+## Third parties need their own deletion
 
-- **Deleted data persists in backups for their retention window** — that's a property of how backups work, not a bug. Document the retention window (e.g. "backups roll off after 30 days") so it's a known, stated limitation rather than a surprise when someone asks "is it *really* gone."
-- This skill does not solve backup scrubbing (selectively deleting one user's data from historical backups is a hard, often-skipped problem). The fix here is honesty: write down the retention window and don't claim faster deletion than backups actually provide.
+Every vendor that received the user's data holds its own copy. The deletion flow calls each vendor's
+deletion API, or a written runbook names the console step. Queue those calls with retries, so one failed
+vendor doesn't leave the deletion half done. A vendor copy left behind is 🟡, or 🔴 when the app told the
+user that all their data, or that copy, was deleted. Payment providers may have to keep transaction records;
+that belongs on the keep list.
 
 ---
 
-## Third-party processors need their own deletion
+## Backups
 
-- **Deleting your own DB rows doesn't delete the user anywhere else.** Every third party that received that user's PII holds an independent copy: Stripe (billing/customer records), analytics tools (Segment, Amplitude, PostHog), email providers (Mailchimp, SendGrid, Postmark), support tools (Intercom, Zendesk), error trackers (Sentry — see below).
-- **Each processor needs its own deletion call**, made as part of the same deletion flow — not a follow-up someone remembers to do manually six months later. Most vendors expose a deletion/erasure API or an admin-console action; know which processors hold PII and which of them you've actually wired a deletion call for.
-- **An inventory of "which vendors hold this user's PII" is a prerequisite** — you can't delete from a processor you forgot exists. This is the same inventory work as the PII surface inventory below, applied outward instead of to your own DB.
+Deleted data stays in backups until they expire. That is normal. Write down the retention window and
+don't promise faster deletion than it allows. After a restore, deletions made since that backup must be
+applied again, which is what the deletion record in step 5 is for.
 
 ---
 
 ## Export path
 
-- **An export path must exist, even at MVP stage a manual one is enough.** It doesn't need self-serve UI on day one — a documented runbook ("support runs this script / query, hands the customer a JSON/CSV export") satisfies the engineering bar. What fails the bar is no path at all: an engineer has to improvise a query under pressure when the request lands.
-- **The export should cover the same surface as the deletion path** — if a table is in scope for deletion, the data in it is in scope for export too. Keep the two lists in sync.
+An export path exists; for an MVP a tested script plus a short runbook is enough. A missing one is a
+finding only where the product has EU or UK users, falls under a US state privacy law, or promises an
+export. It covers the same
+tables as the deletion map, including what is kept, and leaves out other people's data and internal
+secrets. A download link is private to that user and expires.
 
 ---
 
-## PII surface inventory
+## Retention: decide when data expires
 
-- **Know which tables/columns hold PII**: name, email, phone, physical address, IP address, government ID, payment details, precise location, free-text fields that can incidentally contain PII (support tickets, chat logs). A short inventory (table, column, PII category) is enough — it doesn't need to be a formal data-classification program.
-- **Know where PII flows *out* of the primary DB**, because that's where it escapes the deletion/export path entirely:
-  - **Application logs** — logging a full user object or request body puts PII in log storage nobody scoped for it. This is the same failure mode `craft-observability` → `logging.md` covers from the logging-hygiene angle; flagging it here is the data-rights consequence of the same mistake.
-  - **Analytics events** — tracking calls that pass raw email/name/IP as event properties ship PII to a third party by default, often without anyone deciding that on purpose.
-  - **LLM/model API calls** — sending user PII in a prompt to a third-party model API is a PII export to that vendor; know whether it happens and whether the vendor's data-use terms are acceptable.
-  - **Error trackers (Sentry, etc.)** — request context and local variables are captured by default and routinely include PII. This is the classic accidental leak: nobody put PII in Sentry on purpose, it arrived attached to a captured request or exception.
-- **An inventory that's never been written down effectively doesn't exist** — when the deletion/export path is built, it can only be as complete as this list.
+- **Every store of personal data has an end date and something that enforces it:** application logs,
+  chat transcripts, uploads, session replays, stored webhook payloads, closed accounts. Look for a
+  scheduled cleanup job, a storage lifecycle rule, or the vendor's retention setting.
+- Report only stores that grow without limit, as one finding. Suggest a period; the owner chooses it.
+  Vendor settings that live in a dashboard go in the one `unconfirmed-dashboard-settings` finding
+  (craft-audit `workspace.md`).
+- A cleanup job honors the keep list above and is tried on a copy first.
+
+---
+
+## If data leaks, could you say whose?
+
+Deadlines for telling people can be short, too short to start building an access log. Check what the
+code can show:
+
+- **Sign-ins, admin actions, data exports and permission changes are recorded** with user id and time,
+  and kept long enough to look back. Craftsman's starting default is 90 days, because break-ins are
+  often noticed weeks later; tune it to your product. How to log is `craft-observability`.
+- **Those records can't be edited or deleted by the accounts they describe.**
+- **Someone can list every key and how to rotate it** → `secrets.md`.
+- **A security contact exists:** `/.well-known/security.txt` or a monitored address.
+
+Write the gaps as one finding that lists them (`no-breach-readiness`): N-A until real people's
+data is held (a waitlist counts), then 🟡.
 
 ---
 
@@ -65,13 +156,12 @@ Flag with `file:line` and the fix:
 
 | Pattern | Fix |
 | --- | --- |
-| No deletion path exists (no code, no runbook, no admin action) | Build a minimal deletion path — even an admin script counts as a start |
-| Deletion path removes the user row but leaves data in related tables | Cascade at the schema (FK `ON DELETE CASCADE`) or in app code — see `craft-db` → `integrity.md` |
-| Deletion path never tested against real related tables | Run it against a test user, verify no orphaned rows remain |
-| No mention of backup retention as a known limitation | Document the backup retention window; don't claim instant total erasure |
-| No deletion call to third-party processors (Stripe, analytics, email) | Inventory processors holding PII; wire a deletion call per processor into the flow |
-| No export path exists, not even a manual runbook | Document/script a support-run export covering the same data as deletion |
-| No PII inventory exists (tables/columns never listed) | Write a short table → column → PII-category inventory |
-| PII (email, name, IP, etc.) found in log statements | Redact at the logger — see `craft-observability` → `logging.md` |
-| Raw PII sent to analytics events, error trackers, or LLM prompts by default | Scrub/hash before sending; confirm the vendor's data-use terms |
-| Team treats this file's guidance as legal sign-off for compliance | Get real legal advice — this is engineering verification, not legal interpretation |
+| No deletion path (no code, script or admin action) | Build a minimal one; a tested admin script is a start |
+| Deletion removes the user row and leaves personal data elsewhere | Decide delete, anonymize or keep per table, then enforce it |
+| `ON DELETE CASCADE` reaches orders, invoices, payments or audit logs | `SET NULL` or `RESTRICT`; anonymize or detach the kept record |
+| Soft delete presented as erasure, with no purge | Add a purge or anonymize job |
+| No deletion call or runbook for vendors that hold the data | List the vendors; add one call or step for each |
+| No export path, where one is owed (§ Export path) | Script an export covering the deletion map |
+| Email, name or a hashed email sent to analytics | Remove it, or send a random internal id |
+| Personal data stored with no expiry | Set a period and a job, lifecycle rule or vendor setting |
+| No record of sign-ins, admin actions or exports, once real people's data is held | Log them with user id and time |

@@ -1,357 +1,201 @@
-# Auditing Design-System Tokens
+# Token audit and scanner
 
-How to find and fix token violations — and how to build the scanner that catches them in CI so the design system can't silently rot.
-
-> **See also**
->
-> - Token taxonomy and the value foundation → `layer-1-tokens.md`
-> - Building the token layer from scratch → `building-a-design-system.md`
-> - Design primitives and platform constraints → `foundations.md`
-> - Review severity and output format → `review-protocol.md`
-> - Patterns to avoid when extending the system → `anti-patterns.md`
-
----
+Find values that bypass the design system, decide what each should become, and stop new ones getting
+in. The system itself is described in `layer-1-tokens.md` and `building-a-design-system.md`.
 
 ## Contents
 
-- [Discover First](#discover-first)
-- [What a Token Audit Looks For](#what-a-token-audit-looks-for)
-- [The Audit Loop](#the-audit-loop)
-- [Fix by Category — Routing Table](#fix-by-category--routing-table)
-- [Building the Scanner](#building-the-scanner)
-- [Exempt-Files Governance](#exempt-files-governance)
-- [Governance — When to Promote a Pattern to a Token or Component](#governance--when-to-promote-a-pattern-to-a-token-or-component)
-- [A Note on Severity](#a-note-on-severity)
+- [Audit](#audit)
+- [What counts, and where it goes](#what-counts-and-where-it-goes)
+- [Severity and reporting](#severity-and-reporting)
+- [Building the scanner](#building-the-scanner)
+- [Gating CI on new hits](#gating-ci-on-new-hits)
+- [Plain CSS](#plain-css)
+- [Exemptions](#exemptions)
 
 ---
 
-## Discover First
+## Audit
 
-Before scanning for violations, understand the system you're auditing. A five-minute discovery pass prevents you from "fixing" things that are intentionally raw, and tells you where to route each violation.
+1. **Find the project's own scanner** (a token or design-lint script in `package.json`, hooks, CI).
+   Read what it runs, then run it and note what it skips. Ask before one that resets data, deploys or
+   calls a paid or external service. If the user says the code, or a change under review (a contributor's
+   pull request or branch), is not theirs, ask before running anything from it, config files included.
+   If there is no scanner, run this grep from the project root first:
 
-**Find the scanner.** Look for a `tokens:check`, `design:lint`, or `css-audit` script in
-`package.json` / `Makefile`. If one exists, run it and read its source — the checks it runs and the
-files it skips are the ground truth for what the repo enforces. If no scanner exists, building one
-is the highest-leverage action you can take; see "Building the Scanner" below.
+   ```bash
+   grep -rnE --include='*.'{tsx,jsx,ts,js,vue,svelte,astro} --exclude-dir={node_modules,.next} \
+     -e '(slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]+|-(white|black)([^a-z]|$)|#[0-9a-fA-F]{3}|(rgba?|hsla?|oklch|oklab)\(([^v)]|$)|blur-(\[[0-9.]|[a-z0-9])|(gap|space|[pm][trblxyse]?)(-[xy])?-\[[0-9.]+(px|rem)|transition-all' .
+   ```
 
-**Find the token module.** Locate the file where design tokens are defined — a TypeScript constants
-file (e.g. `design-tokens.ts`), a CSS custom-property block (e.g. inside `globals.css`), or both.
-Read it. This is your fix reference: every palette violation should resolve to something in here.
+   The grep matches more than the scanner does, so a hit is not yet a finding. With no hits outside the
+   [exempt files](#exemptions), there is nothing for the scanner's color,
+   blur, spacing and `transition-all` checks to find: skip it (unless the project has something the
+   three switches cover) and go on to step 2. With hits, save the scanner below in a scratch
+   folder, set its paths, and run it from the project root. Do not add files to the project during an
+   audit. For plain CSS or server-rendered templates, use [Plain CSS](#plain-css).
+2. **Read the token source,** so each hit can name the token it should use. If you skipped the scanner,
+   check the token module and the base stylesheet by eye for rows 8a and 8b of the table below.
+3. **Read the hits.** Skip definitions, tests and generated code. Look for the few shared components
+   behind most of the count.
+4. **Check misuse too,** which no scanner sees: a token whose format does not match its use
+   (`hsl(var(--x))` around a hex), `accent` painted as a brand color, a token object given to `cn()`.
 
-**Find the shared pattern components.** Look for a `components/patterns/` or equivalent directory
-containing reusable presentational fragments (status badges, error text, muted labels, loading
-buttons). These are the correct destinations for many violations the scanner surfaces. If they don't
-exist yet, violations you find are also an inventory of what patterns need to be built.
+No tokens at all? Skip the scanner and report that once, with examples.
 
-**Find the exempt files.** The system's definition files are allowed to contain raw values — they
-ARE the tokens. See "Exempt-Files Governance" below for the full reasoning.
+## What counts, and where it goes
 
----
+| Id | Pattern | Goes to |
+| --- | --- | --- |
+| 1a | Palette class: `text-red-500` | Semantic color: `text-destructive` |
+| 1b | Literal in brackets: `bg-[#1a1a2e]` | Token, or `bg-[var(--name)]` |
+| 1c | Raw blur | Glass or blur token |
+| 1d | `bg-white`, `text-black` | `bg-background`, `text-foreground` and so on. The most common reason dark mode breaks. Fine on photos and scrims |
+| 1e | Quoted hex: SVG attributes, chart colors, constants | `currentColor`, `var(--chart-1)`, a token |
+| 2 | Color literal in `style={…}` | A class, or `var()` |
+| 3a | Off-scale spacing: `gap-[13px]` | Nearest step on the scale |
+| 3b | `gap-4` or `gap-[var(--x)]` on a plain `div` | Layout primitive. Only where the project has them; otherwise `gap-4` is correct |
+| 4, 5, 9 | Hand-made muted text, form error, spinner | The shared component. Only where one exists, or at three or more uses |
+| 6, 7b | Font family, duration and easing utilities | Type and motion tokens. Only where the project has them |
+| 7a | `transition-all` | Named properties |
+| 8a | `@keyframes` in the token module | Base stylesheet |
+| 8b | A component class built with `@apply` in the base stylesheet | The component. `@apply` on `*`, `body` or bare elements is correct: shadcn's install adds it |
 
-## What a Token Audit Looks For
+**Often legitimate:** chart scales, third-party brand colors (keep them in one file), illustrations,
+email templates and social images that cannot read CSS variables, the `theme-color` value.
 
-A complete audit covers eight violation categories. Run checks across the domain-component tree
-(usually `src/components/features/`, `src/components/layout/`, `src/app/`) while excluding the
-system-definition files.
+**One use is enough.** A raw visual value is a finding the first time. The rule of three decides when
+a repeated bundle becomes a component, not whether a raw color may stay.
 
-### (a) Hardcoded palette or arbitrary color classes
+## Severity and reporting
 
-Raw Tailwind palette classes (`text-red-500`, `bg-blue-400`, `border-green-300`, `from-purple-500`,
-arbitrary hex brackets like `bg-[#1a1a2e]`) in domain components. These lock color decisions into
-markup rather than the token layer, making a single visual change require a repo-wide grep.
+- Token findings are 🟡 when they break a theme or make changes risky, 🟢 when they are drift in one
+  corner. They do not stop anyone finishing a task.
+- If the pair misses its contrast threshold (`layer-1-tokens.md`), record that as an accessibility
+  finding and rate it by effect. Do not file it twice.
+- One finding per pattern: "raw palette colors in domain components", the first five locations, the
+  total, and the token to use. A finding per line is noise.
+- A missing scanner is part of the adoption finding, as its fix. It is not a defect for users.
 
-Fix target: a semantic token (`text-destructive`, `bg-success`, `border-border`), a status token
-(`bg-status-approved`), or a shared status/platform/feedback component.
+## Building the scanner
 
-### (b) Inline `style=` with raw color values
-
-`style={{ color: '#6b7280' }}`, `style={{ background: 'rgb(30, 30, 30)' }}`, or any inline style
-object that embeds a hex, rgb, or hsl literal. These bypass the token layer entirely and are
-invisible to class-based scanners.
-
-Fix target: move to `className` using the semantic equivalent, or a CSS variable reference
-(`var(--muted-foreground)`).
-
-### (c) Raw layout spacing on generic containers
-
-`<div className="flex flex-col space-y-4">`, `<div className="flex items-center gap-3">` — direct
-spacing utilities on plain divs, bypassing any layout-primitive abstraction the repo has established.
-Each callsite embeds a magic number rather than a named scale step.
-
-Fix target: your layout primitives (`<Stack>`, `<Inline>`, `<Grid>`, or equivalent), which map
-named scale values (`sm`, `md`, `lg`) to consistent gap utilities in one place.
-
-### (d) Raw font-family utilities
-
-`font-sans`, `font-serif`, `font-mono` used in domain components when the repo establishes a global
-base font via a CSS variable. Domain components re-declaring the font family mean a typeface change
-requires a grep instead of a one-line variable edit.
-
-Fix target: a typography token that carries the complete style intent (size + weight + tracking),
-letting family resolve from the global CSS variable.
-
-### (e) Hardcoded shadows, backdrop-blur, and arbitrary visual values
-
-`shadow-[0_4px_24px_rgba(0,0,0,0.12)]`, `backdrop-blur-md` in domain code when the repo has
-dedicated shadow/glass tokens. Each one-off breaks elevation consistency and makes theme changes
-require per-file edits.
-
-Fix target: a named shadow or glass token from your token module, or a CSS custom property defined
-in the base stylesheet.
-
-### (f) Inline transition duration and easing
-
-`duration-200`, `ease-out`, or inline `transition-all` scattered through domain components when the
-repo has motion tokens. `transition-all` is particularly harmful — it animates layout properties
-(`width`, `height`, `gap`) which trigger reflow and cause jank.
-
-Fix target: a named motion token (`transition-normal`, `var(--duration-fast)`) and an explicit
-property list instead of `all`.
-
-### (g) Cross-layer leaks
-
-`@keyframes` defined in the token module (should live in the base stylesheet), or Tailwind utility
-compositions with `@apply` in the base stylesheet (should live in the token module or component
-styles). Each leak is an architecture hole that silently grows.
-
-Fix target: move animations to the CSS layer, move compositions to the token layer. The distinction:
-the base stylesheet owns raw CSS primitives; the token module owns named compositions over them.
-
-### (h) Missing pattern components — hand-rolled recurring markup
-
-`<p className="text-xs text-destructive">` instead of a shared `<FormError>` component.
-`<span className="text-sm text-muted-foreground">` instead of a `<MutedText>` equivalent.
-`{isPending ? <Loader2 className="animate-spin" /> : children}` instead of a `<LoadingButton>`.
-Each one-off is a divergence point: spacing, sizing, and semantic wiring drift callsite by callsite.
-
-Fix target: the shared pattern component. If it doesn't exist yet, build it — but only if the
-pattern appears in 3+ locations (see "Governance" below).
-
----
-
-## The Audit Loop
-
-The loop is: **Scan → Fix by Category → Verify**. Don't interleave fixing and scanning; finish
-the full scan output first so you can batch fixes and spot patterns.
-
-**Scan.** Run your scanner and capture full output with file paths and line numbers. If no scanner
-exists, run the manual grep patterns from "Building the Scanner" below. Read every violation before
-touching any file.
-
-**Fix by category.** Route each violation to its fix using the table in the next section. Batch
-fixes: do all status-color violations together, all inline-style violations together. This avoids
-re-reading the same files repeatedly.
-
-**Verify.** Re-run the scanner until it exits clean. Then run the full lint/build. The scanner
-catching zero violations while the build fails means a fix introduced a different problem — a clean
-scanner exit and a clean build together constitute "done."
-
----
-
-## Fix by Category — Routing Table
-
-| Violation                                                   | Fix target                                                                                                                                              |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status / state color (approved, pending, failed, archived…) | A shared status component (e.g. `<StatusBadge>`) or your semantic status token set                                                                      |
-| External brand / platform color (social network brand hex)  | A brand/platform badge component or your platform token set                                                                                             |
-| Success / warning / error / info feedback color             | A feedback token (`FEEDBACK.success`, `var(--color-success)`, or equivalent)                                                                            |
-| Generic UI color (text, background, border, ring)           | Your semantic theme token: the `text-foreground` / `bg-card` / `border-border` equivalent                                                               |
-| Inline `style=` color                                       | Move to `className` using the semantic equivalent above; keep inline style only where the CSS pipeline is unavailable (e.g. a bare-HTML error boundary) |
-| Raw layout spacing on a `<div>`                             | Your layout primitive (`<Stack>`, `<Inline>`, `<Grid>`, or equivalent) with a named scale value                                                         |
-| Raw font-family utility                                     | Your typography token, which resolves family from the global CSS variable                                                                               |
-| Hardcoded shadow / blur                                     | Your named shadow or glass token                                                                                                                        |
-| Inline `duration-*` / `ease-*`                              | Your motion token; replace `transition-all` with an explicit property list                                                                              |
-| `@keyframes` in token module                                | Move to the base stylesheet                                                                                                                             |
-| `@apply` compositions in base stylesheet                    | Move to the token module or component styles                                                                                                            |
-| Hand-rolled error/muted/loading pattern                     | The shared pattern component; build it if ≥ 3 callsites exist                                                                                           |
-
-In a concrete repo the destinations resolve to that repo's own components and token namespaces —
-e.g. a `<StatusBadge>` / `<MutedText>` / `<FormError>` for the hand-rolled patterns, a
-`<Stack spacing="md">` for raw spacing, and domain token objects (a feedback palette, a platform
-palette) for the literals. Discover the repo's actual names first; they're just one instance of the
-generic targets above.
-
----
-
-## Building the Scanner
-
-If the repo has no scanner, building one is the single highest-leverage design-system action you
-can take. A scanner that runs in pre-commit and CI makes violations impossible to merge silently.
-It pays for itself on the first PR it catches.
-
-**Structure.** A scanner is a shell script (or a small Node/TS script) that runs a handful of
-`rg` (ripgrep) or `grep` checks over the **entire domain surface** — every place a developer writes
-JSX, not just the component folder. That means components _and_ the route/page tree (e.g.
-`src/app`, `src/pages`, `src/routes` — whatever your framework uses). A scanner pointed only at
-`src/components/` reports zero while raw values sit in page files; scope it to all of them or it
-gives false confidence. It filters out the exempt files (below), counts violations, and exits
-non-zero when any are found. Each check emits `file:line: message` output so engineers jump straight
-to the violation.
-
-**Scope and exemptions** are shared by every check — define them once:
+For CI, or for a one-off run from a scratch folder. It exits 1 on hits, 2 when it found nothing to
+scan or a search failed, so a wrong path cannot look clean. One line can match two checks. It is a
+heuristic: it lowers drift and does not prove its absence.
 
 ```bash
-# Every place domain JSX lives — adapt to your framework's layout.
-SCAN_DIRS=(src/components src/app src/pages src/routes)
-# The two system-definition files (adapt the paths) — checked directly for cross-layer leaks.
-BASE_STYLESHEET=src/app/globals.css
-TOKEN_MODULE=src/lib/design-tokens.ts
-# The files that DEFINE the system are exempt (see governance below).
-EXEMPT='(globals\.css|design-tokens\.ts|themes\.ts|/primitives/|/ui/.*\.tsx$|global-error\.tsx)'
-scan() { rg "$@" --glob '*.{ts,tsx,js,jsx,mtsx,cjs}' "${SCAN_DIRS[@]}" 2>/dev/null | rg -v "$EXEMPT"; }
+#!/bin/bash
+# Token scanner: React + Tailwind (v3 or v4). Needs ripgrep. Run from the project root.
+CANDIDATES=(src/components src/app src/pages src/routes src/features app components pages)
+TYPES='*.{ts,tsx,js,jsx}'                  # file types to scan; adapt
+BASE_STYLESHEET=src/app/globals.css        # where :root / @theme live; adapt
+THEME_MODULE=src/lib/design-tokens.ts      # optional typed token module; adapt
+# Turn a group on only when the project has the thing it protects.
+LAYOUT=0     # 1 when layout primitives (Stack, Inline, Grid) exist: check 3b
+PATTERNS=0   # 1 when shared muted-text, form-error and spinner components exist: checks 4, 5, 9
+ROLES=0      # 1 when typography and motion tokens exist: checks 6, 7b
+
+DIRS=(); for d in "${CANDIDATES[@]}"; do [ -d "$d" ] && DIRS+=("$d"); done
+[ ${#DIRS[@]} -gt 0 ] || { echo "token scan: none of the source directories exist" >&2; exit 2; }
+
+# Files that define the system. Anchored to the path part of file:line:content.
+EXEMPT='^[^:]*(globals\.css|design-tokens\.ts|themes\.ts|global-error\.tsx|/primitives/[^:]*|/ui/[^:]*\.tsx|\.(test|spec|stories)\.[jt]sx?):'
+rg --files -g "$TYPES" "${DIRS[@]}" | sed 's/$/:/' | rg -qv "$EXEMPT" ||
+  { echo "token scan: no files to scan (none, or all exempt), or ripgrep is missing" >&2; exit 2; }
+scan() { # rg exits 1 for no match and 2 or more for a failed search
+  local hits; hits="$(rg -nH --no-heading "$@" -g "$TYPES" "${DIRS[@]}")"
+  [ $? -le 1 ] || return 2
+  printf '%s\n' "$hits" | rg -v "$EXEMPT"
+}
+fail=0
+check() { # check <id> <what to use instead> <rg arguments>
+  local id="$1" fix="$2" out; shift 2
+  out="$(scan "$@")"; [ $? -le 1 ] || { echo "token scan: check $id failed" >&2; exit 2; }
+  [ -n "$out" ] || return 0
+  fail=1; printf '\n[%s] use %s\n%s\n' "$id" "$fix" "$out"
+}
+
+P='(text|bg|border(-[trblxyse])?|ring|ring-offset|outline|divide|fill|stroke|decoration|accent|caret|placeholder|shadow|from|via|to)'
+HUE='(slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)'
+FN='(rgba?|hsla?|oklch|oklab)\([^v)]'   # a literal; hsl(var(--x)) is token-routed
+
+check 1a "a semantic color token"        "\b$P-$HUE-[0-9]+"
+check 1b "a token, or var() in brackets" "\b$P-\[[^]]*(#[0-9a-fA-F]{3,8}|$FN)"
+check 1c "a glass or blur token"         "\b(backdrop-)?blur-(\[[0-9.]|xs|sm|md|lg|xl|2xl|3xl)"
+check 1d "a surface or on-color token (white over a photo or scrim is fine)" "\b$P-(white|black)\b"
+check 1e "a token or CSS variable"       "[\"'](#[0-9a-fA-F]{3,4}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8})[\"']"
+check 2  "className or var()" -U         "style=\{([$]\{[^}]*\}|[^}])*(#[0-9a-fA-F]{3,8}|$FN)"
+check 3a "a step on the spacing scale"   "\b(gap(-[xy])?|space-[xy]|[pm][trblxyse]?)-\[[0-9.]+(px|rem)"
+check 7a "named transition properties"   "\btransition-all\b"
+[ "$LAYOUT" = 1 ] &&
+  check 3b "the layout primitive" --pcre2 "<div\s[^>]*className=[^>]*(space-[xy]|gap(-[xy])?)-(px|[0-9]|\[|\()"
+if [ "$PATTERNS" = 1 ]; then
+  check 4 "the shared muted-text component" "className=[\"']text-sm text-muted-foreground[\"']"
+  check 5 "the shared form-error component" "text-xs\s[^\"']*text-destructive"
+  check 9 "the shared spinner"              "\banimate-spin\b"
+fi
+if [ "$ROLES" = 1 ]; then
+  check 6  "a typography token" "\bfont-(sans|serif|mono)\b"
+  check 7b "a motion token"     "\bduration-[0-9]|\bease-(in|out|in-out|linear)\b"
+fi
+
+# 8. Cross-layer leaks, read from the system files themselves.
+if [ -f "$THEME_MODULE" ]; then
+  rg -nH '@keyframes' "$THEME_MODULE"
+  case $? in 0) fail=1; echo "[8a] move @keyframes to the base stylesheet" ;; 1) ;; *) exit 2 ;; esac
+fi
+# @apply on *, html, body or a bare element is correct there; on a class selector it is a component.
+if [ -f "$BASE_STYLESHEET" ]; then
+  leak="$(awk '/\.[A-Za-z_-][^{;]*\{/ { c = 1 } c && /@apply/ { print FILENAME ":" FNR ":" $0 } /\}/ { c = 0 }' "$BASE_STYLESHEET")" || exit 2
+  [ -n "$leak" ] && { fail=1; printf '\n[8b] move the class out of the base stylesheet\n%s\n' "$leak"; }
+fi
+exit $fail
 ```
 
-**The core checks to include** (each piped through `scan` so scope + exemptions apply uniformly):
+- **Fit it to the project first:** paths, exemptions, prefixes for a custom palette, and the three
+  switches. A check that flags idiomatic code gets the whole gate turned off.
+- Vue, Svelte, Astro and templates: change `TYPES`; the class checks still apply.
+
+## Gating CI on new hits
+
+- **Existing hits:** fail on any new hit, not on a higher total, so fixing one violation cannot pay
+  for adding another. Commit a baseline of hits without line numbers and shrink it as you fix:
+
+  ```bash
+  # CI step; the scanner above is scripts/token-scan.sh. Argument `record` writes the baseline.
+  code=0; out="$(bash scripts/token-scan.sh)" || code=$?   # 1 means hits; CI shells stop on a bare failure
+  [ $code -le 1 ] || exit 2
+  hits="$(printf '%s\n' "$out" | sed -nE 's/^([^:]+):[0-9]+:[[:space:]]*/\1:/p')" || exit 2
+  [ $code -eq 0 ] || [ -n "$hits" ] || exit 2              # the scanner reported hits, none were read
+  now="$(printf '%s\n' "$hits" | LC_ALL=C sort)" || exit 2
+  [ "$1" = record ] && { printf '%s\n' "$now" > token-baseline.txt; exit; }
+  [ -f token-baseline.txt ] || exit 2
+  new="$(printf '%s\n' "$now" | LC_ALL=C comm -13 token-baseline.txt -)" || exit 2
+  [ -z "$new" ] || { printf 'new token violations:\n%s\n' "$new"; exit 1; }
+  ```
+- **After changing a check,** run the self-test in `scanner-fixtures/README.md`. It runs the real
+  script, exemptions included, against known-good and known-bad lines.
+
+## Plain CSS
+
+For projects styled with plain CSS or server-rendered templates: search stylesheets and templates for
+raw color and spacing values outside the token file. This command is a rough start: it prints stylesheet
+lines that contain a hex, `rgb`, `hsl` or `oklch` value. It is not exact. Named colors and other color
+functions are missed, and some hits are a variable's definition or a value built from one, so read
+each hit and decide whether it is a raw value used directly.
 
 ```bash
-# Color-bearing utility prefixes. This is the COMMON set — extend it to match your framework's
-# utilities. The optional (-[trblxyse]) segment covers directional/logical borders so
-# border-l-red-500 and border-s-[#fff] are caught, not just the bare `border-` form.
-CPREFIX='(text|bg|border(-[trblxyse])?|ring|ring-offset|outline|divide|fill|stroke|decoration|accent|caret|placeholder|shadow|from|via|to)'
-
-# 1a. Hardcoded named palette classes  (category a)
-scan "${CPREFIX}-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]+"
-
-# 1b. Arbitrary color / visual values — SAME prefix set; match the literal ANYWHERE in the bracket
-#     so a leading token (inset_, an offset) can't hide it. Catches via-[#1a1a2e], stroke-[hsl(...)],
-#     decoration-[#fff], shadow-[0_4px_rgba(...)], and inset shadow-[inset_0_1px_0_rgba(0,0,0,.12)].
-scan "${CPREFIX}-\[[^]]*(#[0-9a-fA-F]{3,8}|rgb|rgba|hsl|oklch|inset)"
-
-# 1c. Raw blur / glass elevation  (category e) — backdrop-blur-md, backdrop-blur-[2px], blur-[6px].
-scan '(backdrop-)?blur-(\[|sm|md|lg|xl|2xl|3xl)'
-
-# 2. Inline style with a raw color literal  (category b) — -U so multiline style objects also fire.
-scan -U 'style=\{[^}]*(#[0-9a-fA-F]{3,8}|rgb\(|hsl\()'
-
-# 3. Raw layout spacing on generic containers  (category c) — space-x/space-y, gap, and axis gaps
-#    (gap-x/gap-y); named (gap-3), px (space-x-px), and arbitrary (gap-y-[10px]) values all fire.
-scan --pcre2 '<div\s[^>]*className=[^>]*(space-[xy]|gap(?:-[xy])?)-(\[|px|[0-9])'
-
-# 4. Hand-rolled muted secondary text  (category h)
-scan "className=['\"]text-sm text-muted-foreground['\"]"
-
-# 5. Hand-rolled error text  (category h)
-scan 'text-xs\s[^"'"'"']*text-destructive'
-
-# 6. Raw font-family utilities  (category d) — incl. mono; route code text through a typography token.
-scan 'font-(sans|serif|mono)\b'
-
-# 7. Inline transition timing  (category f) — transition-all is worst (animates layout → reflow).
-scan 'transition-all|duration-[0-9]|\bease-(in|out|in-out|linear)\b'
-
-# 8. Cross-layer leaks  (category g) — target the SYSTEM files, not SCAN_DIRS.
-rg '@keyframes' "$TOKEN_MODULE" 2>/dev/null
-rg '@apply\s+[^;]*(shadow-|bg-|text-|border-)' "$BASE_STYLESHEET" 2>/dev/null
-
-# 9. Hand-rolled spinner / loading button  (category h)
-#    The shared spinner/LoadingButton lives in an exempt dir, so an animate-spin hit in domain
-#    code means inline reinvention — route it to the shared loading component.
-scan 'animate-spin'
+grep -rnE --include='*.css' --include='*.scss' --exclude-dir=node_modules -e '#[0-9a-fA-F]{3,8}([^0-9a-zA-Z_-]|$)|(rgba?|hsla?|oklch)\([^v)]' .
 ```
 
-**Category coverage — and an honest limit.** Categories (a)–(g) are mechanically enforced (1a/1b →
-a, 1b/1c → e, 2 → b, 3 → c, 6 → d, 7 → f, 8 → g). Category (h), _hand-rolled pattern markup_, is
-open-ended by nature — you cannot regex every possible reinvented component — so it is **partially**
-mechanized: checks 4, 5, and 9 catch the three highest-frequency cases (muted text, error text,
-inline spinners), and genuinely novel hand-rolled patterns are caught in review.
+An id selector made only of hex letters (`#add`, `#feed`) also matches; skip those by eye.
 
-This is a **heuristic gate, not a completeness proof.** The prefix and palette lists are the common
-set; a repo with extra utilities or a custom palette extends `CPREFIX` and the color alternation to
-match. The standing contract is narrow and verifiable: _every violation the prose names must have a
-check that fires on its example_, and the lists are tuned per repo. A scanner shrinks drift; it does
-not prove its absence. Add a category above → add its check here in the same change.
+## Exemptions
 
-**Make "test each one" mechanical — don't trust it to honor system.** `scanner-fixtures/` ships
-known-positive and known-negative lines, one pair per check (`positives.tsx`, `negatives.tsx`, plus
-`cross-layer.*` for check 8). A check is healthy only when it returns ≥1 hit on the positives and 0
-on the negatives — the negatives are the guard against over-matching greps that cry wolf (the exact
-trap the shipped `h-screen`/`outline-none` greps in `review-protocol.md` are anchored to avoid). Run
-the self-test (see `scanner-fixtures/README.md`) whenever you edit a check, and add a positive +
-negative line in the same change as any new category.
+Files that define the system may hold raw values: the base stylesheet, the token module, theme files,
+base components and layout primitives, and error pages that render without the stylesheet
+(`global-error.tsx`).
 
-**Wire it into pre-commit and CI.** Add it to the pre-commit hook (so it fails fast locally) and
-to the CI lint job (so it blocks merge). The value comes from the gate — a scanner that only runs
-manually gets skipped under deadline pressure.
-
-**Message at the violation site.** Each check's output should point at the fix, not just the
-problem:
-
-```
-src/components/features/dashboard/stats.tsx:42 — hardcoded text-green-500 — use feedback token or semantic text-success-foreground
-```
-
-Short, actionable messages lower the cost of fixing violations. Engineers shouldn't have to read
-the full audit guide to fix a single line.
-
----
-
-## Exempt-Files Governance
-
-The files that DEFINE the design system are allowed to contain raw values — they are the source of
-tokens, not consumers of them. Every other file consumes the system.
-
-| Category                         | What to exempt                                     | Why                                                                                                                 |
-| -------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Base stylesheet                  | `globals.css` (or equivalent)                      | Defines the CSS custom properties that ARE the tokens                                                               |
-| Token module                     | `design-tokens.ts` (or equivalent)                 | TypeScript constants that reference the CSS vars                                                                    |
-| Theme variants                   | `themes.ts`, theme config files                    | Decorative swatches and variant overrides that must name raw palette values to preview them                         |
-| UI base components               | `components/ui/**` (e.g. shadcn/ui upstream files) | Upstream library code; audited separately for CSS-variable compliance, not for token-module imports                 |
-| Layout primitive implementations | `components/primitives/**`                         | These implement the primitives that other code should use; they can't import the token module without circular deps |
-| Pre-CSS-pipeline boundaries      | `global-error.tsx`, bare HTML boundaries           | No Tailwind/CSS pipeline available; inline styles are the only option                                               |
-
-**The critical nuance about UI base components:** exempting them from the scanner means they are
-exempt from importing the token module (that would create a circular dependency). It does NOT mean
-they can embed arbitrary hardcoded visual values. Base components still participate in the design
-system — they do so through CSS custom properties (`var(--foreground)`, `var(--border)`) rather
-than through the TypeScript token module. The css-audit pass should still check UI primitives for
-hardcoded shadows, durations, and opacity overrides that bypass those variables.
-
-**Don't add new files to the exempt list without documenting why.** Each exemption is a door left
-open. The two valid reasons are: (1) the file defines the system, or (2) the CSS pipeline is
-unavailable. A file that's "too complex to fix right now" is not a valid exemption — track it as a
-violation instead.
-
----
-
-## Governance — When to Promote a Pattern to a Token or Component
-
-A token audit that relocates one-offs into the token layer creates noise, not clarity. Token
-proliferation (too many named values for subtly different situations) is its own form of rot.
-
-**The 3-usages rule applies only to extracting a reusable _composition_ or shared _component_** — a
-recurring bundle of classes, or a repeated UI pattern. Promote it to a named token/component once it
-appears in three or more distinct places; below that, duplication is cheaper than the wrong
-abstraction.
-
-**It is never a license to leave a raw visual value in domain code.** A single hardcoded color,
-shadow, blur, surface radius, layout spacing, or motion timing is a violation at the _first_ use, not
-the third. Below the 3-usage threshold:
-
-- If the value maps to an existing concept, use the nearest existing semantic token or CSS var —
-  even for a one-off, even if it isn't a perfect match.
-- If the value is genuinely novel, add it to the foundation (a CSS var / token) _before_ using it.
-  There is no "leave it raw with a comment" exception — that is exactly the drift the audit exists to
-  catch.
-- File a design review if the novelty looks like a system gap rather than a one-off.
-
-(Only **structural** utilities — layout, sizing, overflow, positioning — may stay raw; they encode no
-visual decision. See `building-a-design-system.md` → "Where does a new value go?".)
-
-When you do add a token:
-
-1. Add the CSS custom property to the base stylesheet (`:root` and `.dark` if the repo supports
-   dark mode).
-2. Add the `@theme` or framework mapping so your utility layer (e.g. Tailwind) generates the class.
-3. Add the TypeScript constant to the token module.
-4. Update the scanner to flag the raw value and point at the new token.
-5. Update the audit skill or documentation so the next auditor knows the fix target.
-
----
-
-## A Note on Severity
-
-In the context of the review protocol, token violations are typically 🟡 Important — not 🔴
-Critical. They degrade consistency and make theme changes expensive, but they don't block users from
-completing their task. Downgrade to 🟢 Opportunity when the violation is in a rarely-touched file
-unlikely to drift further. Upgrade to 🔴 Critical only when the hardcoded value actively breaks
-accessibility (contrast ratio below 3:1) or dark-mode legibility.
+Exempt from the scanner is not exempt from the standard. Base components still take their colors from
+custom properties; read them once by hand. "Too complex to fix now" is not a reason to exempt a file:
+leave it counted.

@@ -12,6 +12,18 @@ deployment model is non-compliant with PostgreSQL. For a project that has not ad
 audit its actual provider, runtime, and failure modes before recommending a migration. Do not
 silently treat an exception or an unrun test as a pass.
 
+## Contents
+
+- [1. Driver and pooler compatibility](#1-driver-and-pooler-compatibility)
+- [2. Connection targets and TLS](#2-connection-targets-and-tls)
+- [3. Pool and fleet budget](#3-pool-and-fleet-budget)
+- [4. Timeouts and roles](#4-timeouts-and-roles)
+- [5. Transactions and session state](#5-transactions-and-session-state)
+- [6. Migrations](#6-migrations)
+- [7. Test safety and evidence](#7-test-safety-and-evidence)
+- [8. Health, observability, and retries](#8-health-observability-and-retries)
+- [9. Local configuration and changes to this standard](#9-local-configuration-and-changes-to-this-standard)
+
 ## 1. Driver and pooler compatibility
 
 - **1.1 Adopted Node profile:** use `pg` with `drizzle-orm/node-postgres` in runtime code,
@@ -22,9 +34,13 @@ silently treat an exception or an unrun test as a pass.
   staged move from postgres.js and its result-shape risks.
 - **1.2 Transaction-pooler safety:** keep node-postgres `pipeline` unset/false and use unnamed
   statements (no named `.prepare()` or query `{ name }`). Supabase transaction mode does not
-  support pipelining or prepared statements. The observed postgres.js 3.4.x transaction and
+  support pipelining, and its shared pooler does not support prepared statements (Supabase docs,
+  2026-12). PgBouncer 1.21+ (with `max_prepared_statements` above 0), Neon's pooler, Cloudflare Hyperdrive and Supabase's dedicated pooler do
+  support protocol-level named statements; this profile keeps unnamed statements everywhere so one
+  rule holds on every pooler. The observed postgres.js 3.4.x transaction and
   connection-loss defects justify the adopted driver choice; they do not prove every version of
-  postgres.js or every pooler has the same failure. Verify the actual path with T7.
+  postgres.js or every pooler has the same failure. postgres.js 4.x (4.0.0, 2026-10-29) rewrote its
+  pool and connection layers and is untested under this profile; `pg` stays the profile's driver (1.1). Verify the actual path with T7.
 - **1.3 Supabase data access:** the adopted profile uses the database driver for server-side
   table access. `supabase-js` may handle Auth, Storage, and Realtime; a different table-access
   architecture requires an explicit project decision.
@@ -60,7 +76,9 @@ pool-config patterns.
   attach handlers for idle-pool and checked-out-client errors. End worker pools after drain and
   script pools in `finally`. On Vercel, use its supported pool suspension helper.
 - **3.2** Start Vercel/Supabase functions at `max: 1`; raise only with recorded queue/wait
-  evidence, normally no higher than 5 under this profile. A worker's `DB_POOL_MAX` caps its DB
+  evidence, normally no higher than 5 under this profile. Where one instance serves several requests
+  at once (Vercel Fluid compute, Cloud Run), a one-connection `pg` pool makes them wait for it
+  (Vercel docs, 2026-12; Supabase still advises 1), so measure pool wait there first. A worker's `DB_POOL_MAX` caps its DB
   concurrency, not its total activity count. Record every runtime's `max`, instance ceiling,
   provider client limit, and sum of `max × ceiling`. The team's initial safety budget keeps that
   sum at or below 50% of the pooler's client limit; change it only with measured capacity and
@@ -84,7 +102,10 @@ See `connection-pooling.md` for lifecycle mechanics and
   about five seconds. A client timeout does not prove a sent statement was canceled.
 - **4.4** On a transaction-pooled runtime connection, do not depend on startup-parameter
   timeouts or use session `SET` / `set_config(…, false)`. Put per-transaction settings inside
-  the transaction with `SET LOCAL` or `set_config(…, true)`.
+  the transaction with `SET LOCAL` or `set_config(…, true)`. On Amazon RDS Proxy, `set_config`, the
+  transaction-local form included, pins the client to one connection for the session (still correct,
+  less sharing), and `SET LOCAL` inside an explicit transaction does not (AWS docs, 2026-12): where
+  sharing matters there, `SET LOCAL` with a strictly validated value is the alternative.
 
 [PostgreSQL ALTER ROLE](https://www.postgresql.org/docs/current/sql-alterrole.html) and
 [SET](https://www.postgresql.org/docs/current/sql-set.html) define server semantics;
@@ -102,7 +123,7 @@ See `connection-pooling.md` for lifecycle mechanics and
   does not prove whether the write committed. Return an unknown-outcome error unless the server
   supplied an authoritative transaction-abort response. Error classification unwraps Drizzle's
   `cause` chain. Reconcile unknown writes by idempotency key before retry.
-- **5.3** Transaction-scoped tenant context uses `set_config(…, true)`; request/worker advisory
+- **5.3** Transaction-scoped tenant context uses `set_config(…, true)` (on RDS Proxy, see 4.4); request/worker advisory
   locks use `pg_advisory_xact_lock`. Savepoints nest through the helper's `tx`.
 - **5.4** Session locks, LISTEN, and session cursors belong only in a singleton worker/operator
   module on a separately budgeted direct/session `max: 1` pool. Connection loss aborts the
@@ -117,7 +138,9 @@ sketch, not proof of these guarantees; T5/T7 on loopback Postgres are the gate.
 
 ## 6. Migrations
 
-- **6.1** Generate and review migration SQL and its journal; register hand SQL and
+- **6.1** Generate and review migration SQL and its migration index (Drizzle 0.x
+  `meta/_journal.json`; Drizzle 1.0, a release candidate in 2026-12, keeps one folder per migration
+  with its snapshot and no shared journal); register hand SQL and
   nontransactional steps in the real runner with an applied log.
 - **6.2** Apply with the project's `db:migrate` on `DATABASE_URL_DIRECT` using the migration
   role, staging first. A human or manually dispatched job runs it. Never run it in a platform
@@ -125,8 +148,8 @@ sketch, not proof of these guarantees; T5/T7 on loopback Postgres are the gate.
 - **6.3** This profile allows schema `push` only on guarded loopback databases. That is a
   review and data-safety policy, not a claim that Drizzle cannot use `push` elsewhere.
 - **6.4** Test the exact registered chain from zero, including `CREATE INDEX CONCURRENTLY` and
-  other steps outside a transaction. Quality CI checks generated-schema drift and journal
-  completeness without connecting to a database.
+  other steps outside a transaction. Quality CI checks generated-schema drift and migration-index
+  completeness (every journal entry or migration folder has its SQL, every Drizzle 0.x SQL file is in the journal, and every 1.0 folder has its snapshot) without connecting to a database.
 
 See `migrations.md` for the release sequence and
 [Drizzle's documented migration modes](https://orm.drizzle.team/docs/migrations).
@@ -137,7 +160,7 @@ See `migrations.md` for the release sequence and
   pool. PGlite can prove relational semantics; pool, timeout, connection-loss, and migration
   behavior needs a throwaway loopback Postgres at the production major version.
 - **7.2** Projects adopting this profile use the T1–T8 suite IDs and assertions in
-  `seeding-and-testing.md`. T1–T4 and T8, plus drift/journal checks, run in `quality:ci`;
+  `seeding-and-testing.md`. T1–T4 and T8, plus drift and migration-index checks, run in `quality:ci`;
   T5–T7 run in `quality:full`. Only truly inapplicable subcases may be marked n/a with a reason.
 - **7.3** T5 must cover acquisition timeout, an expired callback before COMMIT, a timeout
   around the callback/COMMIT boundary, a sent COMMIT with a lost or locally timed-out reply,

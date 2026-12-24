@@ -1,177 +1,167 @@
 # Secrets
 
-Secrets are credentials, tokens, signing keys, and connection strings — anything that grants access if
-leaked. The discipline: **load them once through a validated env schema at startup, keep them off every
-public surface (source, VCS, logs, error responses, the client bundle), and scrub credential-shaped
-strings before they can escape.** A secret is only as safe as its least-careful read.
+A secret is anything that grants access if leaked: keys, tokens, signing keys, connection strings.
+**Load them once through a validated config module, keep them off every public surface, and rotate any
+that got out.**
 
-**Scope split.** This file owns the *application-side* secret discipline: the validated env schema,
-the public-prefix/client-bundle rule, build-vs-runtime read timing, and scrubbing credentials from
-logs/errors. Where the store physically lives and how it is provisioned/deployed belongs to
-**`craft-infra` → `config.md`**; output-shaping mechanics for error responses are
-`input-output.md`; what a leaked token can *do* is `authz.md`.
-
-> **See also:** `input-output.md` (don't echo secrets in error output — output shaping & DTO rules
-> live there) · `headers-cors.md` (don't leak tokens via permissive CORS or `Referer`) ·
-> `authz.md` (what a leaked token can *do* — least-privilege limits blast radius). Discover the repo's
-> actual secret loader, store, and rotation story before changing anything — never assume.
+> **Scope split.** This file owns exposure: client bundles, source history, logs, error responses,
+> rotation (in an audit with `craft-ai`, a model provider key in a browser or mobile build is that skill's
+> finding: owner table, findings format). Where values are stored and how they reach the deployment is `craft-infra` → `config.md`.
+>
+> **While auditing:** don't open `.env` files, and don't copy a secret's value into any file or
+> message, not even partly masked. Cite the file, the line and the variable name.
 
 ---
 
 ## Contents
 
-- [Load through a validated env schema](#load-through-a-validated-env-schema)
-- [Client-exposed env is public](#client-exposed-env-is-public)
-- [Build-time vs runtime availability](#build-time-vs-runtime-availability)
-- [Secret store & rotation](#secret-store--rotation)
-- [Scrub secrets from logs & errors](#scrub-secrets-from-logs--errors)
-- [.env hygiene](#env-hygiene)
+- [A key leaked: what to do now](#a-key-leaked-what-to-do-now)
+- [What may be in the browser](#what-may-be-in-the-browser)
+- [Load through one validated module](#load-through-one-validated-module)
+- [Keep secrets out of the repo](#keep-secrets-out-of-the-repo)
+- [Logs and error responses](#logs-and-error-responses)
+- [Storage and rotation](#storage-and-rotation)
 - [Quick-reject checklist](#quick-reject-checklist)
 
 ---
 
-## Load through a validated env schema
+## A key leaked: what to do now
 
-Raw `process.env.FOO` reads scattered through the codebase are the root problem: each is an untyped,
-unvalidated, possibly-`undefined` string with no single place that knows what the app requires.
+1. **Replace it at the provider first.** If money or customer data is reachable with it, revoke it at once
+   and accept an outage. If the app itself gives the key out (browser code, a public-prefixed variable, a
+   log line, a value written in the source), fix that before a new key goes in, or the new one leaks the
+   same way; if the fix will take a while, revoke now. Then create a new key, deploy it, confirm the app
+   works, and revoke the old one if you have not yet. Deleting the commit, the message or the variable does
+   not help: assume it was copied.
+2. **Check what it was used for:** the provider's usage log, billing, and new users or keys created
+   with it.
+3. **Close the path it leaked by** if step 1 did not, and scan the rest of the repo and its history for others.
+4. **Clean the history only after rotation,** and only with the owner's yes. Rewriting history breaks
+   every clone and does not un-leak anything.
 
-- **Define one env module** (`env.ts` / `config.ts`) that parses `process.env` through a schema
-  (Zod/valibot/envalid-style) and exports a typed, frozen object. Everything else imports from there.
-- **Fail fast at startup.** If a required secret is missing or malformed, the schema should throw on
-  boot — not surface as a confusing runtime error (or worse, a silent `undefined` that disables auth)
-  on the first request hours later.
-- **Validate shape, not just presence** — a URL is a URL, a port is a numeric range, a key matches its
-  expected prefix/length. Catches paste errors and wrong-environment values before they ship.
-- **Mark which vars are secret vs public** in the schema (e.g. separate `server`/`client` groups).
-  This is what lets you enforce the client-bundle rule below mechanically rather than by memory.
-- **Discover first:** grep for `process.env` usage and for an existing `env.ts`/`config.ts`. If a
-  schema exists, extend it; if reads are raw and scattered, consolidating them is the fix.
-
----
-
-## Client-exposed env is public
-
-**The framework gotcha:** bundlers inline a *prefixed* subset of env into the client bundle at build
-time. Anything in that subset is shipped to every browser — it is public, full stop, and must never
-hold a secret.
-
-- **Next.js** → `NEXT_PUBLIC_*` is inlined into client JS. **Vite** → `VITE_*` (via `import.meta.env`).
-  **CRA** → `REACT_APP_*`. **Expo** → `EXPO_PUBLIC_*`. Check the repo's framework/bundler for its exact
-  prefix; the mechanism is universal even though the name differs.
-- **A secret behind a public prefix is a leaked secret** — minification is not obfuscation; assume any
-  attacker can read the bundle. API keys, service-role keys, signing secrets, DB URLs never get a
-  public prefix.
-- **Public-prefixed vars are for non-sensitive config only** — public analytics IDs, a key the vendor
-  explicitly documents as safe to expose client-side (e.g. a Stripe publishable key) — not merely one
-  whose name contains "public" — feature flags. If you'd mind it on a billboard, it doesn't go
-  there.
-- **The inverse trap:** a genuinely client-needed value that *is* sensitive (e.g. a third-party token)
-  means the call belongs on the server — proxy it through a route handler that holds the secret
-  server-side, don't expose the secret to make the client call work. (Same rule lands in
-  `input-output.md`: anything in the DOM/bundle is public.)
+The user does the rotation in the provider's dashboard. Never ask for the new value in chat. Some
+legacy keys can't be rotated alone: Supabase's old `service_role` key needs a move to the current key
+system first, and Supabase says it will retire the old `anon` and `service_role` keys in early 2027
+(verified 2026-12; check the vendor's page).
 
 ---
 
-## Build-time vs runtime availability
+## What may be in the browser
 
-When a secret is read decides whether it's even available — and whether it leaks. This is the security
-consequence of read-timing (leak permanence, rotation cost); how the build pipeline injects vars is
-`craft-infra` → `config.md`.
+Bundlers copy prefixed variables into the browser bundle where client code uses them: `NEXT_PUBLIC_*`,
+`VITE_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`, `PUBLIC_*` (Astro, SvelteKit 2). Two frameworks also expose by
+declaration, whatever the name: SvelteKit 3 for a variable marked `public: true` in `src/env.ts`, and
+Astro for an `astro:env` field with `context: "client"` (verified 2026-12). Anything there is public, and
+stays in old builds after you change it.
 
-- **Build-time inlining is permanent.** Values the bundler inlines into the CLIENT bundle —
-  public-prefixed vars, or literal `process.env.X` references it statically replaces — are baked into
-  client artifacts permanently. (Server-side module-scope reads are not inlined; they are read from the
-  server process env at startup, but reading a runtime-rotatable secret at server *boot* still requires
-  a restart to pick up a new value.) Rotating an inlined secret requires a rebuild, and the old value
-  persists in any cached build output.
-- **Read runtime secrets through the validated env module, not build-time inlining** — and be honest
-  about rotation. Platform env vars are fixed for the process: reading `process.env.SECRET` per
-  request does *not* make a rotated value live; that still needs a restart/redeploy. Live rotation
-  requires an actual dynamic secret manager (Vault, AWS/GCP secret managers) read through a typed
-  secret-loader with a TTL cache + validation — never raw `process.env` scattered in handlers. This
-  matters most on serverless/edge, where module scope and request scope differ.
-- **Edge runtimes restrict APIs** — some secret-store SDKs depend on Node built-ins (`fs`, the Node
-  `crypto` module, native addons) that aren't available on edge (note Web Crypto `crypto.subtle` is).
-  Verify the loader works in the target runtime rather than assuming Node availability.
-- Confirm by inspecting the built bundle (grep the output for a known secret value) — verify, don't
-  trust the config.
-
----
-
-## Secret store & rotation
-
-- **Source of truth is a managed store, not a file on disk** for anything beyond local dev — platform
-  env vars, a secrets manager, or the orchestrator's secret primitive (the specific product is an
-  `craft-infra` → `config.md` choice). The env schema reads from whatever the
-  environment injects; the store is *where* it comes from. Discover the repo's actual store.
-- **Rotation must be possible without a code change.** Because the env module is the only reader,
-  rotating a credential is a store update + restart/redeploy — no grep-and-replace across source.
-- **Rotate on exposure, on a schedule, and on offboarding.** Treat any secret that touched a log, a
-  screenshot, a PR, or a chat as compromised — rotate it, don't just delete the message.
-- **Scope secrets to least privilege** so a leak is contained (`authz.md`): per-service keys, scoped
-  tokens, short TTLs over one omnipotent god-key.
-- **Distinct secrets per environment** — dev/staging/prod don't share keys; a leaked dev key must not
-  open prod.
+- **Expected in the browser, not a finding:** Stripe `pk_…`, Supabase `sb_publishable_…` or legacy
+  `anon`, Clerk's publishable key, the Firebase web config, a Sentry DSN, public analytics ids. On
+  Supabase and Firebase that is safe only if the access rules are right → `authz.md`.
+- **Must not be there (🔴):** Stripe `sk_…` or `rk_…`, Supabase `sb_secret_…` or legacy `service_role`,
+  AI provider keys, signing secrets, database URLs.
+- **A secret behind a public prefix that no client code reads,** now or in the git history, may not have
+  leaked: Next.js fills in only the references it finds. Where a build exists, have a script search its
+  client files for the whole value and print only yes or no; different keys can start the same way. If the
+  value holds anything but letters, digits, `-`, `_` and `.`, a bundler may escape it: search instead for the
+  longest such run of its secret part (in a connection URL the password, never the host). A yes there only
+  points at a place: compare the whole value after undoing the file's escapes before calling it leaked, and
+  until then report it as `inferred`. No: 🟡, rename it before a client file uses it, with
+  no emergency rotation. Yes on the whole value: it has leaked. With no build to search,
+  report 🟡 as `inferred` and name that search as the check. Two frameworks also send public values while the
+  app runs, so there make the same yes-or-no check on what the running app sends: SvelteKit at
+  `/_app/env.js`, Nuxt (`runtimeConfig.public`) in each page (verified 2026-12).
+- **Telling Supabase's legacy keys apart:** both are JWTs. Decode the middle part locally and read the
+  `role` claim. Record the role, not the key.
+- **Judge by what the vendor says the key can do**, not by its name.
+- **How to look:** search for the prefixes in source, and for the declarations above, and for
+  secret-named variables behind them; follow
+  imports from `"use client"` files into modules that read secrets; then search the built bundle if a
+  build exists. In Next.js, `import "server-only"` makes a wrong import fail the build.
+- **When the browser needs a call that uses a secret,** the call moves to a server route or function
+  that holds the key, checks the caller, and limits use.
 
 ---
 
-## Scrub secrets from logs & errors
+## Load through one validated module
 
-Secrets leak most often through observability, not exploits. Two surfaces leak hardest: **logs** and
-**error responses returned to the caller.**
-
-- **Never log the secret-bearing object whole.** Logging a full request (headers carry `Authorization`,
-  `Cookie`), a config dump, or a caught DB error (connection strings embed passwords) spills
-  credentials into log storage that more people can read than can read the secret store.
-- **Redact at the logger, centrally.** The pattern is the same across libraries: identify the
-  secret-bearing key paths, then configure the logger to omit or mask them. Apply it to known keys:
-  `authorization`, `cookie`, `set-cookie`, `password`, `token`, `secret`, `apiKey`, `*.creditCard`.
-  Belt-and-suspenders: a serializer that masks credential-*shaped* strings (long base64/hex/JWT-looking
-  values, `sk-`/`AKIA`-prefixed tokens). Library specifics:
-  - **pino:** `pino({ redact: { paths: ['req.headers.authorization', '*.password', '*.token'], censor: '[REDACTED]' } })` — the `redact` option accepts dot-notation paths and wildcards; the library handles nested structures automatically.
-  - **Winston:** no built-in redact option. Options: (1) write a custom `winston.format.printf` formatter that inspects `info` and scrubs known keys before the log line is written, (2) use the `winston-sensitive-data` community module which wraps the same key-scrubbing pattern, or (3) add a transform stream in the transport. Whichever you choose, apply it as a format in the logger constructor so every transport inherits it — don't apply it per-transport.
-  - Discover which logger the repo already uses before adding a second one. The mechanism differs; the principle — identify the keys, configure centrally, verify in a test — is the same.
-- **Error responses are an output sink — shape them.** Return a generic message + a correlation id to
-  the client; keep the stack trace, query, and internal detail server-side only. A raw DB/driver error
-  echoed to the response can carry connection strings or query text. (Output-shaping discipline:
-  `input-output.md`.)
-- **Don't put secrets in URLs/query strings** — they land in access logs, proxy logs, browser history,
-  and `Referer` headers. Use headers or the request body.
-- **Watch error-tracking / APM.** Sentry-style tools capture request context and local variables by
-  default — enable their PII/secret scrubbing so you don't ship credentials to a third party.
+- **One module** (`env.ts`, `config.ts`; Python: a pydantic-settings class) parses the environment
+  through a schema at startup and exports typed values. The rest of the code imports from it.
+- **Fail at startup when a required secret is missing.** The dangerous case is a missing value that
+  turns a check off: `if (secret && !verify(…))`, or a fallback such as `|| "dev-secret"`. A fallback
+  signing secret that can reach production is 🔴.
+- **Raw reads alone are hygiene.** Scattered `process.env.X` (Python: `os.getenv` outside the settings
+  module) with no exposure is one 🟢 finding listing the locations (in an audit with `craft-infra` it is that skill's `no-config-validation`: name it under "Seen outside this domain"). It is 🟡 when a missing value fails
+  late on a path that matters. Reads in build or tool config, and platform reads in a single-file
+  function, are not findings.
+- A changed platform variable takes effect after a restart or redeploy, not live.
 
 ---
 
-## .env hygiene
+## Keep secrets out of the repo
 
-- **`.env*` is git-ignored** — verify `.gitignore` covers `.env`, `.env.local`, `.env.*.local`. The
-  common miss is committing `.env.production` or a `.env.local` that slipped in before the ignore rule.
-- **Commit `.env.example` with keys but no values** — documents what the app needs (and pairs with the
-  env schema as the contract) without shipping a single real secret. Placeholders only.
-- **If a secret was ever committed, rotate it.** `git rm` doesn't help — it's in history and on every
-  clone. Rotate the credential first, then optionally scrub history. Removal without rotation is theater.
-- **Scan before commit.** A secret-scanner (gitleaks, trufflehog, or the platform's push protection) in
-  pre-commit/CI catches the paste before it reaches the remote. Dependency/package-level scanning is
-  `supply-chain.md`; committed-secret scanning is owned here.
+- **Check whether real `.env` files are tracked,** by name: `git ls-files | grep -i '\.env'`, and in
+  history: `git log --all --oneline --name-only -- '*.env' '*.env.*'`. A tracked `.env.example` with
+  placeholders is right.
+- **`.gitignore` covers `.env` and its variants** except the example.
+- **Docker:** `COPY . .` with no `.dockerignore` bakes a local `.env` into the image. `craft-infra`
+  emits that finding, so name it under "Seen outside this domain" (run alone, report it); rotating the
+  key is still this skill's work.
+- **Scan the repo and its history** with the scanner the project has, keeping secret values out of the
+  output: gitleaks with `--redact`; trufflehog with `--no-verification` (by default it tries each key it
+  finds against the provider), filtered to file and line before you read it, because it prints the value.
+  The host's push protection does not replace this: it checks new pushes only, and can be bypassed. GitHub's
+  own secret scanning does read the whole history, on repositories that have it (verified 2026-12). If no
+  scanner is installed, search for known key prefixes, list only file and line, and mark the finding
+  `inferred`.
+- **Any secret found in history is treated as leaked** → the steps above.
+
+---
+
+## Logs and error responses
+
+- **Don't log whole requests, headers, config objects or caught driver errors.** They carry
+  `Authorization`, cookies and connection strings.
+- **Redact once, in the logger's own config,** for `authorization`, `cookie`, `set-cookie`, `password`,
+  `token`, `secret` and `apiKey`. The library setup is `craft-observability` → `logging.md`.
+- **Back up key-based redaction by masking credential-shaped values** (`sk-`, `AKIA`, JWT-like strings)
+  in free text. Messages and provider errors carry tokens under keys the redactor never checks.
+- **Error responses carry a generic message and a correlation id.** Stack traces, queries and driver
+  errors stay on the server.
+- **No secrets in URLs.** They land in access logs, browser history and referrers.
+- **Error trackers** capture request data; turn on their scrubbing → `craft-observability` →
+  `sentry.md`.
+
+Emit once: a credential in logs or error responses is a finding here; personal data in logs is
+`craft-observability`.
+
+---
+
+## Storage and rotation
+
+- Production values come from a managed store or the platform's settings, not a file on disk.
+- **Separate keys per environment and per service**, each with the least access that works, so one leak
+  has one consequence.
+- **Rotation needs no code change,** and someone can list every key, where it is used and how to
+  rotate it. Rotate on exposure and when someone with access leaves.
+- **If rotation must apply without a restart,** read the secret from a secret manager through a validated
+  loader with a bounded cache time, and test in the deployed runtime that a new value arrives in time.
+  Some secret SDKs don't run on edge runtimes.
 
 ---
 
 ## Quick-reject checklist
 
-Flag with `file:line` and the fix:
+Flag with `file:line` and the variable name, never the value:
 
-| Pattern                                                             | Fix                                                              |
-| ------------------------------------------------------------------ | --------------------------------------------------------------- |
-| Raw `process.env.X` read scattered outside the env module          | Read from the validated env schema (`env.ts`/`config.ts`)       |
-| App boots with a missing/malformed required secret                 | Schema validates + throws at startup                            |
-| Secret value behind a public prefix (`NEXT_PUBLIC_`/`VITE_`/etc.)  | Move server-side; proxy the call through a route handler        |
-| Sensitive value needed client-side, exposed directly               | Keep secret on server; client calls your endpoint              |
-| Secret hardcoded in source / config / VCS                          | Move to env schema + managed store; rotate it                   |
-| `.env*` not in `.gitignore` / a real `.env` committed              | Ignore it; rotate any committed secret; scrub history           |
-| `.env.example` contains real values                                | Replace with placeholder keys only                              |
-| Full request / headers / config / caught error logged              | Redact at the logger; mask credential-shaped strings           |
-| Stack trace, query, or driver error echoed in an HTTP response     | Generic message + correlation id; detail stays server-side      |
-| Secret passed in a URL/query string                                | Move to a header or the request body                           |
-| Error-tracker/APM capturing request context with no scrubbing      | Enable the tool's PII/secret scrubbing                         |
-| Secret read at build time but expected to be rotatable at runtime  | Read at runtime in the request/handler path; verify the bundle  |
-| One shared key across environments or one god-key for everything   | Per-environment, least-privilege scoped secrets                 |
+| Pattern | Fix |
+| --- | --- |
+| Secret read by client code, by public prefix or import | Move the call to the server; rotate the key |
+| Secret hardcoded in source or committed `.env` | Move to the store; rotate; then consider history |
+| Fallback value for a signing secret | Remove it; fail at startup |
+| Check skipped when its secret is missing | Fail closed |
+| Real values in `.env.example` | Placeholders; rotate |
+| Request, headers, config or driver error logged whole | Log chosen fields; redact in the logger |
+| Stack trace or driver error in a response | Generic message plus correlation id |
+| Secret in a URL | Header or body |
+| One key shared by all environments | One per environment, least access |
+| Raw environment reads scattered in code | One validated module (🟢) |

@@ -5,8 +5,12 @@
 //   (a) all 3 plugin/marketplace JSON files parse
 //   (b) every plugins/craftsman/skills/*/references/*.md file is mentioned in its skill's SKILL.md,
 //       and every reference mentioned in a SKILL.md reference-index section exists on disk
-//   (c) every SKILL.md contains the exact heading "## Audit checklist (for craft-audit)"
-//   (d) every SKILL.md frontmatter description is <=1200 chars
+//   (c) every domain SKILL.md contains the exact heading "## Audit checklist (for craft-audit)"
+//       (craft-audit and craft-fix are exempt: neither is an audit domain)
+//   (d) every SKILL.md frontmatter description is <=1024 chars (the Agent Skills limit)
+//       (d2) frontmatter carries no key other than name and description
+//       (d3) every reference file over 100 lines has a "## Contents" heading, so a partial read
+//            still shows what the file holds
 //   (e) no tracked .md file contains the literal string "/Volumes/"
 //   (f) findings emission contract:
 //       (f1) every plugins/craftsman/examples/**/findings.md matches the canonical heading/body grammar
@@ -211,7 +215,7 @@ function checkReferenceCrossLinking() {
 // ---------------------------------------------------------------------------
 
 // Generic recursive .md finder, rooted at plugins/craftsman/skills — covers SKILL.md and
-// every references/*.md (including nested dirs, e.g. craft-ux's motion/ subfolder).
+// every references/*.md (including nested dirs).
 function findAllSkillMdFiles() {
   const skillsRoot = join(ROOT, "plugins", "craftsman", "skills");
   const results = [];
@@ -284,13 +288,14 @@ function checkCrossSkillPointers() {
 // ---------------------------------------------------------------------------
 function checkAuditChecklistHeading() {
   const HEADING = "## Audit checklist (for craft-audit)";
-  // craft-fix is an action skill, not an audit domain — it fixes findings that
-  // craft-audit produces, so it has no domain checklist for the orchestrator to source.
-  const EXEMPT_SKILLS = new Set(["craft-fix"]);
+  // The orchestrator sources this section from each domain skill. craft-audit is the orchestrator
+  // and craft-fix acts on findings, so neither is a domain and neither has a checklist to source.
+  // The checklist for reviewing the orchestrator itself is in CONTRIBUTING.md.
+  const EXEMPT_SKILLS = new Set(["craft-fix", "craft-audit"]);
   for (const skillDir of getSkillDirs()) {
     const skillName = relative(join(ROOT, "plugins", "craftsman", "skills"), skillDir);
     if (EXEMPT_SKILLS.has(skillName)) {
-      ok(`${skillName}: exempt from "${HEADING}" heading requirement (action skill, not an audit domain)`);
+      ok(`${skillName}: exempt from "${HEADING}" heading requirement (not an audit domain)`);
       continue;
     }
     const skillMdPath = join(skillDir, "SKILL.md");
@@ -312,7 +317,7 @@ function checkAuditChecklistHeading() {
 // (d) frontmatter description length
 // ---------------------------------------------------------------------------
 function checkDescriptionLength() {
-  const MAX = 1200;
+  const MAX = 1024;
   for (const skillDir of getSkillDirs()) {
     const skillName = relative(join(ROOT, "plugins", "craftsman", "skills"), skillDir);
     const skillMdPath = join(skillDir, "SKILL.md");
@@ -331,7 +336,7 @@ function checkDescriptionLength() {
     const frontmatter = frontmatterMatch[1];
 
     // description: >-  (folded block scalar) followed by indented lines, until a line at column 0
-    const descMatch = frontmatter.match(/description:\s*>-\n((?:[ \t]+.*\n?)+)/);
+    const descMatch = frontmatter.match(/^description:[ \t]*>-\n((?:[ \t]+.*\n?|\n)+)/m);
     let description;
     if (descMatch) {
       description = descMatch[1]
@@ -340,13 +345,16 @@ function checkDescriptionLength() {
         .filter(Boolean)
         .join(" ");
     } else {
-      // fall back to a plain single-line description: "..."
-      const plainMatch = frontmatter.match(/description:\s*(.+)/);
-      description = plainMatch ? plainMatch[1].trim().replace(/^["']|["']$/g, "") : null;
+      // Otherwise only a one-line value is measured: any other block or wrapped form would be
+      // counted as a few characters, so it is refused.
+      const plain = frontmatter.match(/^description:[ \t]*(.*)(\n[ \t]+\S)?/m);
+      const value = plain?.[1].trim() ?? "";
+      const oneLine = value !== "" && !/^[|>]/.test(value) && !plain[2];
+      description = oneLine ? value.replace(/^["']|["']$/g, "") : null;
     }
 
     if (description == null) {
-      fail(`${skillName}: could not find a description: field in frontmatter`);
+      fail(`${skillName}: frontmatter needs a description: key at column 0, written as >- or on one line`);
       continue;
     }
 
@@ -355,6 +363,62 @@ function checkDescriptionLength() {
     } else {
       fail(`${skillName}: description is ${description.length} chars, exceeds ${MAX}`);
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// (d2) frontmatter keys
+// ---------------------------------------------------------------------------
+function checkFrontmatterKeys() {
+  const ALLOWED = new Set(["name", "description"]);
+  for (const skillDir of getSkillDirs()) {
+    const skillName = relative(join(ROOT, "plugins", "craftsman", "skills"), skillDir);
+    let skillMd;
+    try {
+      skillMd = readFileSync(join(skillDir, "SKILL.md"), "utf8");
+    } catch {
+      continue; // already reported in (b)
+    }
+    const frontmatter = skillMd.match(/^---\n([\s\S]*?)\n---/)?.[1];
+    if (frontmatter == null) continue; // already reported in (d)
+    // Any column-0 `key:` is a top-level key; continuation lines of a block scalar are indented.
+    const keys = [...frontmatter.matchAll(/^["']?([^\s:#"'][^:"']*)["']?\s*:/gm)].map((m) => m[1].trim());
+    const extra = keys.filter((key) => !ALLOWED.has(key));
+    if (extra.length > 0) {
+      fail(`${skillName}: SKILL.md frontmatter has key(s) other than name and description: ${extra.join(", ")}`);
+    } else {
+      ok(`${skillName}: frontmatter has only name and description`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// (d3) long reference files open with a contents list
+// ---------------------------------------------------------------------------
+function checkReferenceContents() {
+  const MAX_LINES_WITHOUT_CONTENTS = 100;
+  // Vendored verbatim from upstream and refreshed by script, so its shape is not ours to change.
+  const EXEMPT_FILES = new Set(["craft-ux/references/web-interface-guidelines.md"]);
+  const skillsRoot = join(ROOT, "plugins", "craftsman", "skills");
+  let long = 0;
+  let missing = 0;
+  for (const skillDir of getSkillDirs()) {
+    for (const file of listReferenceMdFiles(skillDir)) {
+      const path = join(skillDir, "references", file);
+      const rel = relative(skillsRoot, path).replace(/\\/g, "/");
+      if (EXEMPT_FILES.has(rel)) continue;
+      const content = readFileSync(path, "utf8");
+      const lineCount = content.replace(/\n$/, "").split("\n").length;
+      if (lineCount <= MAX_LINES_WITHOUT_CONTENTS) continue;
+      long++;
+      if (!/^## Contents\s*$/m.test(content)) {
+        fail(`${rel}: ${lineCount} lines but no "## Contents" heading (required over ${MAX_LINES_WITHOUT_CONTENTS})`);
+        missing++;
+      }
+    }
+  }
+  if (missing === 0) {
+    ok(`all ${long} reference file(s) over ${MAX_LINES_WITHOUT_CONTENTS} lines have a "## Contents" heading`);
   }
 }
 
@@ -406,10 +470,15 @@ const DOMAIN_CODES = {
   testing: "TEST",
   lint: "LINT",
   ai: "AI",
+  compliance: "COMP",
 };
+// Everything below derives from the table, so adding a domain is one line here.
+const DOMAIN_CODE_ALTERNATION = Object.values(DOMAIN_CODES).join("|");
 
-const HEADING_RE =
-  /^## ([A-Za-z0-9][A-Za-z0-9-]*)-(UX|FE|BE|DB|SEC|INFRA|OBS|TEST|LINT|AI)-(\d{3}) · severity ([🔴🟡🟢]) · status (open|fixed|regressed|wontfix \(.+\)|fixed \(merged into .+\))$/u;
+const HEADING_RE = new RegExp(
+  `^## ([A-Za-z0-9][A-Za-z0-9-]*)-(${DOMAIN_CODE_ALTERNATION})-(\\d{3}) · severity ([🔴🟡🟢]) · status (open|fixed|regressed|wontfix \\(.*\\S.*\\)|fixed \\(merged into .*\\S.*\\))$`,
+  "u",
+);
 const LAST_CHECKED_RE = /^\d{4}-\d{2}-\d{2} · ([0-9a-f]{4,40}|none \(no git\))$/;
 const FP_RE = /`scope=([^`]+) · domain=([^`]+) · class=([^`]+) · resource=([^`]+)`/;
 // Fix-attempt: YYYY-MM-DD · <identity> · <text>
@@ -482,8 +551,10 @@ function splitFindingBlocks(content) {
 
 // Finding-shaped heading detector — used to reject non-canonical finding headings
 // (incl. empty-file bypass via #/###, indent, Setext, blockquote, list containers).
-const FINDING_SHAPED_HEADING =
-  /severity\s*[🔴🟡🟢]|status\s+(open|fixed|regressed|wontfix)|[🔴🟡🟢]\s*·\s*(open|fixed)|·\s*severity\s*[🔴🟡🟢]|-(UX|FE|BE|DB|SEC|INFRA|OBS|TEST|LINT|AI)-\d{3}\b/iu;
+const FINDING_SHAPED_HEADING = new RegExp(
+  `severity\\s*[🔴🟡🟢]|status\\s+(open|fixed|regressed|wontfix)|[🔴🟡🟢]\\s*·\\s*(open|fixed)|·\\s*severity\\s*[🔴🟡🟢]|-(${DOMAIN_CODE_ALTERNATION})-\\d{3}\\b`,
+  "iu",
+);
 
 /**
  * Strip whitespace + Markdown container prefixes (blockquotes, list markers)
@@ -597,7 +668,7 @@ function validateFindingsContent(rel, content, scope, domain) {
       errors.push(`heading does not match canonical grammar: ${block.heading}`);
       continue;
     }
-    const [, scopeLabel, domainCode] = hm;
+    const [, scopeLabel, domainCode, , , status] = hm;
     if (domainCode !== expectedCode) {
       errors.push(
         `heading DOMAINCODE ${domainCode} does not match path domain ${domain} (expected ${expectedCode}): ${block.heading}`
@@ -616,6 +687,15 @@ function validateFindingsContent(rel, content, scope, domain) {
 
     if (/^-\s+\*\*Severity:\*\*/m.test(bodyText) || /^-\s+\*\*Status:\*\*/m.test(bodyText)) {
       errors.push(`finding body has forbidden Severity/Status bullets under ${block.heading}`);
+      continue;
+    }
+
+    const known = [...REQUIRED_LABELS, CONFIDENCE_LABEL, DEPLOYMENT_STATE_LABEL, FIX_ATTEMPT_LABEL];
+    const stray = block.body.find(
+      (l) => /^\s*\*\*[^*\n]+:\*\*/.test(l) && !known.some((label) => l.trim().startsWith(label)),
+    );
+    if (stray) {
+      errors.push(`unknown label line in ${block.heading}: ${stray.trim()}`);
       continue;
     }
 
@@ -648,7 +728,11 @@ function validateFindingsContent(rel, content, scope, domain) {
       errors.push(`Fingerprint line does not match grammar in ${block.heading}: ${fpLine.trim()}`);
       continue;
     }
-    const [, fpScope, fpDomain] = fpMatch;
+    const [, fpScope, fpDomain, fpClass, fpResource] = fpMatch;
+    if (!fpClass.trim() || !fpResource.trim()) {
+      errors.push(`Fingerprint class and resource must not be blank in ${block.heading}: ${fpLine.trim()}`);
+      continue;
+    }
     if (fpScope !== scope) {
       errors.push(`Fingerprint scope="${fpScope}" does not match path scope="${scope}" in ${block.heading}`);
       continue;
@@ -695,6 +779,11 @@ function validateFindingsContent(rel, content, scope, domain) {
       const confidenceIdx = confidenceLines.length === 1 ? firstLabelIndex(fullBlock, CONFIDENCE_LABEL) : -1;
       if (dsIdx < lcIdx || (confidenceIdx !== -1 && dsIdx < confidenceIdx) || !DEPLOYMENT_STATE_RE.test(dsValue)) {
         errors.push(`Deployment-state must follow Confidence (when present) and be active, not-applicable, unverified-from-repo, or pending (reason) in ${block.heading}`);
+        continue;
+      }
+      // Same rule as validate-findings.mjs; "fixed (merged into …)" is a different status.
+      if (status === "fixed" && dsValue !== "active" && dsValue !== "not-applicable") {
+        errors.push(`status fixed needs Deployment-state active or not-applicable, found "${dsValue}" in ${block.heading}`);
         continue;
       }
     }
@@ -855,6 +944,19 @@ function checkFindingsGrammarRegressions() {
       expectValidated: 1,
     },
     {
+      name: "COMP finding in the compliance folder is valid",
+      content: `# Compliance Findings — root\n\n## root-COMP-001 · severity 🟡 · status open\n${body.replace("domain=backend", "domain=compliance")}\n`,
+      domain: "compliance",
+      mustFail: false,
+      expectValidated: 1,
+    },
+    {
+      name: "COMP finding under another heading level must fail",
+      content: `# Compliance Findings — root\n\n### root-COMP-001 · severity 🟡 · status open\n${body.replace("domain=backend", "domain=compliance")}\n`,
+      domain: "compliance",
+      mustFail: true,
+    },
+    {
       name: "Fix-attempt with short-sha after Last-checked is valid",
       content: `# Backend Findings — root\n\n## root-BE-001 · severity 🔴 · status open\n${body}\n**Fix-attempt:** 2026-06-25 · b2c9d1e · scoped the query to orgId\n`,
       mustFail: false,
@@ -875,6 +977,17 @@ function checkFindingsGrammarRegressions() {
     {
       name: "pending deployment state after Last-checked is valid",
       content: `# Backend Findings — root\n\n## root-BE-001 · severity 🔴 · status open\n${body}\n**Deployment-state:** pending (migration not applied)\n**Fix-attempt:** 2026-06-25 · b2c9d1e · added migration\n`,
+      mustFail: false,
+      expectValidated: 1,
+    },
+    {
+      name: "fixed with a pending deployment state must fail",
+      content: `# Backend Findings — root\n\n## root-BE-001 · severity 🔴 · status fixed\n${body}\n**Deployment-state:** pending (migration not applied)\n`,
+      mustFail: true,
+    },
+    {
+      name: "fixed with an active deployment state is valid",
+      content: `# Backend Findings — root\n\n## root-BE-001 · severity 🔴 · status fixed\n${body}\n**Deployment-state:** active\n`,
       mustFail: false,
       expectValidated: 1,
     },
@@ -912,7 +1025,7 @@ function checkFindingsGrammarRegressions() {
       `regression:${c.name}`,
       c.content,
       "root",
-      "backend"
+      c.domain ?? "backend"
     );
     const failed = errors.length > 0;
     if (c.mustFail && !failed) {
@@ -955,25 +1068,16 @@ function checkFindingsGrammar() {
   }
 
   // (f2) Domain skills restate canonical emission
-  const SKILL_DOMAIN_CODES = {
-    "craft-ux": "UX",
-    "craft-frontend": "FE",
-    "craft-backend": "BE",
-    "craft-db": "DB",
-    "craft-security": "SEC",
-    "craft-infra": "INFRA",
-    "craft-observability": "OBS",
-    "craft-testing": "TEST",
-    "craft-lint": "LINT",
-    "craft-ai": "AI",
-  };
+  const SKILL_DOMAIN_CODES = Object.fromEntries(
+    Object.entries(DOMAIN_CODES).map(([domain, code]) => [`craft-${domain}`, code]),
+  );
   const EXEMPT = new Set(["craft-audit", "craft-fix"]);
   for (const skillDir of getSkillDirs()) {
     const skillName = relative(join(ROOT, "plugins", "craftsman", "skills"), skillDir);
     if (EXEMPT.has(skillName)) continue;
     const code = SKILL_DOMAIN_CODES[skillName];
     if (!code) {
-      fail(`${skillName}: domain skill missing DOMAIN_CODES mapping in check (f2)`);
+      fail(`${skillName}: domain skill missing from DOMAIN_CODES`);
       continue;
     }
     const skillMdPath = join(skillDir, "SKILL.md");
@@ -1407,6 +1511,8 @@ checkReferenceCrossLinking();
 checkCrossSkillPointers();
 checkAuditChecklistHeading();
 checkDescriptionLength();
+checkFrontmatterKeys();
+checkReferenceContents();
 checkNoAbsoluteVolumesPaths();
 checkFindingsGrammar();
 checkVendoredGuidelines();

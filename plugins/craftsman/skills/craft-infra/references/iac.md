@@ -1,368 +1,292 @@
 # Infrastructure as Code
 
-Configuration that exists only in a dashboard is configuration you can't review, diff, or recover. **Declare infrastructure in code, store it in the repo alongside the application, and treat it as a first-class engineering artifact.** For an MVP, this usually means a platform-native config file; for a complex multi-service system it may mean Terraform or Pulumi — but start with the simplest form that fits the scale.
-
-> **Scope split.** This file owns the *infrastructure declaration*: which tool to use, state management, and the plan-before-apply discipline. The *pipeline that runs IaC* (plan in CI, apply on merge) belongs to `ci-cd.md`. Environment-specific variable values injected at apply time belong to `config.md` (schema) and `ci-cd.md` (secrets injection). Rollback mechanics per deploy path are in `ci-cd.md`.
-
----
+Settings that exist only in a dashboard cannot be reviewed, diffed or rebuilt. Keep them in the
+repo, in the simplest form that fits: a platform config file for most apps, Terraform (or OpenTofu)
+or Pulumi when there are resources the platform file cannot express (networks, buckets, IAM, DNS,
+shared services). An app that is fine on platform config does not need Terraform. Where a host has
+no config file, write down the settings needed to rebuild it.
 
 ## Contents
 
-- [Start with platform-native config](#start-with-platform-native-config)
 - [Platform quickstarts](#platform-quickstarts)
-- [When to reach for Terraform or Pulumi](#when-to-reach-for-terraform-or-pulumi)
 - [State backends](#state-backends)
-- [Plan-in-CI gate](#plan-in-ci-gate)
-- [Apply-only-from-main convention](#apply-only-from-main-convention)
+- [Sample: S3 state backend](#sample-s3-state-backend)
+- [Plan and apply in CI](#plan-and-apply-in-ci)
+- [Sample: Terraform workflow](#sample-terraform-workflow)
 - [Quick-reject checklist](#quick-reject-checklist)
-
----
-
-## Start with platform-native config
-
-Before reaching for Terraform or Pulumi, check whether the hosting platform provides a first-class config file. Platform-native configs are:
-
-- **Simpler to onboard.** One file, no state backend, no provider plugins.
-- **Sufficient for most MVPs.** They express the resources the platform manages natively (instances, scaling, routes, env var schema, mounts) without needing to model shared cloud primitives.
-- **Automatically version-controlled.** The file lives in the repo; `git diff` shows every infrastructure change.
-
-Reach for Terraform or Pulumi when you need multi-cloud resources, custom networking, shared infrastructure across many services, or resources the platform doesn't expose in its own config format.
-
----
 
 ## Platform quickstarts
 
-Discover the config file convention for the platform already in use before proposing a new tool.
-
-### Fly.io — `fly.toml`
-
-The canonical Fly config file. Every `fly launch` generates one; every `fly deploy` reads it.
+Extend the file the repo already has. Secret values go in the platform's secret store, never in
+these files, because they end up in git history. Shapes verified 2026-12; check the vendor's
+reference before adding a field. Health paths are probes from `runtime-health.md`.
 
 ```toml
-# fly.toml — minimal production shape
+# fly.toml — Fly.io
 app            = "my-app"
 primary_region = "lax"
 
-[build]
-  # Dockerfile at repo root by default; override with:
-  # dockerfile = "path/to/Dockerfile"
-
-[env]
-  PORT     = "8080"
-  LOG_LEVEL = "info"
-  # SECRET values (DATABASE_URL, AUTH_SECRET, etc.) are set via:
-  #   fly secrets set KEY=value
-  # Never put secret values in fly.toml — they appear in git history.
-
 [http_service]
-  internal_port       = 8080
-  force_https         = true
-  auto_stop_machines  = true
-  auto_start_machines = true
-  min_machines_running = 0      # scale-to-zero; set to 1+ for always-on
+  internal_port        = 8080
+  force_https          = true
+  auto_stop_machines   = "stop"     # "off" | "stop" | "suspend"
+  auto_start_machines  = true
+  min_machines_running = 0          # 1 or more for always-on
 
-  [http_service.concurrency]
-    type       = "requests"
-    hard_limit = 200
-    soft_limit = 150
-
-[[vm]]
-  memory      = "512mb"
-  cpu_kind    = "shared"
-  cpus        = 1
-
-[checks]
-  [checks.health]
+  [[http_service.checks]]           # a failing check here stops traffic to the machine
     grace_period = "5s"
     interval     = "15s"
     method       = "GET"
     path         = "/health/live"
-    port         = 8080
     timeout      = "2s"
-    type         = "http"
 ```
 
-Secrets: `fly secrets set DATABASE_URL="postgres://..."` — stored encrypted in Fly's secret store, injected as env vars at runtime. Never in `fly.toml`. For Postgres, keep this native unauthenticated probe on `/health/live`; monitor the protected `/health/ready` separately with `HEALTH_MONITOR_SECRET`.
-
-These native `/health/live` examples check process availability. A separate protected readiness
-monitor alerts on a database failure but **does not remove an instance from traffic**. If the
-deployment requires dependency-based routing, wire `/health/ready` through a provider-supported
-private or authenticated readiness mechanism and verify a failing probe stops new requests.
-Do not publish DB details or pool counts to make a public native health check serve as readiness.
-
-### Render — `render.yaml`
-
-Render's infrastructure-as-code format. A `render.yaml` at the repo root unlocks Render's "Blueprint" feature — the entire service definition (instance type, region, env var schema) is declared and version-controlled.
+Set secrets with `fly secrets set`. Top-level `[checks]` report health but do not change routing.
 
 ```yaml
-# render.yaml
+# render.yaml — Render Blueprint
 services:
   - type: web
     name: my-app
     runtime: node
     region: oregon
-    plan: starter
     buildCommand: npm ci && npm run build
     startCommand: node dist/server.js
     healthCheckPath: /health/live
+    autoDeployTrigger: checksPass     # hold deploys until CI succeeds
     envVars:
-      - key: NODE_ENV
-        value: production
-      - key: PORT
-        value: 10000
       - key: DATABASE_URL
-        sync: false     # marks as a secret — Render prompts for the value in the dashboard
-      - key: AUTH_SECRET
-        sync: false
+        sync: false                   # entered in the dashboard; prompted only at first creation
 ```
 
-`sync: false` means "this is a secret; do not store the value in the YAML file." Render manages the value separately.
-
-### Railway — `railway.toml`
-
-Railway's config file for service settings, build configuration, and deploy options.
-
 ```toml
-# railway.toml
+# railway.toml — Railway
 [build]
-  builder = "nixpacks"      # or "dockerfile"
+  builder      = "RAILPACK"           # default; a Dockerfile is used automatically when present
   buildCommand = "npm ci && npm run build"
 
 [deploy]
-  startCommand = "node dist/server.js"
-  healthcheckPath = "/health/live"
-  healthcheckTimeout = 100
-  restartPolicyType = "on_failure"
-  restartPolicyMaxRetries = 3
+  startCommand      = "node dist/server.js"
+  healthcheckPath   = "/health/live"
+  restartPolicyType = "ON_FAILURE"
 ```
-
-Environment variables (including secrets) are managed in the Railway dashboard or via the CLI — not in `railway.toml`. Railway also supports variable references between services within a project.
-
-### Vercel — `vercel.json`
-
-Vercel's project configuration file. Controls routing, build settings, headers, redirects, and function configuration.
 
 ```json
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "buildCommand": "npm run build",
   "installCommand": "npm ci",
-  "functions": {
-    "api/**/*.ts": {
-      "maxDuration": 10
-    }
-  },
-  "headers": [
-    {
-      "source": "/(.*)",
-      "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
-      ]
-    }
-  ]
+  "buildCommand": "npm run build"
 }
 ```
 
-Environment variables (including secrets) are set in the Vercel dashboard under **Settings → Environment Variables**, scoped to `development`, `preview`, or `production`. They are never stored in `vercel.json`.
+That is `vercel.json`; variables are set per environment in project settings. Set a route's time
+limit in the route file (`export const maxDuration = 60`), not with a `functions` glob that may
+match nothing. The default is 300 s; lower it only for routes that should fail fast.
 
----
-
-## When to reach for Terraform or Pulumi
-
-Use a general-purpose IaC tool when:
-
-- You manage resources outside the platform's native config (custom VPC, RDS, S3 buckets, IAM roles, DNS, CDN distributions).
-- You share infrastructure across multiple services and need a single source of truth.
-- You need cross-cloud resources.
-- The platform doesn't provide a native config file format.
-
-**Terraform** (HCL, most ecosystem tooling, widest provider support):
-
-```hcl
-# terraform/main.tf — minimal example: S3 bucket with versioning
-resource "aws_s3_bucket" "uploads" {
-  bucket = "my-app-uploads-${var.environment}"
-}
-
-resource "aws_s3_bucket_versioning" "uploads" {
-  bucket = aws_s3_bucket.uploads.id
-  versioning_configuration {
-    status = "Enabled"
-  }
+```jsonc
+// wrangler.jsonc — Cloudflare Workers
+{
+  "name": "my-app",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true }
 }
 ```
 
-**Pulumi** (TypeScript/Python/Go — IaC in your app language, full type safety):
-
-```ts
-// pulumi/index.ts
-import * as aws from "@pulumi/aws";
-
-const bucket = new aws.s3.BucketV2("uploads", {});
-
-// Versioning is a separate resource, mirroring the Terraform example above —
-// the inline `versioning` arg on BucketV2 is deprecated.
-new aws.s3.BucketVersioningV2("uploads", {
-  bucket: bucket.id,
-  versioningConfiguration: {
-    status: "Enabled",
-  },
-});
-
-export const bucketName = bucket.id;
-```
-
-Both tools require a **state backend** (see below) and a **plan-before-apply discipline** (see below). Neither is a reason to skip the platform-native config step — if Fly or Render handles your hosting, don't add Terraform just to manage it.
-
----
+Secrets go in with `wrangler secret put` (which deploys a new version at once), never in `vars`.
 
 ## State backends
 
-Terraform and Pulumi track which cloud resources they manage in a **state file**. Losing or corrupting it means the tool loses track of what exists — dangerous and tedious to recover from. Never store state locally in a team or CI environment.
+Terraform and Pulumi record what they manage in a state file. It can hold secrets, and losing it
+means losing track of live resources. Keep it remote, encrypted, versioned and locked; never commit
+it.
 
-### Terraform
+A `dynamodb_table` lock still works in existing setups. Terraform has deprecated it; OpenTofu
+supports both. Migrate by enabling both for a while, then removing the table. HCP Terraform is the
+managed alternative.
 
-**Native S3 locking (Terraform >= 1.10, current recommended approach):** the S3 backend can now lock
-state natively, without a separate DynamoDB table:
+Pulumi Cloud is the default for Pulumi. Self-managed backends (`pulumi login s3://bucket`) lock with
+a file in the same bucket; no DynamoDB table is involved. Clear a stale lock with `pulumi cancel`
+only after confirming no update is running.
+
+## Sample: S3 state backend
 
 ```hcl
-# terraform/backend.tf
+# Terraform >= 1.11 (or OpenTofu >= 1.10), S3 backend with native locking
 terraform {
   backend "s3" {
     bucket       = "my-app-tf-state"
     key          = "infra/terraform.tfstate"
     region       = "us-east-1"
     encrypt      = true
-    use_lockfile = true   # native S3 locking — Terraform >= 1.10
+    use_lockfile = true
   }
 }
 ```
 
-`use_lockfile = true` uses a lock file in the same S3 bucket instead of a DynamoDB table — one less
-piece of infrastructure to provision and pay for. DynamoDB-based locking (below) is deprecated
-starting with Terraform 1.11; new setups should prefer `use_lockfile`.
+## Plan and apply in CI
 
-**Remote S3 + DynamoDB lock (legacy, Terraform < 1.10 or existing setups):**
+A plan shows what will be created, changed or destroyed before it happens. Apply only from `main`,
+and apply the saved plan file so that what runs is what was shown.
 
-```hcl
-# terraform/backend.tf
-terraform {
-  backend "s3" {
-    bucket         = "my-app-tf-state"
-    key            = "infra/terraform.tfstate"
-    region         = "us-east-1"
-    encrypt        = true
-    dynamodb_table = "my-app-tf-lock"   # prevents concurrent applies
-  }
-}
-```
+`terraform plan` changes no resources, but it **runs provider and data-source code with the job's
+credentials**, so a pull request can use it to steal them, and the state it reads can hold production
+secrets. Give plans a read-only cloud role (it still needs to write the state lock), give fork pull
+requests no credentials, and treat the plan file and its output as sensitive: the file stores secrets
+in cleartext. A plan on a branch pull request exposes all of that to anyone who can push a branch, so
+the sample below only validates there, with no credentials.
 
-The DynamoDB table provides a distributed lock so two concurrent `terraform apply` runs don't corrupt state. The S3 bucket should have versioning enabled so you can recover a previous state if a partial apply leaves things inconsistent. This pattern still works on current Terraform versions, but new setups on Terraform >= 1.10 should use `use_lockfile` instead.
+The plan that gets applied is made on `main`, and a person reads it before it runs. An environment
+approval can enforce this, but required reviewers are not available on private repositories on GitHub
+Free, Pro or Team (`ci-cd.md`). In the sample the push to `main` only plans, and a person starts the
+apply by hand with the id of the run whose plan they read and the checksum shown under that plan (a
+re-run keeps the id but makes a new plan). The cloud trust policies matter as much as
+the workflow, because a branch can edit its own copy of the file: let `tf-plan` be assumed only from
+`ref:refs/heads/main`, and `tf-apply` only from `environment:production`, an environment limited to
+`main` (`ci-cd.md`).
 
-Terraform Cloud and HCP Terraform are managed alternatives — they host state, provide a run UI, and enforce sequential applies without self-managing the backend.
+Everyone with read access to the repo can download a workflow artifact, private repo or not, and the
+plan file holds the values in state. The sample therefore suits only a private repo whose every reader
+may see production secrets. Otherwise, and always on a public repo, do not upload the plan: keep it in
+a bucket only the reviewers and the apply job can read, or run plans in HCP Terraform. A plan that
+destroys a production resource needs a person's explicit yes. For Pulumi, `pulumi preview` and
+`pulumi up` take the same places.
 
-### Pulumi
-
-**Pulumi Cloud (managed, recommended for most teams):** state is stored in Pulumi's hosted backend; no self-managed infrastructure needed. Free tier covers most small projects.
-
-**Self-managed backend:** Pulumi supports S3, Azure Blob Storage, or GCS as state backends (`pulumi login s3://my-bucket`). Use the same DynamoDB lock pattern (via Pulumi's S3 backend configuration) if running in a team context.
-
-### Fly.io / Render / Railway / Vercel (platform-native config)
-
-The platform **is** the state. The `fly.toml` / `render.yaml` / `railway.toml` / `vercel.json` describes desired state; the platform reconciles it on deploy. There is no separate state file to manage — this is one of the practical advantages of staying within platform-native config for as long as it fits.
-
----
-
-## Plan-in-CI gate
-
-**Never apply infrastructure changes without reviewing a plan artifact first.** A plan shows exactly which resources will be created, modified, or destroyed — a destruction you didn't intend is caught in review, not during an incident.
-
-The gate:
+## Sample: Terraform workflow
 
 ```yaml
-# GitHub Actions — Terraform plan on every PR
+# GitHub Actions + Terraform >= 1.11, AWS. Action SHAs verified 2026-12.
+# File: .github/workflows/terraform.yml (the apply job checks this path)
+# Only for a private repository whose every reader may see the secrets in Terraform state: all of them
+# can download the plan file and read the job summary.
+name: terraform
+on:
+  pull_request:
+    paths: ["terraform/**"]
+  push:
+    branches: [main]
+    paths: ["terraform/**"]
+  workflow_dispatch:        # the only way to apply
+    inputs:
+      plan_run_id:
+        description: Id of the push run on main whose plan you have read
+        required: true
+        type: string
+      plan_sha256:
+        description: The tfplan checksum shown in that run's summary
+        required: true
+        type: string
+permissions:
+  contents: read
 jobs:
-  tf-plan:
+  validate:                 # runs pull-request code, so it gets no cloud credentials
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-
-      - name: Terraform Init
-        run: terraform init
-        working-directory: terraform/
-
-      - name: Terraform Plan
-        id: plan
-        run: terraform plan -out=tfplan -no-color 2>&1 | tee plan.txt
-        working-directory: terraform/
-
-      - name: Post plan summary to PR
-        uses: actions/github-script@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
-          script: |
-            const fs = require('fs');
-            const plan = fs.readFileSync('terraform/plan.txt', 'utf8');
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: '```\n' + plan.slice(-60000) + '\n```'  // GitHub comment size limit
-            });
-```
+          terraform_version: 1.17.3
+      - run: terraform init -backend=false
+      - run: terraform validate
 
-Key rules:
-- The plan runs on every PR touching IaC files.
-- The plan artifact (`tfplan`) is uploaded and passed to the apply step — apply must consume the exact artifact the plan produced, not re-plan.
-- A plan that destroys a production resource requires explicit human approval before apply.
-- For Pulumi: `pulumi preview` is the equivalent of `terraform plan`.
-
----
-
-## Apply-only-from-main convention
-
-Infrastructure applies run only from the `main` (or release) branch, never from PR branches. The separation:
-
-- **PR branch:** `terraform plan` / `pulumi preview` — read-only, safe to run on every push.
-- **Main branch (after merge):** `terraform apply` / `pulumi up` — mutates cloud resources.
-
-This prevents concurrent applies from multiple PR branches corrupting state and ensures every infrastructure change is reviewed before it reaches production.
-
-```yaml
-# Apply job — only runs on main after all gates pass
-jobs:
-  tf-apply:
-    needs: [tf-plan, other-gates]
-    if: github.ref == 'refs/heads/main'
-    environment: production    # requires environment-level approval in GitHub
+  plan:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform
+        shell: bash         # adds pipefail, so a failed plan fails the step
     steps:
-      - name: Download plan artifact
-        uses: actions/download-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/tf-plan
+          aws-region: us-east-1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3 # your exact release, the same in plan and apply; unset installs the latest
+          terraform_wrapper: false
+      - run: terraform init
+      # The summary is Markdown: unindented, `+ create` and `- destroy` both render as plain bullets.
+      # Four spaces make it one code block. A failed plan still fails the step.
+      - run: terraform plan -out=tfplan -no-color | sed 's/^/    /' | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: sha256sum tfplan | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: github.event.repository.private
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tfplan
+          path: terraform/tfplan
+          retention-days: 1
 
-      - name: Terraform Apply
-        run: terraform apply -auto-approve tfplan
-        working-directory: terraform/
+  apply:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: terraform-production
+    permissions:
+      actions: read         # to fetch the plan from the push run
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Accept only a successful push run of this workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.plan_run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || exit 1
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq '"\(.path) \(.event) \(.head_branch) \(.conclusion) \(.head_sha)"')
+          echo "$run"
+          sha=${run##* }
+          [[ "$run" == ".github/workflows/terraform.yml push main success $sha" ]] || exit 1
+          git merge-base --is-ancestor "$sha" HEAD || exit 1   # a tag can also be called main
+          git checkout --quiet "$sha"   # the files that plan was made from
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/tf-apply
+          aws-region: us-east-1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3 # the plan job's release: another one can refuse the saved plan
+      - run: terraform init
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tfplan
+          path: terraform/
+          run-id: ${{ inputs.plan_run_id }}
+          github-token: ${{ github.token }}
+      - name: Refuse any plan but the one that was read
+        env:
+          PLAN_SHA256: ${{ inputs.plan_sha256 }}
+        run: |
+          [[ "$(sha256sum tfplan)" == "$PLAN_SHA256  tfplan" ]] || exit 1
+      - run: terraform apply tfplan   # refused as stale if the state changed after the plan
 ```
-
-For high-stakes production environments, add a GitHub environment approval gate so the apply cannot proceed without a human review after the plan is inspected.
-
----
 
 ## Quick-reject checklist
 
 | Pattern | Fix |
 | --- | --- |
-| Infrastructure configured only in the platform dashboard (no config file) | Add the platform-native config file (`fly.toml`, `render.yaml`, `railway.toml`, `vercel.json`) to the repo; treat it as the source of truth |
-| Terraform or Pulumi state stored in a local file or committed to the repo | Move to a remote state backend (S3 + DynamoDB for Terraform; Pulumi Cloud or S3 for Pulumi) immediately |
-| `terraform apply` runs without a prior `terraform plan` review | Add a plan-in-CI gate; apply must consume the exact plan artifact, not re-plan |
-| Apply runs from a PR branch, not from `main` | Restrict apply to the main branch; use branch protection and environment approval gates |
-| Secret values committed in `fly.toml`, `render.yaml`, or other IaC files | Remove immediately; rotate the exposed values; store secrets via the platform's secret mechanism (`fly secrets set`, Render `sync: false`, Vercel environment variables) |
-| Reaching for Terraform before trying platform-native config | Start with the platform's config file; add Terraform only when resources outgrow what the platform manages natively |
-| No locking configured for a shared Terraform S3 backend | On Terraform >= 1.10, add `use_lockfile = true` (native S3 locking); on older versions, add a DynamoDB lock table — without one, concurrent applies from CI and a local machine can corrupt state |
-| IaC changes merged without a plan reviewed | Require the plan step as a required CI check on PRs; post the plan output as a PR comment for human review |
-| Pulumi `pulumi up` run locally against production state | Use Pulumi Cloud or enforce apply-only-from-CI via OIDC; local applies bypass CI gates |
+| Settings only in a dashboard | Add the platform config file, or a written list of the settings |
+| State local or committed | Remote backend with versioning and locking |
+| Shared state with no lock | `use_lockfile = true`, or the backend's own lock |
+| Apply from a branch or a laptop against production | Apply from CI on `main` |
+| Apply without a reviewed plan | A person reads the plan made on `main`, then applies that file |
+| Plan job with write credentials, or credentials on fork pull requests | Read-only role; no credentials for forks |
+| Secret values in `fly.toml`, `render.yaml`, `wrangler.jsonc`, `.tf` | Remove, rotate, use the secret store |

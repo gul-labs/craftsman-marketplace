@@ -1,83 +1,81 @@
-# Synthesis protocol — validating findings and building the climb sequence
+# Synthesis: from findings files to an ordered list
 
-This is step 7 of the audit loop in `SKILL.md`, in full. Run these four stages in order, before
-writing `master-tracker.md`. The ranking *philosophy* (tiers, persona voice, what "first" means)
-lives in `prioritization.md`; this file is the mechanical procedure that feeds it.
+Step 7 of the audit loop, in order. It ends with a ranked list in hand. Step 8 writes the list and the
+grades into the tracker. How to rank and merge is in `prioritization.md`; this file is the sequence and
+the checks.
 
-## a. Collect and validate
+## a. Validate
 
-Read every `audits/<scope>/<domain>/findings.md` from disk. Prefer the helper script for the
-mechanical validation. Run it against the target repo's workspace — the plugin is installed outside
-the project, so always address the script through `${CLAUDE_PLUGIN_ROOT}` rather than a relative or
-guessed path:
+Run the findings gate (`findings-gate.md`) on every `audits/<scope>/<domain>/findings.md`. Do not build
+on a file that fails: send it back, then check again.
 
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/craft-audit/scripts/validate-findings.mjs" /absolute/path/to/target-repo/.craftsman
+**On a re-run,** also check every finding that moved to `fixed`. If it has a Fix-attempt line, or its
+code changed since it was last checked, `remediation-reviews.md` in the same folder must hold a
+`cleared` review of this remediation: it quotes the latest Fix-attempt line (or
+`none — unrecorded remediation`) and records the invariant and a diff provenance that covers the
+change being closed. Clearance of an earlier attempt does not count. If the record is missing, does
+not match or says anything else, the finding stays as it was.
+
+## b. Collect
+
+Pool all findings with their scope, domain, severity, status, confidence and cited evidence. One
+command lists every finding with what merging and ranking need, wrapped lines included:
+
+```
+find .craftsman/audits -name findings.md -exec awk 'FNR==1{print "== " FILENAME; p=0} /^## |^\*\*/{p=0} /^## |^\*\*(What breaks|Technical|Fingerprint|Confidence)/{p=1} p' {} +
 ```
 
-After reconciliation (stage c) and before writing `master-tracker.md`, run the synthesis gate:
+Work from that list (run it per scope if the output is cut off). Open a findings file only to compare
+the fixes of two merge candidates or to quote a finding in the report: reading every file again costs
+time and adds nothing else. For a very large
+audit the pooling can go to one subagent that returns the merge candidates and a ranked list. You
+check its decisions and write the results.
 
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/craft-audit/scripts/validate-synthesis.mjs" /absolute/path/to/target-repo/.craftsman
-```
+## c. Merge and record
 
-Both exit non-zero and print `file:line` errors on failure.
+Merge duplicates as described in `prioritization.md`, "Merging duplicates", and write `dedup-map.md`
+from the template in `templates.md`. Then run the synthesis gate.
 
-### By-hand fallback
+### Synthesis gate
 
-If the script is unavailable, work the checklist below — it documents exactly what the script
-enforces, applied to every file:
+It exists because "no duplicates" is easy to claim and hard to notice when wrong. Check
+`.craftsman/dedup-map.md` against the findings files:
 
-1. Every finding heading matches (full line):
-   `^## [A-Za-z0-9][A-Za-z0-9-]*-(UX|FE|BE|DB|SEC|INFRA|OBS|TEST|LINT|AI)-\d{3} · severity [🔴🟡🟢] · status (open|fixed|regressed|wontfix \(.+\)|fixed \(merged into .+\))$`
-   (ID shape: `<scopeLabel>-<DOMAINCODE>-NNN`; DOMAINCODE one of UX|FE|BE|DB|SEC|INFRA|OBS|TEST|LINT|AI; NNN exactly 3 digits)
-2. For each finding block (from a `## ` heading until the next `## ` or EOF): exactly one of
-   each required label in order — `**What breaks (plain language):**` then `**Technical:**`
-   then `**Fix:**` then `**Fingerprint:**` then `**Last-checked:**` (multi-line values allowed
-   until the next `**` label or heading); Fingerprint value matches
-   `` `scope=... · domain=... · class=... · resource=...` ``; Last-checked value is non-empty
-   and matches `\d{4}-\d{2}-\d{2} · ([0-9a-f]{4,40}|none \(no git\))`; optional labels, in
-   order, may follow: `**Confidence:**` then `**Fix-attempt:**` (both after Last-checked)
-3. No `###` finding headings anywhere in the file
-4. No body bullets `- **Severity:**` or `- **Status:**`
-5. Empty findings file (header only, zero findings) is valid if it has the file header stamp
-   and no malformed headings
-6. **Path binding:** for `audits/<scope>/<domain>/findings.md`, every finding's Fingerprint
-   `scope=` equals that `<scope>` path, Fingerprint `domain=` equals that `<domain>` name, and
-   the heading uses `scopeLabel = scope.replaceAll('/', '-')` plus the DOMAINCODE for that
-   domain (see domain-code table in `workspace.md`). Shape-valid findings in the wrong file
-   are blockers — do not re-home during synthesis; re-prompt the domain pass.
+1. **The map exists.**
+2. **It has the summary line:** `Raw eligible findings: <N> · Exact-key groups: <N> · Semantic
+   candidates reviewed: <N> · Distinct eligible defects: <N>`, on one line, with whole numbers.
+3. **The raw number is right.** It equals the count of finding headings across all `findings.md` files
+   whose status is exactly `open` or `regressed`, leaving out findings that have the line
+   `**Confidence:** unverified-from-repo`.
+4. **It has both sections,** `## Semantic reconciliation` and `## Attestation`.
+5. **A zero is explained.** If there is more than one raw finding and no candidate was reviewed, the
+   attestation says what the search basis was, followed by the words `0 candidates after review`.
+6. **Every candidate has a decision.** The Semantic reconciliation table has at least as many rows as
+   the candidate count, and each row fills all four columns.
 
-A file that fails any check is a **blocker** — do **not** synthesize from it and do **not** invent a
-normalizer that accepts broken variants. Re-run that domain pass (prefer re-prompting the domain
-subagent with the failed file plus the canonical template) or fix the file before continuing.
+The gate does not recount the exact-key groups or the distinct total. Check those yourself. If the gate
+fails, correct the map and check again. Until then, do not fill in the climb sequence or the overall
+grade.
 
-### Remediation closure check
+## d. Rank
 
-Before accepting any `open → fixed` transition that has a Fix-attempt or changed code since the
-finding's last check, read that domain's `remediation-reviews.md`. Require a matching `cleared`
-review record with diff provenance and the original invariant; a missing, `pending`, or
-`follow-up-found` record blocks that transition rather than weakening the finding.
+Put the merged list in the order given in `prioritization.md`, "The order": 🔴 (Tier 1 before Tier 2),
+🟡 Tier 1, 🟡 Tier 2, 🟢. Set the `unverified-from-repo` findings aside for "Human verification
+required". Go to step 8.
 
-## b. Flatten
+## Tracker check
 
-Build a single pooled list of all findings. For small audits (≤ 3 domain/scope pairs) do this
-inline. For large audits, delegate to a synthesis agent with the full findings list pasted as input
-— it flattens, deduplicates, and returns the ranked list; you write the tracker from that output.
+Run this in step 8, after writing `master-tracker.md` and before telling the user anything. A grade that
+disagrees with the findings is the most damaging mistake this audit can make.
 
-## c. Deduplicate and reconcile
-
-Apply steps 2–2c of `prioritization.md` — dedup/merge, cross-domain rollup, and cross-scope
-same-resource merge. Write `dedup-map.md` before the tracker: exact-key groups, semantic candidates,
-every reconciliation decision, and raw versus distinct eligible counts. A zero semantic-rollup
-outcome requires an explicit review record.
-
-## d. Rank and write
-
-Sort 🔴 Tier 1 → 🟡 Tier 1 → 🔴 Tier 2 → 🟡 Tier 2 → 🟢, then write the master tracker. Keep
-`unverified-from-repo` items out of ordinary distinct-defect totals and the climb sequence; surface
-them under **Human verification required** instead.
-
-After presenting the climb sequence to the user, tell them the fix path: to start fixing, invoke
-`craft-fix` (or say "fix the findings" / "fix `<ID>`") — it works through the climb sequence with
-their approval, and the next re-run of `craft-audit` verifies what actually got fixed.
+1. Each row of the Audit status table shows the grade that the rules in `templates.md` give for that
+   `findings.md`, and its counts match the file. A row reads N-A only if `applicability.md` says so and
+   its file has no open finding; an `N-A (archived)` row (`rerun.md`) needs no `applicability.md` row.
+   Every scope in `discovery.md` has a verdict for all 11 domains, and an N-A domain has no graded row.
+2. Every applicable (scope, domain) without a `findings.md` reads ❔ Unaudited, and one whose file has
+   a `<!-- coverage: ... -->` line reads ❔ Incomplete.
+3. The overall grade is the worst one in the table, in the order 🔴, 🟡, ❔, ⚪, 🟢, counting the open
+   findings of ❔ Incomplete areas too.
+4. The climb sequence has one row per distinct eligible defect, and no `unverified-from-repo` finding.
+   Every other eligible finding is named, with one that is on it, in a `roll up` row of `dedup-map.md`.
+5. Every open `unverified-from-repo` finding is listed under "Human verification required".

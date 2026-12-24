@@ -1,121 +1,62 @@
-# Code Quality
+# Quality tooling evidence
 
-> **Pairs with:** `discovery.md` — quality tooling evidence is collected during step 2 of the audit
-> loop and recorded in `.craftsman/discovery.md`. `workspace.md` defines where findings land in the
-> findings file.
+What to look for in step 2 about linting, type checks, hooks and the CI gate, and which domain owns a
+problem found there. A quality setup is worth having when it catches real bugs and everyone runs it.
+One that nobody runs, or that complains about safe code, teaches people to ignore it.
 
-**Boundary:** gate wiring and enforcement (CI gate, pre-commit, the `quality` script) → infra domain
-(this file); rule content, resolved-config audit, and severity calibration → craft-lint (the `lint`
-domain; see `craft-lint/references/standard.md`).
+**Who owns what:**
 
-The goal is a consistent quality gate that catches real bugs and enforces team norms — not maximum
-rule coverage. A quality setup no one runs locally, or that fires on safe code, trains developers to
-ignore it.
+- **infra:** whether checks run and can block: the CI gate, hooks, the shared `quality` script, and
+  their absence.
+- **lint:** what the checks say: rules, resolved config, severities, suppressions (craft-lint →
+  `references/standard.md`).
+- **Python and other languages:** craft-lint covers JavaScript and TypeScript. A missing or unenforced
+  ruff, flake8, mypy or equivalent is an infra finding.
 
-## Detection — what exists
+## What to look for
 
-Check these before proposing anything:
+Record each as present, with its file, or absent:
 
-- **Linter config**: `eslint.config.*`, `.eslintrc.*`, `biome.json`, `.stylelintrc.*`, `pyproject.toml`
-  (ruff/flake8 sections), `.flake8`
-- **Formatter config**: `.prettierrc.*`, `prettier.config.*`, or `"prettier"` key in `package.json`
-- **Quality scripts**: look for `lint`, `lint:fix`, `format`, `typecheck`, `check`, `quality` in
-  `package.json` → `scripts`
-- **Pre-commit enforcement**: `.husky/` directory, `.pre-commit-config.yaml`, `lint-staged` in
-  `package.json`
-- **CI gate**: `.github/workflows/`, `.circleci/`, or equivalent — check whether any step runs lint
-  or typecheck as a required gate
-- **TypeScript strictness**: `tsconfig.json` — `"strict": true`, `"noImplicitAny"`, `"strictNullChecks"`
+- **Linter:** `eslint.config.*`, `.eslintrc.*`, `biome.json`, `.stylelintrc.*`, ruff or flake8 settings
+  in `pyproject.toml`, `.flake8`.
+- **Formatter:** `.prettierrc.*`, `prettier.config.*`, a `prettier` key in `package.json`.
+- **Scripts:** `lint`, `lint:fix`, `format`, `typecheck`, `check`, `quality` in `package.json`, or
+  targets in a Makefile or `Taskfile.yml`.
+- **Hooks:** `.husky/`, `lefthook.yml`, `.pre-commit-config.yaml`, `lint-staged`.
+- **CI:** any workflow that runs lint, typecheck or tests on a pull request. Whether it is *required*
+  is a branch-protection setting that the repo does not show, so treat it as `unverified-from-repo`.
+- **TypeScript strictness:** `strict` in `tsconfig.json`, or which of its flags are on.
 
-Report what's missing before proposing additions. A project with none of these needs the enforcement
-layer first (CI + pre-commit), then the tooling.
+If none of these exist, the first recommendation is one check that runs in CI. More rules can follow.
 
----
+## What good looks like
 
-## Implementation — pointer only
-
-Ruleset selection, resolved-config auditing, formatter/linter overlap, suppression-comment hygiene,
-and severity calibration for lint rules are **craft-lint**'s content now (`craft-lint/references/standard.md`).
-This file no longer restates it — see that reference for what to apply and how to judge it.
-
----
-
-## The `quality` script — one command, locally and in CI
-
-Define a single `quality` (or `check`) script in `package.json` that runs what CI runs:
-
-```
-pnpm quality  →  lint + typecheck + test:unit (fast subset)
-```
-
-This is the command developers run before pushing, and the command CI runs in the quality gate. They
-must be identical — running different checks locally vs CI is how "it passes CI but breaks locally"
-situations develop in reverse.
-
-Example shape (adapt to the actual stack and scripts):
+**One command, the same everywhere.** A single `quality` (or `check`) script runs lint, typecheck and
+fast tests. Developers run it before pushing and CI runs the same script. The usual failure is drift:
+someone tightens a rule in CI and nobody updates the local script. In a workspace, define it at the root
+and have it run each package's own.
 
 ```json
 "scripts": {
-  "lint": "...",
-  "lint:fix": "...",
+  "lint": "eslint .",
   "typecheck": "tsc --noEmit",
   "quality": "pnpm lint && pnpm typecheck"
 }
 ```
 
-If the project uses a Makefile, `Taskfile.yml`, or similar, expose `quality` there instead — the
-principle is one entry point, not one specific tool.
+Use the project's own package manager and tools.
 
----
+**A hook for speed, CI for authority.** A pre-commit hook on staged files catches most mistakes in
+seconds, but `--no-verify` skips it. The gate that counts is a CI job marked as a required check. Lint
+and typecheck are the cheapest signal, so they run first (craft-infra → `references/ci-cd.md`). If the
+repo already has a hook manager, extend it rather than adding a second.
 
-## Enforcement gates
+**lint-staged that is actually found.** It reads the nearest config: a `lint-staged` key in
+`package.json`, a `.lintstagedrc*` file, or `lint-staged.config.*`. The `package.json` key must hold
+the config itself, not a path to a file. Two configs in one folder is a finding, because it is unclear
+which one applies.
 
-Having quality tooling in `package.json` without enforced gates is equivalent to not having it — a
-developer who skips running it before pushing still ships unreviewed code.
+**Strictness with a direction.** `"strict": true` for new projects. An older project can switch flags
+on one at a time, `strictNullChecks` first, if what remains is written down.
 
-**1. Pre-commit hook (fast, local)**
-Run the linter only on staged files via lint-staged. Fast (seconds, not full-repo), catches the most
-common mistakes before they hit CI. Can be skipped with `--no-verify`, which is why CI is still
-required.
-
-Discover whether the repo already uses husky or a similar hook manager before adding one. Extend
-what exists; don't layer a second hook runner over it.
-
-**Verify lint-staged is discoverable.** `lint-staged` finds its config via auto-discovery (checks for
-`lint-staged.config.*`, `.lintstagedrc.*`, or a `"lint-staged"` key in `package.json`, in that
-precedence order). The `"lint-staged"` key in `package.json` must be an object — not a file path
-string like `"./lint-staged.config.mjs"`, which `lint-staged` does not support. If the config lives in
-a standalone file, the `package.json` key should be absent so auto-discovery finds it; a project with
-both is a finding (ambiguous config, pick one).
-
-**2. CI quality gate (authoritative)**
-A dedicated CI job that runs `pnpm quality` (or equivalent) on every PR push, marked as a required
-check in branch protection. This is the gate that actually cannot be bypassed.
-
-Order it correctly relative to other CI jobs: lint and typecheck are the cheapest signal and should
-run first (and in parallel with each other), before tests and build spin up. See `craft-infra` →
-`references/ci-cd.md` for gate ordering.
-
-**3. TypeScript strictness**
-`"strict": true` in `tsconfig.json` for new projects. For projects migrating incrementally, turn on
-flags one at a time — `strictNullChecks` first, then `noImplicitAny` — and track what remains. A
-project stuck at half-strict indefinitely is not improving; document the remaining flags and a
-migration path.
-
----
-
-## Consistency — keep local and CI in sync
-
-The most common quality setup failure is drift between what the pre-commit hook runs, what `pnpm
-quality` runs, and what CI runs. They diverge when someone tightens a CI rule but forgets the local
-script, or adds a new check to CI without updating the hook.
-
-The fix is structural: the CI job calls the same `quality` script the developer calls. One source of
-truth. When the script changes, local and CI both change together.
-
-If the repo has multiple packages or workspaces, define `quality` at the root and have it run each
-workspace's quality script. Centralized entry point, distributed execution.
-
----
-
-> **Last reviewed: 2026-06-26.**
+> Last reviewed: 2026-12 (lint-staged config names checked against its source).

@@ -1,37 +1,44 @@
 # Lint Findings — root
 
-> Generated: 2026-06-22 · commit a1bec8f · driven by craft-lint · scope: root
+> Generated: 2026-12-14 · commit a1bec8f · driven by craft-lint · scope: root
 
 ## root-LINT-001 · severity 🟡 · status open
-**What breaks (plain language):** Lint is basically the framework default — it catches almost none of
-the foot-guns this codebase already has (floating promises, `any`, unused insecure patterns). Bad
-code still "passes lint."
-**Technical:** `.eslintrc.json` (or Next default) extends only `next/core-web-vitals` with no project
-rule overrides; no `eslint-config` composition for import boundaries or promise safety. Evidence:
-config present as scaffold defaults only.
-**Fix:** Adopt a deliberate rule set for a TypeScript Next app (promise/`no-floating-promises`
-equivalents via typed lint, no-explicit-any as warn→error, import hygiene). See craft-lint →
-`standard.md`.
-**Fingerprint:** `scope=root · domain=lint · class=weak-default-eslint · resource=.eslintrc / eslint config`
-**Last-checked:** 2026-06-22 · a1bec8f
+**What breaks (plain language):** A common React mistake, an effect that misses a value it depends on
+and so works with stale data, only prints a warning. Bad code still "passes lint."
+**Technical:** `.eslintrc.json` extends only `next/core-web-vitals`, with no project rules. On
+`app/(dashboard)/invoices/page.tsx`, `--print-config` shows `react-hooks/exhaustive-deps` as a warning,
+and the lint script does not fail on warnings. Rules that need type information are in
+`root-LINT-002`.
+**Fix:** Set `react-hooks/exhaustive-deps` to error in `.eslintrc.json`. See craft-lint → `standard.md`
+(rule contract).
+**Fingerprint:** `scope=root · domain=lint · class=rule-not-failing · resource=.eslintrc.json`
+**Last-checked:** 2026-12-14 · a1bec8f
 
 ## root-LINT-002 · severity 🟡 · status open
-**What breaks (plain language):** TypeScript's typechecker and ESLint aren't working together — whole
-classes of bugs (`any` abuse, unsafe member access) never show up in the editor or CI as lint
-failures.
-**Technical:** No `parserOptions.project` / typed-lint setup; `typescript-eslint` type-aware rules not
-enabled. `tsc --noEmit` is not part of a lint script either.
-**Fix:** Enable type-aware lint (or a dedicated `typecheck` script that CI runs beside lint). See
-craft-lint → `standard.md`.
-**Fingerprint:** `scope=root · domain=lint · class=no-typed-lint · resource=typescript-eslint project service`
-**Last-checked:** 2026-06-22 · a1bec8f
+**What breaks (plain language):** Lint never looks at types, so whole classes of bugs, such as a save
+that is never waited for or an unchecked `any` value, are not reported in the editor or in CI.
+**Technical:** No typed-lint setup: `no-floating-promises`, `no-misused-promises`, `no-explicit-any`
+and the `no-unsafe-*` rules are not on.
+**Fix:** Enable type-aware lint. See craft-lint → `standard.md`.
+**Fingerprint:** `scope=root · domain=lint · class=no-typed-linting · resource=.eslintrc.json`
+**Last-checked:** 2026-12-14 · a1bec8f
 
 ## root-LINT-003 · severity 🟢 · status open
-**What breaks (plain language):** Warnings never fail the build. A PR can pile up lint noise forever
-and still merge — so the signal trains people to ignore it.
-**Technical:** No CI step runs `eslint --max-warnings 0` (and no CI at all yet — `root-INFRA-002`).
-Local `next lint` allows warnings.
-**Fix:** Once CI exists, gate on `--max-warnings 0` (and fix or baseline deliberately). See craft-lint
-→ `standard.md`.
-**Fingerprint:** `scope=root · domain=lint · class=max-warnings-not-zero · resource=eslint CI invocation`
-**Last-checked:** 2026-06-22 · a1bec8f
+**What breaks (plain language):** The lint command succeeds however many warnings it prints, so they
+pile up and people learn to ignore them.
+**Technical:** The `lint` script in `package.json` is `next lint` (deprecated on Next 15, removed in
+16) with no `--max-warnings 0`. Running it in CI is `root-INFRA-002`.
+**Fix:** Call the linter directly with `eslint . --max-warnings 0`, fixing or baselining what it
+reports. See craft-lint → `standard.md` (gate).
+**Fingerprint:** `scope=root · domain=lint · class=lint-gate-cannot-fail · resource=package.json`
+**Last-checked:** 2026-12-14 · a1bec8f
+
+## root-LINT-004 · severity 🟢 · status open
+**What breaks (plain language):** No command checks the types on its own, so a type error turns up only
+when Vercel builds the deploy, after the change was pushed.
+**Technical:** No script in `package.json` runs `tsc --noEmit`. `next build` type-checks, but only at
+build time.
+**Fix:** Add a `typecheck` script that runs `tsc --noEmit` beside lint. Running it in CI is
+`root-INFRA-002`. See craft-lint → `standard.md`.
+**Fingerprint:** `scope=root · domain=lint · class=no-typecheck-script · resource=package.json`
+**Last-checked:** 2026-12-14 · a1bec8f

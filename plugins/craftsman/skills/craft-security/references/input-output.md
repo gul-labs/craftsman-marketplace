@@ -1,227 +1,180 @@
 # Input & Output
 
-The boundary discipline: **validate every input where it crosses a trust boundary, encode every
-output for the context it lands in, and parameterize every query.** Injection (XSS, SQLi, command,
-path, SSRF) is one bug class with one root cause — untrusted data interpreted as code/markup/query
-instead of as data. Close it at both ends.
+**Validate input where it crosses a trust boundary, encode output for the place it lands, and
+parameterize every query.** Injection of every kind (script, SQL, command, path, server-side request)
+is untrusted data being read as code.
 
-> **See also:** `authz.md` (who's allowed) · `secrets.md` (don't echo credentials in errors) ·
-> `headers-cors.md` (CSP as defense-in-depth behind output encoding). The frontend component side of
-> XSS is cross-referenced from **`craft-ux`** → `layer-3-components.md` and **`craft-frontend`** →
-> `architecture.md`.
+> **See also:** `authz.md` (who is allowed) · `headers-cors.md` (CSP behind output encoding) ·
+> `craft-backend` → `validation.md` (how to wire the boundary schema). Incoming webhook signatures are
+> `craft-backend` → `auth.md`: that skill emits a missing check.
 
 ---
 
 ## Contents
 
-- [Validate input at the boundary](#validate-input-at-the-boundary)
-- [Encode output for its context](#encode-output-for-its-context)
-- [Frontend / DOM XSS](#frontend--dom-xss)
-- [Parameterize queries](#parameterize-queries)
-- [CSRF protection](#csrf-protection)
+- [Validate at the boundary](#validate-at-the-boundary)
+- [Dangerous sinks to search for](#dangerous-sinks-to-search-for)
+- [Browser output](#browser-output)
+- [Queries](#queries)
+- [CSRF](#csrf)
 - [File uploads](#file-uploads)
-- [Rate limiting and DoS hardening](#rate-limiting-and-dos-hardening)
-- [SSRF & outbound requests](#ssrf--outbound-requests)
+- [Abuse limits](#abuse-limits)
+- [Server-side requests to user-supplied URLs](#server-side-requests-to-user-supplied-urls)
 - [Quick-reject checklist](#quick-reject-checklist)
 
 ---
 
-## Validate input at the boundary
+## Validate at the boundary
 
-- **Schema-validate at the edge** (Zod/valibot-style) — every request body, query param, route
-  param, header, and webhook payload. Parse into a typed value; reject anything that doesn't match.
-  Validation is allow-list (define what's permitted), never deny-list (blocklist a few bad strings).
-- **Validate on the server even if the client already did.** Client validation is UX; it is not a
-  security control — the attacker controls the client.
-- **Bound everything that's unbounded** — string lengths, array sizes, number ranges, pagination
-  limits, upload sizes/types. Unbounded input is a DoS and a memory risk.
-- **Re-validate on the trust transition, not just once at ingress.** Data from a queue, a cache, or
-  another internal service that originally came from a user is still untrusted at the next boundary.
-
----
-
-## Encode output for its context
-
-The same string is safe in one context and an exploit in another. Encode at the point of output, for
-*that* sink:
-
-- **HTML body** → HTML-entity encode. (React/JSX does this for `{value}` text — which is exactly why
-  `dangerouslySetInnerHTML` is the hole; see below.)
-- **HTML attribute** → attribute-encode; always quote attributes.
-- **URL / query component** → `encodeURIComponent`.
-- **JavaScript / JSON embedded in HTML** → JSON-encode and escape `<`, so a `</script>` in the data
-  can't break out.
-- **SQL** → don't encode, *parameterize* (see below).
-- **Shell** → avoid building command strings; pass args as an array to `execFile`/`spawn`, never
-  `exec` with interpolation.
-
-Never blanket-escape on input and call it done — you'll double-encode in some contexts and
-under-encode in others. Encode per sink, at output time.
+- **Parse every body, query, route param, header and webhook payload through a schema on the server**
+  (Zod by default in TypeScript, Pydantic in Python), as an allow-list of what is permitted. Client
+  validation is a convenience for the user.
+- **Bound what is unbounded:** string length, array size, number range, page size, upload size.
+- **Validate again when stored or queued user data is used in a new place.**
+- **On a hosted backend with no server handler,** validation lives in database constraints (`check`,
+  `not null`, column types), in the access rules, or in Convex argument validators. Look there before
+  reporting it missing.
 
 ---
 
-## Frontend / DOM XSS
+## Dangerous sinks to search for
 
-The browser is the last place untrusted data becomes executable. The component rules:
+Search for the sink, then trace whether user data reaches it. A sink fed only by constants is not a
+finding.
 
-- **`dangerouslySetInnerHTML` is the default XSS vector.** Avoid it. If rendering rich/user HTML is
-  genuinely required, sanitize first with a vetted, maintained library (**DOMPurify**) and an
-  allow-list config — never feed it raw API responses, URL params, or user input.
-- **Validate URLs before they become `href` / `src` / `formAction`.** A `javascript:` URL in an
-  attacker-controlled link executes on click; a `data:text/html` URL navigated via `<a href>`
-  renders attacker HTML (in older/non-Chromium browsers), and hostile `data:`/`blob:` in `src`
-  (`<iframe>`, `<object>`) is an injection sink. Parse with `new URL(value, trustedOrigin)` (the base
-  is required, or a relative path throws) and check `url.protocol` against an allow-list — don't
-  substring-match. Allow same-origin relative paths plus `http(s)`, `mailto`, `tel`; reject the rest.
-  Treat `data:`/`blob:` as sink-specific exceptions only for values your own code created, never for
-  user-supplied URLs.
-- **`target="_blank"` requires `rel="noopener noreferrer"`** — without `noopener` the opened page
-  can reach back through `window.opener` and navigate your tab (reverse tabnabbing).
-- **Never interpolate untrusted data into `<script>`, `<style>`, inline `style`, or a server-rendered
-  `<script>` JSON blob.** Pass data as props or as JSON the app parses at runtime — not as markup the
-  browser parses as code. Beware `__html` JSON injected into the page during SSR hydration.
-- **Don't put secrets or full PII in client markup or `data-*` attributes.** Anything in the DOM (or
-  the JS bundle, or `NEXT_PUBLIC_*` env) is public — assume the user can read it.
-- **CSP is defense-in-depth, not a substitute.** A strict Content-Security-Policy (no
-  `unsafe-inline`, nonce/hash for scripts) limits the blast radius if an encoding bug slips through —
-  configure it in `headers-cors.md`, but fix the encoding regardless.
+| Stack | Search for |
+| --- | --- |
+| React and the DOM | `dangerouslySetInnerHTML`, `innerHTML`, `insertAdjacentHTML`, `document.write`; Vue `v-html`; Svelte `{@html` |
+| Node | `exec(` with a template string, `eval(`, `new Function(`, `fs` paths built from input, `fetch(` on a user URL |
+| SQL in JavaScript | `sql.raw`, `sql.unsafe`, `db.raw`, `$queryRawUnsafe`, string-built `where` or `order by` |
+| Python | `text(f"…")` or `.execute(f"…")`; `pickle.loads`, `yaml.load` without `SafeLoader`, `eval`/`exec`; `subprocess` with `shell=True`; `render_template_string` or a Jinja template built from input; `\| safe` or autoescape off |
+| FastAPI | a route taking a raw `Request` or `dict` body instead of a Pydantic model: FastAPI checks no fields there, so look for validation in the handler or a dependency |
 
 ---
 
-## Parameterize queries
+## Browser output
 
-- **Parameterized queries / prepared statements for all SQL** — bind values as parameters, never
-  string-concatenate user input into the query. An ORM or query builder does this by default; the
-  risk is the raw-SQL escape hatch (`db.raw`, `sql.unsafe`, template-built `WHERE` clauses).
-- **Identifiers can't be parameterized** — column/table/sort-direction names that come from input
-  must be checked against an allow-list, not interpolated.
-- **NoSQL is injectable too.** Reject query operators in user input (e.g. a `{ "$gt": "" }` arriving
-  where a string is expected) — validate the *shape*, not just the presence. Specific pitfalls:
-  - **Mongoose schema type coercion:** if a field is typed as `String`, Mongoose will coerce an object
-    like `{ $gt: "" }` to `[object Object]` or pass it through depending on the version — it does
-    *not* reject it. A schema parse with Zod/valibot before the query call is the real guard: confirm
-    the value is a primitive `string`, not an object.
-  - **Raw MongoDB driver:** strip or reject keys starting with `$` from any user-supplied object before
-    it touches a query builder. Use `allowDiskUse: false` unless large aggregations are explicitly
-    required (reduces DoS via expensive sort operations). Validate the complete input shape before
-    passing to the query — don't rely on the driver to reject operator injection.
-  - If you're using Mongoose, prefer schema-defined paths and `Model.findOne({ field: req.body.field })`
-    with `field` coming from a Zod-validated primitive — not from a spread of `req.body`.
-- **Select explicit fields; don't leak internal columns.** A response built from `SELECT *` or an
-  un-shaped object exposes fields (password hashes, internal flags, other tenants' ids) that were
-  never meant to leave the boundary. Shape the output DTO explicitly.
+- **Encode for the sink, at output time.** React escapes `{value}`; the holes are raw HTML, URLs, and
+  JSON written into a `<script>` tag (escape `<`).
+- **User HTML goes through DOMPurify** with an allow-list before it is rendered.
+- **Check the protocol before a user value becomes `href`, `src` or `formAction`.** Parse with
+  `new URL(value, base)` and allow `http`, `https`, `mailto` and `tel`. `javascript:` runs on click. That is
+  not enough for a form target, where a stranger's `https` address receives what the user submits: allow
+  only exact origins you list. Choose a script's `src` from full URLs you list, never by origin alone,
+  because a shared CDN such as jsDelivr or unpkg serves anyone's code.
+- **`window.open()` to an untrusted URL needs `noopener`.** Links with `target="_blank"` get it
+  automatically in current browsers, so don't flag them.
+- **Return chosen fields only.** A whole database row passed to a response, or as a prop to a client
+  component, ships password hashes and internal flags to the browser.
+- **Keep untrusted values out of script and CSS text** (inline `<script>`, `<style>`, a `style` string).
+  HTML escaping does not make them safe for the JavaScript or CSS parser.
+- Anything in the DOM or bundle is public → `secrets.md`.
+- CSP limits the damage; it does not replace the fix.
 
 ---
 
-## CSRF protection
+## Queries
 
-Cross-site request forgery tricks an authenticated user's browser into sending a state-mutating
-request to your server from another origin. Defense depends on how your session is carried:
+- **Bind values as parameters.** ORMs do it by default; check the raw-SQL escape hatches above. Tagged
+  templates such as Prisma's `$queryRaw` and Drizzle's `sql` bind values and are safe.
+- **Column names and sort direction can't be bound.** Check them against an allow-list.
+- **NoSQL is injectable too.** An object like `{ "$gt": "" }` arriving where a string is expected runs
+  as an operator. **Mongoose does not stop this by itself**, even on a `String` field. Validate that
+  the value is a string before the query, and set `sanitizeFilter: true` as a second layer (off by
+  default). With the raw MongoDB driver, reject keys that start with `$`.
+- **MongoDB queries driven by a request** run with `allowDiskUse: false` unless one needs it, so a large
+  sort or aggregation fails instead of spilling to disk.
 
-- **SameSite=Strict or SameSite=Lax cookies are sufficient for same-origin browser flows.** With
-  `SameSite=Strict`, the browser never sends the cookie on cross-origin requests at all. With
-  `SameSite=Lax` (the modern browser default), the cookie is sent on top-level navigations (link
-  clicks) but *not* on cross-origin POST/PUT/PATCH/DELETE or subresource requests — which is enough
-  to block the classic CSRF case. Confirm `SameSite` is explicitly set; rely on "browser default
-  is Lax" only if you have verified the full browser matrix the app targets.
-- **When you need a synchronizer token (CSRF token):** cross-origin form submissions you legitimately
-  support, or as a hedge against gaps in browser `SameSite` enforcement — Chrome's "Lax + 2 minutes"
-  carve-out sends the cookie on a cross-site POST within 2 minutes of it being set, and older WebKit
-  releases have historically treated `Lax` as equivalent to `None` in some cases. Don't rely on
-  `SameSite` alone for state-changing routes; keep token-based CSRF protection as the real control.
-  Pattern: server generates a cryptographically random
-  token per session, embeds it in a hidden form field or a response header, and validates it on every
-  state-mutating request. The token must be unguessable and tied to the session — not a static value.
-- **Double-submit cookie pattern (stateless alternative):** set a random value as a non-`HttpOnly`
-  cookie *and* require the client to echo it back in a custom request header or body field. The server
-  validates they match. Because a cross-origin attacker can't read the cookie value (same-origin
-  policy), they can't forge the header. Works without server-side session storage — useful for
-  stateless APIs. Caveat: requires the cookie to be readable by JS, so don't combine with
-  `HttpOnly` on that specific CSRF cookie.
-- **`SameSite=None` is the danger zone.** If your session cookie uses `SameSite=None` (required for
-  cross-site embedded or third-party flows), the browser sends it on all cross-origin requests — CSRF
-  is fully back. Every state-mutating endpoint then needs a synchronizer token or double-submit cookie.
-  `SameSite=None` also requires `Secure`; without it the cookie is rejected by modern browsers.
-- **CORS is not CSRF protection.** A passing CORS preflight check means the browser allows the read;
-  it doesn't prevent the *request* from being sent (simple requests without custom headers skip the
-  preflight entirely). See `headers-cors.md`.
+---
+
+## CSRF
+
+A hostile site makes the user's browser send a request that carries the user's login.
+
+- **First ask whether the browser attaches the login by itself.** If the app sends a bearer token from
+  JavaScript and accepts no session cookie, classic CSRF does not apply: mark it N-A and say why.
+  Supabase and Firebase browser clients work this way by default; a server-rendered setup with cookies
+  does not.
+- **Cookie sessions need two layers.** Set `SameSite=Lax` or `Strict` explicitly, because browser
+  defaults differ, *and* check where each state-changing request came from. SameSite works per site,
+  not per origin, so a hostile or compromised sibling subdomain still counts as "same site".
+- **Pick one origin check.** Default: accept a write only when `Sec-Fetch-Site` is `same-origin`, and
+  when that header is absent compare `Origin` with your own host. If neither header is present on a
+  request that carries a session cookie, reject it. Otherwise, use a per-session CSRF token checked on
+  every write. Prefer the framework's built-in check. Next.js Server Actions compare `Origin` with the
+  host; its route handlers do not.
+- **Signed double-submit cookie (stateless alternative).** The server issues a random value plus an
+  HMAC over the session id and that value, sets it in a cookie JavaScript can read, and requires the
+  same value in a custom header. On each write it checks that the two match *and* that the HMAC is
+  valid for this session. A plain random value is not enough: a sibling subdomain can plant a matching
+  cookie.
+- **Don't change state on GET.** Lax cookies are sent on top-level GET navigations.
+- **`SameSite=None` sends the cookie everywhere**, so the origin check or token is the only defense.
+
+**Verdict:** explicit `SameSite`, an origin check or token, and no state-changing GET is a clean result.
+With neither check nor token the finding is 🟡, but 🔴 on a sensitive write that a stranger's page can make
+the browser send with the login: from any site with `None`, or with `Lax` when a GET makes the change; from
+a sibling subdomain strangers can use with `Lax` or `Strict`. The browser sends it when the endpoint accepts
+a request that needs no CORS preflight (`GET` or `POST`, no custom header, and a form, `text/plain` or absent
+content type), or when the app answers the preflight by allowing that page, with credentials.
 
 ---
 
 ## File uploads
 
-File upload endpoints are a cluster of independent attack vectors. Address each one:
-
-- **MIME validation from magic bytes, not the Content-Type header.** The `Content-Type` a client
-  sends is attacker-controlled. Read the actual file bytes and check the magic number. The
-  `file-type` npm package does this for common formats — it returns the detected MIME type from the
-  file's binary signature, which you then validate against your allow-list. Do not trust the
-  extension or the `Content-Type` header as the sole check.
-- **Extension allow-list, not deny-list.** List the exact extensions you will accept (`jpg`, `png`,
-  `webp`, `pdf`). Deny-lists always have gaps (e.g. `.phtml`, `.php5`, `.jspx` — the list is long
-  and browser/server-specific). An allow-list is closed by default.
-- **Enforce size limits server-side.** Client-side size validation is UX only — the attacker bypasses
-  it. Set a hard limit in the HTTP layer (e.g. `express-fileupload` `limits.fileSize`, Nginx
-  `client_max_body_size`) *before* the file hits application code. Otherwise a multi-GB upload
-  exhausts memory or disk.
-- **Path traversal: never use the user-supplied filename in a filesystem path.** A filename like
-  `../../etc/passwd` or `../app/secrets.env` is a path traversal attack. Generate a random key (UUID
-  or `crypto.randomUUID()`) for the stored filename. If you must preserve the original name for
-  display, store it separately as metadata — never use it in a `fs.writeFile` path or an S3 key
-  derived from the path.
-- **SVG-as-HTML XSS.** SVG files are XML that browsers render as HTML, and they can contain
-  `<script>` tags. If you serve user-uploaded SVGs from your app origin, a malicious SVG executes
-  script in your origin's context — same threat as stored XSS. Options in order of preference:
-  (1) serve uploaded SVGs from a separate domain or a sandboxed CDN origin with no cookies (best),
-  (2) strip script tags and event-handler attributes with a vetted XML sanitizer before storage,
-  (3) serve with `Content-Type: text/plain` and `X-Content-Type-Options: nosniff` to prevent
-  rendering. Never serve raw user-uploaded SVGs from the same origin as your session cookies.
-- **Object-storage placement.** Serve uploaded files from a dedicated storage origin (S3 bucket,
-  Cloudflare R2, GCS bucket), never from the same origin as your app. This contains XSS from
-  uploaded files, prevents directory traversal to app code, and isolates the attack surface. If files
-  must be served through your origin, use a `/uploads/` path behind `Content-Disposition: attachment`
-  and strict MIME enforcement so the browser downloads rather than renders.
+- **Check the type from the file's bytes** against an allow-list. The `Content-Type` header and the
+  extension are the client's claim.
+- **Enforce the size limit before the file is buffered,** in the HTTP layer or the bucket settings.
+- **Store under a generated name.** A user-supplied filename in a path allows `../` traversal; keep the
+  original as metadata only.
+- **Serve uploads from another origin** (object storage), or with `Content-Disposition: attachment` and
+  `nosniff`.
+- **SVG and HTML files can run script.** Serve them only from a cookie-less origin, or sanitize them.
+- **Private files need short-lived signed URLs** issued after an ownership check, not a public bucket.
 
 ---
 
-## Rate limiting and DoS hardening
+## Abuse limits
 
-Auth-specific rate limiting (login brute-force, credential-stuffing) is covered in `authz.md`. This
-section covers the application-layer DoS surface that exists *regardless* of authentication:
+Login limits are in `authz.md`. Craft-security decides which endpoints need a limit; the in-app
+mechanism is `craft-backend`, edge capacity `craft-infra`, model spend `craft-ai`. Emit the gap once.
 
-- **Rate-limit list and search endpoints.** An uncapped `GET /products?q=` or `GET /users` endpoint
-  is a scraping and DoS vector — large result sets drive memory and DB load. Apply a per-IP (and,
-  where authenticated, per-user) rate limit: requests per minute at the route or gateway level.
-  The *mechanism* (shared KV counters, gateway-level throttles) belongs to **`craft-infra` →
-  `scale-resilience.md`**; the *policy* (which endpoints need a cap, at what threshold) is decided
-  here.
-- **Request body-size limits.** Enforce a global body-size cap at the HTTP framework layer before
-  any route handler or ORM receives the bytes — e.g. `express.json({ limit: '100kb' })`. Oversized
-  payloads exhaust memory and can crash the process before any validation runs. See
-  **`craft-backend`** for framework-specific wiring.
-- **Pagination and query-complexity limits.** Every list/search endpoint must have a maximum `limit`
-  enforced server-side (not just client-trust). Reject `limit=0` or absurdly large values (`limit >
-  100` unless you have a deliberate reason). For GraphQL, apply query-depth and complexity limits —
-  an unbounded nested query can fan out into thousands of DB calls. Validate these bounds in the
-  schema layer (Zod/valibot) alongside other input validation.
+- **Public forms.** For a contact, waitlist or signup form: rate-limit by IP, add a bot check
+  (Turnstile, hCaptcha or a honeypot field) when the limit alone does not stop abuse (with a limit in
+  place, a missing bot check is not a finding), fix the recipient on the server, and never copy user input
+  into email headers (`From`, `Subject`, `Reply-To`) without rejecting line breaks. Set `Reply-To` only
+  from a validated address. A form where the caller chooses both the recipient and the content is a
+  spam relay: 🔴. Unescaped user text is content the caller chose, so a signup
+  mail that prints a raw `name` to any typed address is 🔴; in a mail to a fixed recipient it is 🟡.
+  If a form service handles delivery,
+  check its settings instead.
+- **Auth mail is not a relay.** A fixed-template sign-in, signup or reset mail to the address being
+  authenticated needs no bot check when a per-address or per-IP limit exists; a managed provider's
+  default limit counts where the browser calls the provider directly. A route of the app's own that forwards to the provider needs its own sign-in
+  limit, because the provider then counts the server's address, unless the provider's rate limit is documented to count a forwarded visitor address and the route forwards it (`authz.md`).
+- **Lists and search** have a server-enforced maximum page size (100 is Craftsman's starting default;
+  tune it to your data) and a rate limit.
+- **Body size** is capped in the framework before any handler runs.
+- **GraphQL** has depth and complexity limits.
 
 ---
 
-## SSRF & outbound requests
+## Server-side requests to user-supplied URLs
 
-When the server fetches a URL the user supplied (webhooks, link previews, image proxies, imports):
+Webhook targets, link previews, image proxies and imports let a caller aim your server at its own
+internal network (SSRF).
 
-- **Allow-list the destination** (scheme + host) where possible. Otherwise, **reject any
-  non-global / special-use address** rather than maintaining a partial blocklist by hand: normalize
-  the resolved IP (including IPv4-mapped IPv6 like `::ffff:A.B.C.D`) with a vetted IP library and
-  reject anything that isn't a public/global unicast address. That bucket must cover loopback
-  (`127.0.0.0/8`, `::1`), private (`10/8`, `172.16/12`, `192.168/16`, ULA `fc00::/7`), CGNAT
-  (`100.64/10`), link-local (`169.254/16`, `fe80::/10`), cloud metadata (`169.254.169.254`),
-  unspecified (`0.0.0.0/8`, `::/128`), and multicast/reserved. Check **every** address DNS returns,
-  connect only to the validated address, and re-resolve/re-check on redirects to defend against DNS
-  rebinding.
-- **Disable or bound redirects** and set timeouts — an open redirect turns an allow-list into a
-  bypass.
+- **Allow-list the URL scheme** (`https`, plus `http` only if the feature needs it). HTTP clients may
+  accept others, such as `file:`.
+- **Allow-list the hosts** where the feature permits it.
+- **Otherwise accept only public addresses.** Resolve the name, normalize the address (including
+  IPv4-mapped IPv6), and use a maintained IP library to reject anything that isn't global unicast:
+  loopback, private, link-local, carrier-grade NAT, and the cloud metadata address `169.254.169.254`.
+  Check every address DNS returns and **connect to the one you checked**, or a second lookup can
+  return a different answer.
+- **Check again on each redirect**, or turn redirects off. Set a timeout and a response size limit.
+- Reading cloud credentials this way is 🔴. On a platform with no internal network or metadata service,
+  rate it 🟡 and say why.
 
 ---
 
@@ -229,23 +182,20 @@ When the server fetches a URL the user supplied (webhooks, link previews, image 
 
 Flag with `file:line` and the fix:
 
-| Pattern                                                                          | Fix                                                                         |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Request body/params used without schema validation                              | Parse + validate at the edge (allow-list)                                   |
-| Client-only validation on a security-relevant field                             | Re-validate on the server                                                   |
-| `dangerouslySetInnerHTML` with non-sanitized content                            | Remove it, or sanitize via DOMPurify with an allow-list                     |
-| User-controlled value in `href`/`src` without protocol check                   | `new URL()` + allow-list `http(s)`/`mailto`/relative                        |
-| `target="_blank"` without `rel="noopener noreferrer"`                           | Add the `rel`                                                                |
-| Untrusted data interpolated into `<script>`/inline `style`                      | Pass as parsed JSON/props, never as markup                                  |
-| Raw/templated SQL with interpolated input (`db.raw`, `sql.unsafe`)              | Parameterize / bind values                                                  |
-| Sort/column name interpolated from input                                        | Allow-list the identifier                                                   |
-| `SELECT *` or un-shaped object in a response                                    | Explicit field selection / output DTO                                       |
-| NoSQL query passed a user-supplied object (Mongoose/raw driver)                 | Zod-validate input to a primitive type before the query; reject `$`-keys   |
-| Server fetch of a user-supplied URL with no SSRF guard                          | Allow-list host + block private ranges + bound redirects                    |
-| Secret/PII rendered into DOM or `data-*` / `NEXT_PUBLIC_*`                      | Keep it server-side                                                         |
-| Form submission or state-mutation endpoint with session cookie in SameSite=None and no CSRF token | Add synchronizer token or double-submit cookie pattern     |
-| File upload trusting the client's `Content-Type` or filename extension         | Validate MIME from magic bytes (`file-type`); allow-list extensions        |
-| User-supplied filename used in a filesystem or storage path                     | Generate a random key (UUID); store original name as metadata only          |
-| User-uploaded SVG served from the app origin                                    | Serve from a separate domain or sanitize script/event-handler tags          |
-| No server-side body-size limit on upload or API endpoints                       | Enforce at the HTTP framework layer before handlers receive bytes            |
-| List/search endpoint with no pagination cap or body-size limit                  | Enforce a max `limit` server-side; add rate limiting per IP/user            |
+| Pattern | Fix |
+| --- | --- |
+| Request data used without a server-side schema | Parse at the edge with an allow-list |
+| Unsanitized user HTML rendered as HTML | Remove it, or DOMPurify with an allow-list |
+| User value in `href`, `src` or `formAction` with no protocol check | `new URL()` plus an allow-list; listed origins only for a form target, listed full URLs only for a script |
+| SQL built from strings with input | Bind values; allow-list identifiers |
+| User object reaches a Mongo query | Validate to a string; `sanitizeFilter: true`; reject `$` keys |
+| Whole row returned or handed to a client component | Select explicit fields |
+| Cookie session, state-changing route, no origin check or token | Add one; set `SameSite` explicitly |
+| State changed on GET | Move it to POST with the check above |
+| Plain random double-submit cookie | Sign it and bind it to the session |
+| Upload type trusted from the header or extension | Check the bytes against an allow-list |
+| User filename used in a path or key | Generate the name |
+| User SVG served from the app's origin | Separate origin, or sanitize |
+| Public form with no limit, or a recipient taken from the request | Rate limit, bot check, fixed recipient |
+| List endpoint with no maximum page size | Enforce one on the server |
+| Server fetches a user URL with no address check | Allow-list hosts, or block non-public addresses and recheck redirects |

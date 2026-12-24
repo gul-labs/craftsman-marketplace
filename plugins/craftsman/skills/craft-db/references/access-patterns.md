@@ -1,451 +1,396 @@
 # Access Patterns
 
-Every tenant-scoped query that reaches the database raw is a data-leak waiting to ship. The
-discipline: **every read or write against a tenant table goes through one shared helper that injects
-the tenant id — no exceptions — and the soft-delete filter when the project uses soft-delete** (see
-`schema.md` "When soft-delete is used"). That helper is the single enforcement point; bypass it once
-and the pattern that ships IDOR bugs is established. Beyond tenant scoping, queries must be written
-for real, observed access patterns: keyset pagination over OFFSET, explicit column selection over
-`SELECT *`, and joined or batched loads over N+1.
+How queries are scoped, shaped and paged. The rule that matters most: **something structural must stand
+between a request and another customer's rows on every read and write.** Which mechanism that is
+depends on who can reach the database, so settle that first.
 
-> **Scope split.** This file owns *how queries are structured and scoped*: the tenant-scope helper
-> contract, soft-delete filtering, pagination strategy, column selection, and N+1 avoidance. The
-> indexes those patterns need live in `indexing.md`; the column types and soft-delete column
-> definition are in `schema.md`; FK and transaction integrity rules are in `integrity.md`.
->
-> **See also:** **`craft-security`** → `authz.md` — tenant scoping at the DB layer is the
-> enforcement backstop for what authZ decided at the API layer; IDOR prevention requires both.
-> **`craft-backend`** → `auth.md` — the request lifecycle where tenant id is resolved from the
-> session and threaded into the query helper; this file assumes that id is already established and
-> trusted.
-
----
+> **Scope split.** Indexes for these queries are in `indexing.md`, column definitions in `schema.md`,
+> transactions and foreign keys in `integrity.md`. Who is allowed to do what is `craft-security` →
+> `authz.md`. Where the tenant id comes from in a request is `craft-backend` → `auth.md`.
 
 ## Contents
 
-- [The tenant-scope helper](#the-tenant-scope-helper)
-- [Soft-delete filtering](#soft-delete-filtering)
-- [Column selection — no SELECT *](#column-selection--no-select-)
-- [Pagination — keyset over OFFSET](#pagination--keyset-over-offset)
-- [N+1 avoidance](#n1-avoidance)
-- [Raw SQL template literals in Drizzle](#raw-sql-template-literals-in-drizzle)
-- [Write patterns — updates and deletes](#write-patterns--updates-and-deletes)
+- [Who can reach the database](#who-can-reach-the-database)
 - [Row-Level Security (RLS)](#row-level-security-rls)
+- [Server-only projects](#server-only-projects): the tenant-scope helper, RLS behind a server, or no RLS
+- [A correct RLS table and how to test it](#a-correct-rls-table-and-how-to-test-it)
+- [Soft-delete filtering](#soft-delete-filtering)
+- [Query shape](#query-shape): column selection, N+1, pagination
+- [Keyset cursor queries](#keyset-cursor-queries)
+- [Raw SQL in Drizzle](#raw-sql-in-drizzle)
+- [Writes: updates and deletes](#writes-updates-and-deletes)
 - [Quick-reject checklist](#quick-reject-checklist)
 
 ---
 
-## The tenant-scope helper
-
-Every repo that supports multiple tenants (workspaces, organisations, accounts — whatever the
-domain calls them) must have one shared function or query builder that enforces the tenant predicate.
-Discover what it's called before writing any query: look for a `db/helpers.*`, `lib/db.*`,
-`repositories/`, or a Drizzle/Prisma extension pattern that always appends a `tenantId` (or
-`orgId`, `workspaceId`, `accountId` — check the schema) condition.
-
-If no such helper exists, create it as a prerequisite — not as a nice-to-have.
-
-**What the helper must do:**
-
-1. Accept the trusted tenant id — sourced from the server-established session, never from the
-   request body. (`craft-backend` → `auth.md` is where that id is resolved.)
-2. Inject the tenant predicate into *every* query it builds, structurally — not as an optional
-   parameter callers can forget to pass.
-3. Enforce the soft-delete filter (see next section) by default, with an explicit opt-in for
-   admin/recovery queries that genuinely need deleted rows.
-
-A minimal Drizzle illustration (shape will vary — the principle is the same for any query builder):
-
-```ts
-// Helper wraps the raw table; callers never reach `invoices` directly.
-// Explicit column selection — no SELECT *; enumerate only what callers need.
-function findInvoiceById(db: DrizzleDB, tenantId: string, id: string) {
-  return db
-    .select({
-      id: invoices.id,
-      tenantId: invoices.tenantId,
-      status: invoices.status,
-      amountCents: invoices.amountCents,
-      createdAt: invoices.createdAt,
-    })
-    .from(invoices)
-    .where(and(eq(invoices.tenantId, tenantId), isNull(invoices.deletedAt), eq(invoices.id, id)))
-    .limit(1)
-}
-
-// WRONG — raw table access; skips both tenant scope and soft-delete
-const invoice = await db.select().from(invoices).where(eq(invoices.id, id)).limit(1)
-
-// RIGHT — goes through the helper; a foreign tenantId simply returns nothing
-const [invoice] = await findInvoiceById(db, session.tenantId, id)
-```
-
-What must not differ across ORMs and query builders is that the predicate is *always present*.
-
-**Make bypass structurally hard.** Wrap the Drizzle table in a helper or repository function so callers cannot reach the raw table directly — a function that accepts a `tenantId` and returns a pre-scoped query base is the simplest form. The goal is structural: bypassing tenant scope should require an intentional, visible decision, not an accidental omission.
-
----
-
-## Soft-delete filtering
-
-Soft-delete means rows are never physically removed; instead a `deletedAt` (or `deleted_at`,
-`is_deleted` — check the schema, name varies) column is set. Without a filter in every query,
-soft-deleted rows appear in live results, breaking both correctness and compliance requirements.
-
-**The helper must default to filtering them out.** This is why the soft-delete filter belongs in the
-shared helper rather than at each call site:
-
-```ts
-// Every query through the helper sees: WHERE deleted_at IS NULL (or is_deleted = false)
-// Admin/recovery queries opt in explicitly by querying without the soft-delete predicate:
-const withDeleted = await db
-  .select()
-  .from(invoices)
-  .where(and(eq(invoices.tenantId, session.tenantId), eq(invoices.id, id)))
-  .limit(1)
-// deletedAt intentionally omitted — recovery path only
-```
-
-Pitfalls:
-- **Cascade soft-delete when the domain demands it.** Soft-deleting a workspace without soft-
-  deleting its child resources means those children re-appear if a workspace is restored, and can
-  leak in cross-table joins that filter only on the parent. Check whether the schema signals a
-  cascade expectation (see `integrity.md`).
-- **Unique constraints break on soft-delete without partial indexes.** A `UNIQUE(tenant_id, email)`
-  on a users table prevents re-inviting someone after their account is soft-deleted. The fix is a
-  partial unique index `WHERE deleted_at IS NULL`. Wire the index; see `indexing.md`.
-- **Count queries must also filter.** `COUNT(*)` used for pagination totals or limit checks must
-  apply the same `WHERE deleted_at IS NULL` predicate. An unfiltered count is its own class of
-  correctness bug.
-
----
-
-## Column selection — no SELECT *
-
-`SELECT *` fetches every column the table has, including columns added later, large `text`/`jsonb`
-blobs, internal audit columns, and potentially sensitive fields the current caller has no business
-reading. Write the columns the call actually needs.
-
-```ts
-// WRONG — fetches all columns; expensive blobs and sensitive fields leak through
-const rows = await db.select().from(users).where(tenantScope)
-
-// RIGHT — fetch only what the caller reads
-const rows = await db
-  .select({ id: users.id, name: users.name, email: users.email, role: users.role })
-  .from(users)
-  .where(tenantScope)
-```
-
-This is not micro-optimisation. On a table with a `blob`, `text`, or `jsonb` content column,
-`SELECT *` across thousands of rows can balloon query time and memory. More importantly, selecting
-only needed columns makes it impossible to accidentally pass a full row — with its internal or
-sensitive fields — to a downstream serializer or response.
-
-**In raw SQL:** spell out the column list; never use `*` in application queries that return to
-user-facing code. Wildcard selects are acceptable in migrations (e.g., `SELECT * FROM foo LIMIT 0`
-to inspect structure) and REPL exploration, not in shipped query code.
-
----
-
-## Pagination — keyset over OFFSET
-
-`OFFSET n` tells the database to scan and discard `n` rows before returning results. On large tables
-this scan grows linearly with depth: page 1 is fast; page 1 000 requires the DB to visit
-1 000 × page_size rows before returning anything. This is why list queries get slower over time
-with OFFSET — and why it should not be the default pagination strategy.
-
-**Use keyset (cursor) pagination instead.** The cursor encodes the last-seen position (typically the
-ordering column value plus the row id) and the query resumes from there:
-
-```sql
--- WRONG — OFFSET degrades linearly with depth
-SELECT id, created_at, title
-FROM   posts
-WHERE  tenant_id = $1 AND deleted_at IS NULL
-ORDER  BY created_at DESC, id DESC
-LIMIT  25 OFFSET 500;
-
--- RIGHT — keyset: resume after the last seen (created_at, id) pair
-SELECT id, created_at, title
-FROM   posts
-WHERE  tenant_id = $1 AND deleted_at IS NULL
-  AND  (created_at, id) < ($last_created_at, $last_id)  -- Postgres row-value comparison
-ORDER  BY created_at DESC, id DESC
-LIMIT  25;
-```
-
-The cursor is opaque to the client (base64-encode the `(created_at, id)` pair, or use a signed
-token). The composite `(tenant_id, created_at DESC, id DESC)` index that backs this query is in
-`indexing.md`.
-
-**When OFFSET is acceptable:**
-- Small, bounded tables (a few thousand rows and not growing) where depth never becomes an issue.
-- Admin exports that run offline or in a background job with an explicit page budget.
-- UI that requires random-access page jumps (jump to page 47). Even then, evaluate whether a keyset
-  with a separate total-count query is sufficient before defaulting to OFFSET.
-
-**Cursor encoding rules:** never expose raw database ids or timestamps directly if they reveal
-internal structure. Sign or encrypt the cursor if the ordering fields are sensitive. Validate the
-decoded cursor on the server before using its values in a query — treat it as untrusted input.
-
-**Mixed-direction sort caveat:** row-value comparison cursors (`(created_at, id) < ($last_created_at, $last_id)`)
-only work when all ORDER BY columns share the same direction (all ASC or all DESC). For
-mixed-direction sorts (e.g., `ORDER BY name ASC, created_at DESC`), the row-value comparison must
-be expanded into an explicit OR predicate: `(name > $last_name) OR (name = $last_name AND
-created_at < $last_created_at)`. PostgreSQL cannot use a single B-tree index to satisfy a row-value
-comparison when column sort directions differ.
-
----
-
-## N+1 avoidance
-
-An N+1 is a query that fires once to load N parent records, then fires once more per row to load a
-related entity — N+1 round trips to the DB instead of 2. It is invisible in development with small
-data sets and devastating in production with thousands of rows.
-
-**Detect it:** look for a query inside a loop, an ORM relation access inside a `.map()`, or a
-`for await` that calls the DB on each iteration.
-
-**Fix it with a joined load or a batched second query:**
-
-```ts
-// WRONG — N+1: one query to load invoices, then one per invoice to load its client name
-const rows = await getInvoices(tenantId)
-const withClient = await Promise.all(
-  rows.map(inv =>
-    db.select().from(clients).where(eq(clients.id, inv.clientId)).limit(1)
-  )
-)
-
-// RIGHT — join the relation in the first query (Drizzle)
-const rows = await db
-  .select({
-    id: invoices.id,
-    status: invoices.status,
-    clientId: clients.id,
-    clientName: clients.name,
-  })
-  .from(invoices)
-  .leftJoin(clients, eq(invoices.clientId, clients.id))
-  .where(and(eq(invoices.tenantId, tenantId), isNull(invoices.deletedAt)))
-
-// ALSO RIGHT — batched second query (preferable when the join would inflate rows)
-const clientIds = [...new Set(rows.map(inv => inv.clientId))]
-const clientRows = await db
-  .select({ id: clients.id, name: clients.name })
-  .from(clients)
-  .where(and(inArray(clients.id, clientIds), eq(clients.tenantId, tenantId), isNull(clients.deletedAt)))
-const clientMap = new Map(clientRows.map(c => [c.id, c]))
-```
-
-**GraphQL / DataLoader pattern.** If the repo uses a GraphQL layer (Apollo, Pothos, GraphQL Yoga),
-each field resolver fires independently, making N+1 the default behaviour. Use DataLoader (or the
-ORM's equivalent batching) to coalesce per-request loads: DataLoader dedupes and batches all
-resolver calls for the same key within a single event-loop tick. Wire it to a batched query — e.g. `db.select().from(table).where(inArray(table.id, keys))` — this is the canonical GraphQL N+1 fix.
-
-**Joins can also over-fetch.** A join that multiplies rows (one-to-many) inflates the result set.
-The risk is most severe when joining *multiple* one-to-many relations in a single query: an invoice
-joined to both 100 line items and 50 payments returns 5,000 rows (100 × 50 Cartesian product)
-instead of 151 rows across two separate batched queries. Even a single one-to-many join duplicates
-the parent row's columns across every child row, inflating wire transfer size roughly proportionally
-to the child count. The two-query batched approach is often cheaper for large one-to-many relations.
-Confirm with `EXPLAIN ANALYZE` — see `indexing.md`.
-
----
-
-## Raw SQL template literals in Drizzle
-
-When Drizzle's `sql` tagged template is used for a raw expression (a CAS check, a lateral join, a custom function), **use the physical column name as it exists in the database — not the ORM camelCase alias.**
-
-```ts
-import { sql } from "drizzle-orm";
-
-// WRONG — Drizzle does NOT translate camelCase aliases inside sql`` literals
-db.update(dossiers)
-  .set({ status: "processing" })
-  .where(sql`dossierId = ${id} AND status = 'idle'`);
-// → runtime error: column "dossierId" does not exist
-
-// RIGHT — use the actual column name from the DB schema
-db.update(dossiers)
-  .set({ status: "processing" })
-  .where(sql`dossier_id = ${id} AND status = 'idle'`);
-```
-
-This applies to every raw string interpolated through `sql`: column references, table aliases, ORDER BY expressions, window functions, and custom predicates. The ORM column mapping only applies to the structured query builder (`.select({ id: table.id })` etc.); inside `sql```, you are writing raw Postgres.
-
-Also: in **multi-schema Postgres repos** (schemas defined via `pgSchema` or explicit `search_path`-less connections), raw SQL must use fully-qualified `<schema>.<table>` names. Without a `search_path` override, Postgres resolves bare table names against `public` only and will error or hit the wrong table silently.
-
-```ts
-// WRONG in a multi-schema repo with no search_path
-sql`INSERT INTO regeneration_requests ...`
-
-// RIGHT — schema-qualify every raw table reference
-sql`INSERT INTO pipeline_v2.regeneration_requests ...`
-```
-
-Discover whether the repo uses `pgSchema` (Drizzle) or a schema prefix before writing any `sql` literal. State what you find.
-
----
-
-## Write patterns — updates and deletes
-
-**Always scope writes by tenant id.** A bare `UPDATE invoices SET ... WHERE id = $1` that omits the
-tenant predicate will execute successfully against any row in the table — including rows belonging to
-a different tenant — if the id is known or guessed. The same helper logic applies to writes:
-
-```sql
--- WRONG — no tenant scope on the write
-UPDATE invoices SET status = 'paid' WHERE id = $1;
-
--- RIGHT — tenant predicate prevents cross-tenant mutation
-UPDATE invoices
-SET    status = 'paid', updated_at = NOW()
-WHERE  id = $1 AND tenant_id = $2 AND deleted_at IS NULL;
-```
-
-Use `RETURNING` (Postgres) or a follow-up `SELECT` to verify the row was actually updated —
-assert `rowsAffected === 1`: a zero result is a 404 (row not found or wrong tenant); a result
-greater than 1 is a server error — it signals a missing uniqueness constraint or an overly broad
-WHERE clause and must never be treated as success.
-
-**Soft-delete as an UPDATE, not a DELETE:**
-
-```sql
-UPDATE invoices
-SET    deleted_at = NOW()
-WHERE  id = $1 AND tenant_id = $2 AND deleted_at IS NULL;
-```
-
-Include `deleted_at IS NULL` in the predicate so a double-delete is a no-op rather than a silent
-success on an already-deleted row.
-
-**Multi-step writes need a transaction.** If a single logical operation touches more than one table
-(e.g., create an invoice and decrement a usage quota) wrap both in a transaction. See `integrity.md`
-for the full transaction pattern.
+## Who can reach the database
+
+| Case | How to tell | Primary control |
+| --- | --- | --- |
+| **The client app queries it directly** | `createClient(` in browser or mobile code, then `.from('table')` | **RLS and grants.** No query helper can exist here, so do not ask for one |
+| **Only your server queries it** | Connection string or service key used only in server code | **The tenant-scope helper.** RLS is an optional second layer behind it |
+| **Both** | A browser client plus server routes or edge functions | Both rules apply, each to its own path. A server client that uses the service-role key skips RLS, so its queries need the helper rule |
 
 ---
 
 ## Row-Level Security (RLS)
 
-Postgres RLS is a **defense-in-depth backstop behind** the app-layer tenant-scope helper above — not
-a replacement for it. It catches the query that bypasses the helper; it should never be the only
-thing standing between a request and another tenant's row.
+> **Who reports it.** The first table below, and any query that lets one person reach another's data
+> (a missing tenant filter in server code is `no-tenant-scoping`, not a row-level security class), is
+> emitted by `craft-security`. Under `craft-audit`, name it with file and line under "Seen outside this domain". When
+> craft-db runs with no security audit, report it here, with the class of the item that found it (`no-row-level-security` for a table with RLS
+> off, `rls-policy-too-open` for an open policy) and `no-tenant-scoping` for a server query with no tenant
+> filter, or `authz-check-skippable` where its only permission check sits in middleware or Proxy (a reachable
+> server-side query that lets one tenant reach another's rows, whether it has no tenant filter or
+> trusts a tenant id from the caller, is `craft-backend`'s when that skill is in the run and
+> craft-security is not: name it there. A gap inside a policy, grant, view or SQL function stays here). craft-db
+> emits the defects in the second table, except one that is the way a caller reaches another tenant's rows
+> today: that is `craft-security`'s finding alone when it is in the run, and craft-db names it under "Seen
+> outside this domain".
 
-**Enable and force it:**
+### When the client queries the database directly
+
+Verified 2026-12 against Supabase's
+[RLS guide](https://supabase.com/docs/guides/database/postgres/row-level-security). Two layers decide
+access: **grants** say which role may run an operation on a table at all, and **policies** say which rows.
+Both are needed, and neither replaces the other.
+
+**Auditing from the repo.** Read `supabase/migrations/*.sql` in filename order, because a later file can
+undo an earlier one. Work out each table's final state. Useful searches, case-insensitive: `create
+table`, `enable row level security`, `disable row level security`, `create policy`, `true)`, `security
+definer`, `create view`, `grant`. Drizzle projects may declare policies in the schema with `pgPolicy`.
+
+**Exposure and policy gaps** (`craft-security`)
+
+| Pattern | Why it matters |
+| --- | --- |
+| No `enable row level security` on a table in an exposed schema (`public` by default) | Anyone holding the public key can use whatever the grants allow |
+| `using (true)` for `anon` or `authenticated` on private data | Looks configured, separates nobody. Permissive policies for the same command are combined with OR, so one of them undoes the other permissive ones. A policy created `as restrictive` still applies on top, but only for the commands and roles it names (members of those roles included): where one limits rows to the tenant for the same command and every role the loose policy lets in, this is not a leak (one written `to authenticated` does nothing for `anon`; Postgres also applies `select` policies to a write that reads the row, so check the statement against the "Policies applied by command type" table in the Postgres `create policy` page before deciding either way). Fine for data meant to be public |
+| `with check (true)` on insert or update | A user can create rows as someone else, or hand their row to another account, unless a restrictive policy's check on the same command limits the new row to the tenant for the same roles, or column grants keep those roles from writing the owner column |
+| `auth.uid() is null or …` in a policy | Every request without a user id matches |
+| A policy reads `user_metadata` or `raw_user_meta_data` | Users can edit it. Use `app_metadata` or a membership table |
+| No `to` clause | The policy applies to every role, `anon` included |
+| A view over private rows, readable by `anon` or `authenticated`, without `with (security_invoker = true)` and with no filter on the caller (`auth.uid()`) in its own query | It runs as its owner, and the owner is usually the tables' owner or a role that bypasses RLS, so the policies do not apply to the reader |
+| A materialized view a client role can read | RLS cannot apply to it. Revoke the grant or move it out of the exposed schema |
+| A `security definer` function that `anon` or `authenticated` can call | It runs as its owner, which bypasses RLS when the owner owns the tables or has `bypassrls` (the usual case), and every role may execute it by default. It needs its own caller check, or `revoke execute … from public, anon, authenticated` |
+| A public storage bucket holding private files | Public buckets serve downloads without checking policies. Use a private bucket with policies on `storage.objects` |
+
+**Schema and migration defects** (craft-db)
+
+| Pattern | Why it matters |
+| --- | --- |
+| Policies, grants or tables that exist only in the dashboard | A rebuilt or staging database comes up without them |
+| `auth.uid()` without `(select …)`, or a policy column with no index led by it | The policy runs or scans for every row, so lists slow down as the table grows. 🟡 on a list that grows, else 🟢; no finding when no query runs through the policy |
+| A `security definer` function without a safe `search_path`. Safe is `set search_path = ''` with every table, view and type in the body written with its schema, or trusted schemas with `pg_temp` written last | A caller may redirect the names inside it. An empty path alone is not enough: Postgres still looks for a bare table name among the caller's temporary tables first. 🟢 when no exposure follows |
+| RLS switched on in one transaction, policies in a later one (usual for two migration files, but Drizzle applies all pending files in one) | The app is blocked in between. Ship both together |
+| RLS on, but no policy for a command the client runs | Broken rather than exposed. Inserts fail; updates and deletes report success and change nothing. Compare with the client's `.insert`, `.update`, `.upsert` and `.delete` calls. An update also needs a select policy |
+
+An update policy with only `using` is not a hole: Postgres applies the same expression to the new row.
+
+**New tables may need explicit grants.** Supabase stopped exposing new `public` tables to its data API
+automatically: the default for new projects from 2026-05-30, for all projects from 2026-10-30. Tables
+created earlier keep their old, wide grants. A missing grant shows up as error `42501`.
+
+**State that is not in the repo.** Dashboard changes leave no file. When migrations are missing or
+incomplete, mark the finding `unverified-from-repo` and give the user this query for the SQL editor:
 
 ```sql
-ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;
-ALTER TABLE invoices FORCE ROW LEVEL SECURITY;
+-- Supabase / Postgres 15+: what each client role can reach
+select c.oid::regclass as object, c.relkind, c.relrowsecurity as rls_on,
+       (select count(*) from pg_policy p where p.polrelid = c.oid) as policies,
+       (select string_agg(r || ' ' || op, ', ' order by r, op)
+        from unnest(array['anon', 'authenticated']) r,
+             unnest(array['select', 'insert', 'update', 'delete']) op
+        where case op when 'delete' then has_table_privilege(r, c.oid, op)
+              else has_any_column_privilege(r, c.oid, op) end) as client_grants  -- one column is enough
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+order by 1;
+-- then read the rules themselves. A RESTRICTIVE row grants nothing: it only narrows what the
+-- PERMISSIVE rows allow (see the `using (true)` row above)
+select tablename, policyname, permissive, roles, cmd, qual, with_check from pg_policies where schemaname = 'public';
 ```
 
-`ENABLE` alone does not apply to the table owner or superusers — most app connections run as the
-table owner, so without `FORCE ROW LEVEL SECURITY` the policy silently does nothing for the
-connection that matters most. Always pair the two statements.
+---
 
-Two exceptions survive even `FORCE`: **superusers**, and any role with the **`BYPASSRLS`** attribute,
-skip row security entirely. Audit which roles hold `BYPASSRLS` (`\du`, or `rolbypassrls` in
-`pg_roles`) and confirm the application's runtime role is not among them — an app connecting as a
-`BYPASSRLS` or superuser role has RLS configured and not enforced, which reads as protected in every
-review that only checks the policies.
+## Server-only projects
 
-**Tenant-scoping policy pattern**, using a session-local setting for the current tenant:
+### The tenant-scope helper
+
+For queries a server owns. "Tenant" means whatever owns a row: a workspace, an organization, or the
+signed-in user in a consumer app.
+
+> **Who reports it.** A record that another user or team can read or change today is `craft-security`'s
+> finding alone when that skill is in the run: name it, with file and line, under "Seen outside this
+> domain" and write no `no-tenant-scoping` finding for that route or query. With craft-security out of the run
+> and `craft-backend` in it, `craft-backend` reports it and craft-db names it the same way, except a gap
+> inside a policy, grant, view or SQL function (one called through `rpc()` included), which craft-db reports
+> when craft-security is not in the run. Run with
+> neither, report it. The
+> class stays here only for a gap nobody can reach today, such as a table with no tenant column behind a
+> scoped service.
+
+One shared function, repository or ORM extension adds the tenant condition to every query on a
+tenant table. Look for `db/helpers.*`, `repositories/`, a Prisma `$extends`, a SQLAlchemy base query or
+a Rails default scope. It must:
+
+1. Take the tenant id from the server's session, never from the request body.
+2. Make the id a required argument, so forgetting it is a type error and not a leak.
+3. Filter soft-deleted rows by default, if the project uses soft delete.
+
+```ts
+// Drizzle 0.45, Postgres
+export function findInvoice(db: Db, tenantId: string, id: string) {
+  return db
+    .select({ id: invoices.id, status: invoices.status, amountCents: invoices.amountCents })
+    .from(invoices)
+    .where(and(eq(invoices.tenantId, tenantId), eq(invoices.id, id), isNull(invoices.deletedAt)))
+    .limit(1)
+}
+```
+
+**In an audit,** a missing helper is one structural finding, 🟡 even when every hand-written filter is correct
+today, because the next query that forgets it leaks. Functions that each take the tenant id as a required
+argument, as in the sample, are that helper. The finding is written only when it covers at least one query that is not already a reachable leak reported
+by `craft-security` (by `craft-backend` when no security audit is in the run). A query without the filter through which a user can read or change another tenant's record today is `craft-security`'s alone when it is in the run; one that row-level security or a scoped caller still stops, or that nothing calls yet, stays in this structural finding, which lists those queries; one whose only protection is a permission check in Next.js middleware or Proxy (a matcher or a direct call can miss it) is left out of it: that is `craft-security`'s `authz-check-skippable`, or `craft-backend`'s when no security audit is in the run (a gap inside a policy, grant, view or SQL function stays this skill's); when neither skill runs, report it here under that same class, still outside this finding. A query behind a router's own middleware that loads the record and checks its tenant (Express, Hono) has a scoped caller: it stays in this finding. For a query this finding does list, `craft-backend` writes no `authz-check-skippable` finding, wherever the query sits: a query function, a service, inline in a route. In a small app, add
+the helper and move the exposed queries first; the rest can follow as files are touched.
+
+**Look where the filter usually goes missing:** background jobs, cron handlers, webhooks, admin
+scripts, exports, and vector similarity searches. A nearest-neighbor query needs the tenant condition
+in the same statement, before results are ranked; filtering afterwards returns too few rows or another
+customer's document. With a pgvector HNSW index that is still not enough: the index picks its candidates
+first and the condition is applied after, so a tenant with 1% of the rows got 0 of 10 results in a test.
+Run `SET LOCAL hnsw.iterative_scan = 'relaxed_order'` in the transaction (pgvector 0.8 and later, tested),
+or give each tenant a partial index or a partition.
+
+### When only your server queries the database
+
+RLS is a second layer that catches the query that skipped the helper.
+
+- **Pair `ENABLE` with `FORCE ROW LEVEL SECURITY`** if the app connects as the table owner. Without
+  `FORCE`, policies do not apply to the owner.
+- **Superusers and `BYPASSRLS` roles skip policies even with `FORCE`.** Check `rolsuper` and
+  `rolbypassrls` in `pg_roles` for the app's role.
+- **Set the tenant inside the transaction,** with `select set_config('app.tenant_id', $1, true)`. A plain
+  `SET` behind a transaction pooler can reach the next customer on that connection.
 
 ```sql
 CREATE POLICY tenant_isolation ON invoices
-  USING (tenant_id = current_setting('app.tenant_id')::uuid);
+  USING      (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 ```
 
-The app sets `app.tenant_id` once per request/transaction; every query against `invoices` is then
-implicitly filtered, even a raw `SELECT *` from a forgotten helper bypass.
-
-**The transaction-pooler caveat.** Behind pgBouncer (or any transaction-mode pooler), a session-level
-`SET app.tenant_id = '...'` leaks across clients — the connection is returned to the pool after the
-transaction, and the next unrelated client can inherit the previous session's setting. Never use
-plain `SET` for this value in a pooled environment. Use `SET LOCAL` inside the *same transaction* as
-the query, every time:
-
-```sql
-BEGIN;
-SET LOCAL app.tenant_id = '11111111-1111-1111-1111-111111111111';
-SELECT * FROM invoices; -- scoped by the policy above
-COMMIT;
-```
-
-`SET LOCAL` is transaction-scoped and reset automatically at commit/rollback — it cannot leak to the
-next transaction that lands on the same pooled connection. From application code prefer the
-parameterisable equivalent `select set_config('app.tenant_id', $1, true)` (the `true` makes it
-transaction-local); `SET LOCAL` cannot take a bind parameter, which tempts string interpolation.
-Issue it inside the repo's transaction helper (`connection-pooling.md` → "The transaction helper"). See `connection-pooling.md` for the full
-pgBouncer transaction-mode gotcha list.
+Keep the `true` and the `nullif`. Without `true`, a query with no tenant set raises an error. After a
+transaction ends, a reused connection returns an empty string for the setting, and casting that to `uuid`
+also fails, which shows up as random 500s. In this form an unset tenant matches no rows.
 
 ### Auditing a project that deliberately chose *not* to use RLS
 
-Plenty of sound multi-tenant systems run without RLS. Adopting it late is genuinely invasive — every
-table, every policy, every pooled connection — so "turn on RLS" is often the exact rewrite demand
-that makes an audit worthless. **Meet the project where it is.**
+This applies only when no client reaches the database directly. Many sound multi-tenant systems run
+without RLS, and adding it late touches every table and connection, so do not demand it. Ask instead:
 
-The audit question is not *"why isn't RLS enabled?"* but:
+> **What is the named compensating control, and does it run in CI?**
 
-> **You chose not to use RLS. What is the named compensating control, and does it execute in CI?**
+The usual control is a structural test: walk every query module and require, for each exported function
+that touches a tenant table, a tenant filter or a known scope helper. Credit it when:
 
-**Be precise about what a query scan does and does not buy.** For roles subject to RLS, Postgres
-enforces policies per row and per command however the query arrives — through the app, `psql`, or
-ad-hoc SQL — with the owner, superuser, and `BYPASSRLS` exceptions noted above. A static scan over query
-modules is a **coverage guardrail**, not an equivalent: it cannot see dynamic or raw SQL, modules
-outside its walk, a filter that is present but wrong, a tenant id derived from an untrusted source,
-or any runtime path that bypasses the query layer. Report a sound scan as *a guardrail that exists*,
-never as RLS-equivalent protection, and treat it as a strong short-term measure to run before or
-alongside evaluating RLS rather than as a permanent substitute.
+1. It is mechanical and runs in CI, not a script someone remembers to run.
+2. Exceptions are on an allowlist keyed by `file::exportName`, each with a written reason.
+3. Its scope includes jobs and queue workers, where scoping is lost most often. If it skips them, that is
+   the finding.
 
-A guardrail worth crediting has four properties. Check each:
+A decision record explaining why RLS was declined is useful context, but it protects no rows.
 
-1. **The decision is recorded** — an ADR or a comment saying RLS was considered and declined, with
-   the reason. This is *context, not a control*: it tells you the trade-off was deliberate and
-   changes how you write the finding, but a document protects no rows. Properties 2–4 are what
-   actually do work.
-2. **The control is named and mechanical** — most often a *structural test*: walk every query
-   module, and for each exported function touching a tenant-scoped table, require a `tenantId` /
-   `workspaceId` filter or a known scope-helper in the same function body. This is a cheap
-   grep-shaped test, not a framework.
-3. **It runs in CI**, not as a one-off script someone remembers to run.
-4. **Deviations are allowlisted with a written justification each** — keyed by
-   `file::exportName`, one line of reasoning per entry, reviewed like code. This is the load-bearing
-   part: it forces every legitimate cross-tenant query (reconciliation sweeps, background jobs,
-   staff-plane diagnostics) to be argued for in writing rather than silently added.
+Report a sound scan as a guardrail that exists, and name what it cannot see: dynamic or raw SQL,
+modules outside its walk, a filter that is present but wrong. It is not equal to RLS, which Postgres
+enforces on every row however the query arrives. If there is no control at all, recommend the scan first,
+because it needs no schema or pooler change, and then weigh RLS.
 
-If 2–4 hold and the scan's scope is honest, **report the guardrail as present and say so explicitly**
-rather than downgrading it to a nag — then note the residual paths it cannot cover (raw SQL, runtime
-access outside the query layer) as the remaining risk, not as a defect in the guardrail.
+---
 
-If the scan exists but skips background jobs, that's the finding: a scheduled job or queue worker
-running outside request context is where tenant scoping is most often lost, because the audit (and
-the test) only looked at HTTP handlers.
+## A correct RLS table and how to test it
 
-Missing entirely? Recommend the structural scan first — it lands in an afternoon, needs no schema or
-pooler change, and gives you a reviewable inventory of *candidate* cross-tenant queries within its
-declared scan scope. Recommend it *before* RLS as a matter of sequencing, not as a replacement for
-evaluating RLS.
+A correct table, all in one migration:
+
+```sql
+-- Supabase, Postgres 15+
+alter table public.notes enable row level security;
+revoke all on table public.notes from anon, authenticated;
+grant select, insert, update, delete on table public.notes to authenticated;
+
+create policy notes_select on public.notes for select to authenticated
+  using ((select auth.uid()) = user_id);
+create policy notes_insert on public.notes for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+create policy notes_update on public.notes for update to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy notes_delete on public.notes for delete to authenticated
+  using ((select auth.uid()) = user_id);
+
+create index idx_notes_user_id on public.notes (user_id);
+```
+
+`(select auth.uid())` runs once per statement instead of once per row. The policy column needs an index
+that starts with it.
+
+**Prove it.** Test each table as two different users: the second reads nothing of the first's, and cannot
+change it. Supabase runs such tests with `supabase test db`. A denied read, update or delete matches zero rows
+without an error, so assert on the rows, not on the absence of an exception.
+
+---
+
+## Soft-delete filtering
+
+Only for projects that use soft delete; do not ask a hard-delete schema to adopt it. In an audit that
+includes `craft-security`, the flag on an account's own deletion is that skill's: reads and sends that
+still show, email or text a deleted account go in its one deletion finding, and this skill keeps the
+filter on every other record (a removed post, an archived project).
+
+- **The scoping helper filters deleted rows by default.** Recovery and admin queries opt out visibly.
+- **Counts use the same filter as the list,** or totals and plan limits are wrong.
+- **Unique rules must ignore deleted rows,** or a removed user can never be invited again. The form
+  differs by engine: `schema.md` "Soft-delete column shape".
+- **Children need a decision.** `integrity.md` "Foreign keys and on-delete strategy".
+- **Soft delete hides, it does not erase.** The row is still personal data. A purge job must remove it
+  later: `integrity.md` "Retention jobs".
+
+---
+
+## Query shape
+
+### Column selection
+
+Select the columns the caller uses. This matters in two cases, and only these are findings: the row
+is one the caller may see, goes to a client and holds secret or personal columns the caller should not get
+(password hashes, tokens, a teammate's private fields), or
+the table has large text, JSON or binary columns and the query returns many rows. A default Prisma or
+Drizzle select on a small internal read is not worth reporting. A row the caller may not see at all is
+`craft-security`'s access finding, not a column finding.
+
+### N+1 avoidance
+
+One query for a list, then one more per row. Look for a query inside a loop, `.map()`, a list item
+component or a GraphQL field resolver. Fix it with a join, or a second query with `IN`:
+
+```ts
+// Drizzle 0.45. The joined table needs the tenant condition too.
+const rows = await db
+  .select({ id: invoices.id, status: invoices.status, clientName: clients.name })
+  .from(invoices)
+  .leftJoin(clients, and(
+    eq(invoices.clientId, clients.id),
+    eq(clients.tenantId, tenantId),
+    isNull(clients.deletedAt),
+  ))
+  .where(and(eq(invoices.tenantId, tenantId), isNull(invoices.deletedAt)))
+```
+
+- **Scope both sides.** With a condition on `invoices` only, one wrong `client_id` shows another
+  customer's client name. A composite foreign key makes that link impossible: `integrity.md`.
+- **Do not join two one-to-many relations at once.** 100 line items and 50 payments become 5,000 rows.
+  Use one batched query per relation.
+- **`supabase-js`:** embed the relation, `.select('id, status, clients(name)')`, instead of a call per row.
+- **GraphQL:** batch with DataLoader, one loader per request.
+
+### Pagination
+
+Every list that can grow has a limit. `supabase-js` returns at most 1,000 rows by default
+(`api.max_rows`) with no error, so an unpaged read used for a mailing or an export silently skips
+people. Page it with `.range()` and a stable order.
+
+`OFFSET n` reads and throws away `n` rows, so deep pages get slower, and rows shift between pages while
+people write. It is fine for bounded lists, admin tables and page-number interfaces. For feeds and lists
+that will reach many thousands of rows, use a keyset cursor:
+
+---
+
+## Keyset cursor queries
+
+```sql
+-- Postgres. All sort columns in the same direction: compare as a row.
+SELECT id, title, created_at::text AS cursor_at
+FROM   posts
+WHERE  tenant_id = $1 AND deleted_at IS NULL
+  AND  (created_at, id) < ($2::timestamptz, $3)
+ORDER  BY created_at DESC, id DESC
+LIMIT  25;
+```
+
+```sql
+-- Mixed directions: spell it out. The outer parentheses are required.
+SELECT id, name, created_at::text AS cursor_at
+FROM   posts
+WHERE  tenant_id = $1 AND deleted_at IS NULL
+  AND  name >= $2  -- already implied below, but the only part the index can seek on: without it every row is filtered
+  AND  (   name > $2
+        OR (name = $2 AND created_at < $3::timestamptz)
+        OR (name = $2 AND created_at = $3::timestamptz AND id < $4) )
+ORDER  BY name ASC, created_at DESC, id DESC
+LIMIT  25;
+```
+
+- **Without the outer parentheses the `OR` escapes the tenant filter,** and page two returns other
+  customers' rows. Where a caller can reach those rows today, name it for `craft-security` (who reports it
+  when that skill is not in the run: the note under "The tenant-scope helper"); where row-level security
+  still stops them, it belongs in the structural finding there.
+- **End the sort with a unique column.** Otherwise rows with equal values are skipped or repeated.
+- **Carry the timestamp as database text.** Postgres keeps microseconds and a JavaScript `Date` keeps
+  milliseconds, so a cursor built from a `Date` skips or repeats rows. `timestamptz(3)` also solves it.
+- **The first page** leaves out the cursor condition.
+- **Treat the cursor as user input:** validate it, and take the tenant id from the session, not from it.
+- **The client can read the cursor;** base64 hides nothing. If a sort value or internal id in it is
+  sensitive, encrypt the cursor. A signature alone stops tampering, not reading.
+
+The matching index is `(tenant_id, created_at DESC, id DESC)`, and for the mixed-direction query
+`(tenant_id, name, created_at DESC, id DESC)`; see `indexing.md`.
+
+---
+
+## Raw SQL in Drizzle
+
+Inside the `sql` template a bare name is sent to Postgres as written. The camelCase property name does
+not exist there, and Postgres lowercases it: `column "dossierid" does not exist`.
+
+```ts
+// Drizzle 0.45. Interpolate the column object; it renders the real, quoted name.
+db.update(dossiers)
+  .set({ status: 'processing' })
+  .where(sql`${dossiers.id} = ${id} AND ${dossiers.tenantId} = ${tenantId} AND ${dossiers.status} = 'idle'`)
+```
+
+Where a column object cannot be used, write the physical name (`dossier_id`). In a repo with several
+Postgres schemas, qualify raw table names: `schema.md` "Multi-schema repos and search_path".
+
+---
+
+## Writes: updates and deletes
+
+```sql
+UPDATE invoices
+SET    status = 'paid', updated_at = now()
+WHERE  id = $1 AND tenant_id = $2 AND deleted_at IS NULL
+RETURNING id;
+```
+
+- **Scope every write by tenant,** exactly like reads. An id alone matches any customer's row.
+- **Check the row count.** Zero means not found or not theirs: answer 404. More than one on an id lookup
+  is a bug to raise as a server error.
+- **`supabase-js` reports success when RLS filtered the row out.** Add `.select('id')` to an
+  update or delete and check that a row came back. A refused insert already returns an error.
+- **A soft delete is an update** with `deleted_at IS NULL` in the condition, so a repeat does nothing.
+- **Writes to more than one table** go in a transaction: `integrity.md`.
 
 ---
 
 ## Quick-reject checklist
 
-Flag with `file:line` and the fix:
-
 | Pattern | Fix |
 | --- | --- |
-| Query against a tenant table without `tenantId` in the `WHERE` | Route through the shared tenant-scope helper; never raw-table access |
-| Tenant id accepted from the request body rather than the server session | Reject — the trusted tenant id is resolved from the session by `craft-backend` → `auth.md`; sourcing it from the body is an IDOR vector |
-| `deletedAt` / `deleted_at` missing from a query on a soft-delete table | Add filter to the helper; check cascade on parent soft-deletes |
-| `SELECT *` / ORM call with no `select`/`columns` option | Enumerate only the columns the call actually needs |
-| `OFFSET n` pagination on a table that can grow large | Replace with keyset/cursor pagination; reserve OFFSET for bounded admin queries |
-| Cursor decoded and used raw in a query without validation | Validate (and if sensitive, sign/encrypt) the cursor server-side before use |
-| DB call inside a `.map()`, `for` loop, or per-item resolver | Replace with a joined load or a batched `WHERE id IN (...)` query |
-| GraphQL resolver fetching a related field without DataLoader | Wire DataLoader (or ORM equivalent) to batch per-request loads |
-| `UPDATE` / `DELETE` with no tenant predicate | Add `AND tenant_id = $tenantId` to every write; verify `rowsAffected === 1` |
-| Soft-delete `UPDATE` without `deleted_at IS NULL` in the predicate | Add the guard; a double-delete must be a harmless no-op |
-| Multi-table write (insert + update) outside a transaction | Wrap in a DB transaction — see `integrity.md` |
-| Unique constraint failing after soft-delete of an active record | Add a partial unique index `WHERE deleted_at IS NULL` — see `indexing.md` |
-| Count query for pagination omitting the soft-delete filter | Apply `WHERE deleted_at IS NULL`; the count must match the list query predicate |
+| Client-reachable table without RLS | Enable RLS, set grants, add policies in one migration |
+| Server query on a tenant table with no tenant condition | Route it through the scope helper |
+| Tenant id taken from the request body or a cursor | Take it from the session (`craft-backend` → `auth.md`) |
+| Keyset `OR` with no outer parentheses | Wrap the whole cursor condition |
+| Join to a tenant table without its own tenant condition | Add it to the join, or use a composite foreign key |
+| Query in a loop on a list page | Join, embed or batch with `IN` |
+| Write that ignores how many rows changed | Use `RETURNING` or the row count, and handle zero |
+| Count without the list's filters | Use the same conditions |

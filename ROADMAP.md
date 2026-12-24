@@ -3,14 +3,14 @@
 > Living design doc for the craft plugin. Captures the agreed architecture, what's built, what's
 > parked, and the open decisions, so we don't rely on conversation memory. Update as ideas land.
 >
-> Last updated: 2026-08-03.
+> Last updated: 2026-12-23.
 
 ## What this plugin is
 
 Cross-project engineering craft as Claude Code skills. Two kinds of skill:
 
 - **Domain skills** (`craft-*`): one per surface (ux, frontend, backend, db, security, infra,
-  observability, testing, lint, ai). Principle-based, stack-agnostic, depth in `references/`, discover
+  observability, testing, lint, ai, compliance). Principle-based, stack-agnostic, depth in `references/`, discover
   project specifics rather than hardcode them.
 - **The orchestrator** (`craft-audit`): the front door. Audits a whole project for
   production-readiness, decides which domains apply, plans and tracks the audit in a `.craftsman/`
@@ -57,7 +57,7 @@ demand a rewrite of a working stack).
       `plan.md` from discovery context, and each subagent merges the domain checklist as its first
       act before auditing. Ownership of the checklist lives with the domain that knows the surface.
 - [x] Worked end-to-end example: a complete illustrative `.craftsman/` tree (fictional "Invoicely" SaaS,
-      scope `root`, now 9 of 10 domains audited) committed at `plugins/craftsman/examples/craftsman-output/`.
+      scope `root`, now all 10 applicable domains of 11 audited) committed at `plugins/craftsman/examples/craftsman-output/`.
       Synthetic by design, a portable teaching artifact that doesn't bake another repo's real holes
       into this one.
 - [x] Per-domain readiness grade in the master tracker: a derived 🔴 Blocked / 🟡 At risk / 🟢 Solid /
@@ -94,7 +94,7 @@ demand a rewrite of a working stack).
 
 ### P5: the fix companion (SHIPPED, 2026-07-06)
 
-- [x] `craft-fix`: an action skill (not a domain; domains are the ten craft-* surfaces) that drives fixes
+- [x] `craft-fix`: an action skill (not a domain; the domains are the other `craft-*` surfaces, eleven today) that drives fixes
       against an existing `craft-audit` workspace. Parses a finding ID / domain / "top 5 off the
       climb sequence" invocation, re-verifies each pick's fingerprint against current code before
       proposing it, requires explicit user approval before editing, gates 🔴 auth/migration/
@@ -120,6 +120,9 @@ demand a rewrite of a working stack).
 
 ## Folded in (2026-07-06)
 
+> Superseded 2026-12-23: see "Graduated (2026-12-23)" below. Kept as the record of the earlier
+> decision.
+
 - **Compliance / data-rights coverage.** Was parked above as compliance-craft-or-fold-in; decision
   made: **folded in**, not graduated to a standalone domain. The small auditable surface (data-rights
   plumbing, consent mechanics, PII surface, dependency license compliance, policy/ToS presence checks,
@@ -136,6 +139,9 @@ demand a rewrite of a working stack).
   checklist, references, and readiness grade.
 
 ## Re-evaluated, still folded in (2026-09-06)
+
+> Superseded 2026-12-23: see "Graduated (2026-12-23)" below. Kept as the record of the earlier
+> decision.
 
 - **Compliance graduation trigger tested against a real production codebase — did not fire.**
   Re-opened the 2026-07-06 decision above after a prompt to cover a viral "launch checklist"
@@ -183,6 +189,21 @@ demand a rewrite of a working stack).
   **Trigger unchanged for next time.** `claim-verification.md` is orchestrator method, not a domain.
   If the *domain* checklist lines above start needing their own `references/*.md` depth, that is the
   signal to revisit — not the existence of this file.
+
+## Graduated (2026-12-23)
+
+- **`craft-compliance` is its own domain skill.** The trigger recorded on 2026-07-06 and kept on
+  2026-09-06 was met: the checklist lines folded into other domains could no longer carry the
+  surface. A baseline stress run on a planted test app found 94 percent of the ordinary defects but
+  only 46 percent of the planted legal-exposure defects. The misses were marketing texts, marketing
+  email, children, agreement to terms and a takedown route, and those checks had no home.
+
+  The mechanisms stay in their domain skills: deletion in `craft-security`, how scripts are gated
+  on consent in `craft-frontend`, how analytics and replay SDKs are configured in
+  `craft-observability`, and so on. `craft-compliance` owns only applicability (does the rule reach
+  this product) and exposure (what the code does that the rule touches). `claim-verification.md`
+  moved from `craft-audit` to it. The skill was written directly in `plugins/craftsman/skills/`,
+  not incubated in `drafts/`.
 
 ## Graduated (2026-07-15)
 

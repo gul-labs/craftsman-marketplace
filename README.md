@@ -97,7 +97,7 @@ Start a new Codex chat after installation. Open `/plugins` to inspect installed 
 listing should show the `craftsman` plugin from the `craftsman-marketplace` marketplace.
 
 For a local clone, pass its absolute path to `codex plugin marketplace add` instead. Codex and
-Claude Code load the same 12 skill folders.
+Claude Code load the same 13 skill folders.
 
 ### First use
 
@@ -127,7 +127,7 @@ For updates, stale-install recovery, uninstallation, and host-specific troublesh
 
 ## What you get
 
-![Sample Craftsman audit workspace](./plugins/craftsman/assets/craftsman-workspace-preview.svg)
+![Sample Craftsman audit workspace](./assets/craftsman-workspace-preview.png)
 
 The report is plain Markdown in a local `.craftsman/` folder, so you can inspect every conclusion,
 resume safely, and keep the history in your own project. The preview above is a faithful schematic
@@ -156,7 +156,7 @@ the gap craftsman closes.
 ## What stands between your app and enterprise-grade
 
 Most tools built for this moment check one thing: security. Security matters, and craftsman
-checks it too. But it's one of ten areas this audits, not the only one. The other nine matter just
+checks it too. But it's one of eleven areas this audits, not the only one. The other ten matter just
 as much. A database that does not enforce its own boundaries, an error nobody sees until a customer
 emails you, a payment path with no tests: any one of those takes an app down as fast as a security
 hole does.
@@ -169,7 +169,8 @@ actually fixed" are not the same claim, and most tools let the first one stand i
 ## What this is not
 
 It is not a penetration test. It is not continuous monitoring; nothing runs in the background
-between sessions. It is not legal or compliance advice. It does not output a numeric score, on
+between sessions. It is not legal or compliance advice: `craft-compliance`
+reports what the code does and which rule that touches, and never says a product is compliant. It does not output a numeric score, on
 purpose, because a single number invites false confidence. The skill that applies fixes,
 `craft-fix`, can never mark its own work fixed; only a fresh audit confirms that. And it takes
 under an hour to run, not seconds, because reading a whole project properly takes time.
@@ -185,48 +186,58 @@ under an hour to run, not seconds, because reading a whole project properly take
 3. **What happens.** `craft-audit` tells you in chat what it's about to do, then creates a
    `.craftsman/` workspace at your project root and adds it to your `.gitignore` (verify the entry
    landed; this is an action the skill takes, not a property it enforces): `discovery.md` (what the
-   project actually is), `applicability.md` (which of up to 10 domains apply), `master-tracker.md`
-   (the master tracker: the climb sequence plus a readiness grade, Blocked/At risk/Solid, for each
-   area), and per-surface `audits/<scope>/<domain>/plan.md` + `findings.md`. A single-app audit
+   project actually is), `applicability.md` (which of up to 11 domains apply), `master-tracker.md`
+   (the master tracker: the climb sequence plus a readiness grade, such as Blocked, At risk or Solid,
+   for each area), and per-surface `audits/<scope>/<domain>/plan.md` + `findings.md`. A single-app audit
    usually finishes in under an hour; a monorepo (one repo holding multiple apps or packages) can
    take longer. It checkpoints to disk as it goes, so you can walk away and resume later instead of
    losing progress.
 4. **Act on the results.** Once you have a climb sequence, say "fix the findings" (or name one, e.g.
-   "fix SEC-003") to invoke `craft-fix`. It re-verifies each pick against current code, gets your
+   "fix SEC-001") to invoke `craft-fix`. It re-verifies each pick against current code, gets your
    sign-off, and executes a scoped batch. It never marks anything `fixed` itself; only a
    `craft-audit` re-run's re-observation of the finding does that.
 
 ## What the output looks like
 
 From the worked example, a fictional SaaS (software you access by logging into a website, rather
-than installing) audited across nine of the ten applicable domains:
+than installing) audited in the ten domains that apply to it (`craft-ai` does not):
 
 ```
 ## Climb sequence (do these first)
 | # | ID | Finding (plain language) | Severity | Status |
 | - | -- | ------------------------ | -------- | ------ |
-| 1 | root-SEC-001 | Anyone can open another company's invoice by changing the URL number | 🔴 | open |
-| 2 | root-DB-001 | The database doesn't enforce tenant separation: one missed filter exposes everyone | 🔴 | open |
-| 3 | root-SEC-003 | The server trusts whatever the browser sends, no validation at the door | 🟡 | open |
-| 4 | root-SEC-004 | Can't confirm the DB admin key isn't reachable from the browser | 🟡 | open |
-
-## Readiness (derived, never hand-set)
-| Grade | Means | Rule |
-| ----- | ----- | ---- |
-| 🔴 Blocked | not production-ready | ≥1 open/regressed 🔴 |
-| 🟡 At risk | usable, has holes | no open 🔴, ≥1 open 🟡 |
-| 🟢 Solid | production-grade for this surface | only 🟢 open, or nothing |
-
-**Overall readiness: 🔴 Blocked.** Critical findings in `root` security and db prevent
-shipment. Clearing SEC-001 + DB-001 promotes both surfaces toward 🟡 At risk.
+| 1 | root-SEC-001 | Anyone logged in can open another company's invoice by changing the URL number | 🔴 | open |
+| 2 | root-BE-002 | Anyone can create invoices without logging in | 🔴 | open |
+| 3 | root-SEC-005 | The web framework release has known holes, one of which lets a stranger run code on the server | 🔴 | open |
+| 4 | root-SEC-002 | The database does not keep companies apart, so the app's public key may reach their invoices | 🔴 | open |
+| 5 | root-TEST-002 | No test checks that one company cannot reach another's invoices | 🟡 | open |
 ```
 
 This is from a complete, synthetic end-to-end audit of a fictional "Invoicely" SaaS app, audited
-across nine of the ten applicable domains. The full worked example, including per-domain findings
+across all ten applicable domains. The full worked example, including per-domain findings
 and the audit status table, is committed at
 [`plugins/craftsman/examples/craftsman-output/`](./plugins/craftsman/examples/craftsman-output/). It's a teaching
 artifact showing the full shape of a `.craftsman/` workspace: discovery, applicability, the master
 tracker with readiness grades, and per-domain findings.
+
+### How grades are derived
+
+Every grade is worked out from the open findings and is never set by hand.
+
+| Grade | Means | Rule |
+| ----- | ----- | ---- |
+| 🔴 Blocked | not ready for real users | at least one open eligible 🔴 |
+| 🟡 At risk | usable, with holes | no open eligible 🔴, at least one open eligible 🟡 |
+| ⚪ Unconfirmed | nothing bad found, but a check only a person can make is still open | no open eligible 🔴 or 🟡, at least one open `unverified-from-repo` finding rated 🔴 or 🟡 |
+| 🟢 Solid | production-grade for this surface | none of the above: only 🟢 open, or nothing |
+
+"Open" means `open` or `regressed`. "Eligible" means not marked `unverified-from-repo`.
+
+Two cases come before the table. An area that applies but has not been checked reads ❔ Unaudited, and
+one only partly checked reads ❔ Incomplete, whatever is open. Neither is ever Solid.
+
+In the worked example the overall grade is 🔴 Blocked: four critical findings across `root` security
+and backend prevent shipment. Closing them moves the project to 🟡 At risk.
 
 ## The skills
 
@@ -237,7 +248,7 @@ vibe-coder default stack.
 | Skill | What it covers | Example trigger phrase |
 | --- | --- | --- |
 | `craft-audit` | Looks at your whole project and tells you what's not ready for real customers yet. Figures out what you built, checks the areas below, and keeps a running list you can pick back up later. | "is my app production-ready" |
-| `craft-ux` | How your interface looks and feels: cluttered spacing, inconsistent colors and fonts, clunky screens, and the small details that make an app look unfinished or obviously AI-built. | "audit my design tokens" |
+| `craft-ux` | Whether your interface is built to ship: token drift, missing loading and error states, inaccessible controls, inconsistent components, and the generic AI look (it flags it; a design skill such as Taste Skill fixes it). | "audit my design tokens" |
 | `craft-frontend` | How your app behaves as people click around: pages that hang or crash instead of showing a loading or error message, forms that don't validate, screens that slow to a crawl. | "this page is slow" |
 | `craft-backend` | The server-side code handling requests: routes that let bad or missing data through, code that crashes instead of failing gracefully, and requests that never check who is allowed to make them. | "why is this returning 500" |
 | `craft-db` | How your data is structured and stored: missing safeguards that keep one customer from seeing another's data, migrations that could lose data, and queries slow enough to bog the app down as it grows. | "this query is slow" |
@@ -247,7 +258,8 @@ vibe-coder default stack.
 | `craft-testing` | Whether the parts of your app that matter, like billing, are actually tested, and whether your tests catch real problems instead of passing while production breaks. | "why is this test flaky" |
 | `craft-lint` | Whether your code-quality checks catch mistakes before they ship, versus rules that are outdated, too loose, or ignored so often they've stopped meaning anything. | "standardize linting" |
 | `craft-ai` | If your app calls an AI model: whether someone could trick it into doing something it shouldn't, whether your bill could spike without warning, and whether private user data reaches the model unnecessarily. | "is my chatbot secure" |
-| `craft-fix` | Once you have a list of what to fix, this does the fixing: re-checks each item is still real, asks you to approve before touching anything, and can never mark its own work done. Only a fresh audit confirms something is actually fixed. | "fix the findings" / "fix SEC-003" |
+| `craft-compliance` | What in your code gets small apps demand letters, blocked email or rejected apps: trackers before consent, marketing email and texts, subscription and checkout claims, what your privacy policy and terms say against what the code does, children's and sensitive data, user uploads and shipped assets, AI disclosure and accessibility. It only flags a rule that reaches your product, and leaves the decision to you or a lawyer. Not legal advice. | "can I get sued for this" |
+| `craft-fix` | Once you have a list of what to fix, this does the fixing: re-checks each item is still real, asks you to approve before touching anything, and can never mark its own work done. Only a fresh audit confirms something is actually fixed. | "fix the findings" / "fix SEC-001" |
 
 See each skill's `SKILL.md` under `plugins/craftsman/skills/<name>/` for its full trigger description and
 `references/` for the method behind it.
@@ -306,9 +318,9 @@ own. The opinions in it are mine, and they come from shipping things and watchin
   identity, classifies it as open, fixed, regressed, or new, and a skipped check can never pass
   itself off as a resolved one.
 - **A fixed, stated grading rule.** Each surface and domain gets a grade (Blocked, At risk, Solid,
-  or Unaudited) derived from open findings, using a rule that is written down and does not vary by
-  mood or by run. See the table above. The value is that the rule is explicit and repeatable, not
-  hand-waved.
+  Unconfirmed, Unaudited, or Incomplete) derived from open findings, using a rule that is written down
+  and does not vary by mood or by run. See the table above. The value is that the rule is explicit and
+  repeatable, not hand-waved.
 - **One coherent opinion system, not a grab-bag of checklists.** Every domain skill shares the same
   principles (meet the project where it is, prioritize ruthlessly, plain language before jargon)
   and the same bar for shipping: a new domain stays out of the active set until its reference
@@ -331,18 +343,20 @@ craftsman-marketplace/          ← marketplace (this repo)
       .claude-plugin/plugin.json
       skills/                   ← ACTIVE (all loaded): SKILL.md + references/ each
         craft-audit/            ← front-door orchestrator: discovery, applicability, planning, tracking
-                                  + scripts/validate-findings.mjs (mechanical findings-format check)
+                                  + findings format (references/workspace.md) and written gate
+                                  (references/findings-gate.md)
         craft-fix/              ← action companion: drives fixes off an existing .craftsman/ audit
-        craft-ux/               ← + references/motion/ and scanner-fixtures/
+        craft-ux/               ← + references/scanner-fixtures/ (fixtures as Markdown code blocks)
         craft-frontend/
         craft-backend/
         craft-db/
         craft-security/
         craft-infra/
-        craft-lint/             ← + scripts/eslint-rule-audit.mjs
+        craft-lint/             ← + references/resolved-rule-extraction.md
         craft-observability/
         craft-testing/
         craft-ai/
+        craft-compliance/
       examples/                 ← illustrative `.craftsman/` output (a worked end-to-end audit), not live state
     taxcraft/                   ← unrelated second plugin: US tax + accounting workpapers
       .claude-plugin/plugin.json
