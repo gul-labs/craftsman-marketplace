@@ -540,16 +540,22 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
 
 // A `merged into <ID>` record counts as closed, so its ID must lead, directly or through other merged
 // records, to one that is not merged itself. Merges cross domains; the same scope is tried first. If
-// that one is still open, it carries the higher severity, so that a merge cannot lift a grade.
+// that one is still open, it carries the higher severity, and is unverified-from-repo only if both are,
+// so that a merge cannot lift a grade.
 function mergeTargetErrors(files) {
   const records = files.flatMap(({ path: filePath, scope }) =>
     readFileSync(filePath, "utf8")
       .split("\n")
-      .flatMap((text, i) => {
+      .flatMap((text, i, lines) => {
         const hm = text.match(HEADING_RE);
         if (!hm) return [];
         const into = hm[5].match(/^fixed \(merged into (.+)\)$/)?.[1].trim();
-        return [{ id: `${hm[1]}-${hm[2]}-${hm[3]}`, severity: hm[4], status: hm[5], scope, into, filePath, line: i + 1 }];
+        const next = lines.findIndex((line, j) => j > i && line.startsWith("## "));
+        const unverified = lines.slice(i + 1, next === -1 ? lines.length : next).some((line) => {
+          const [label, value] = line.trim().split(CONFIDENCE_LABEL);
+          return label === "" && value?.trim() === "unverified-from-repo";
+        });
+        return [{ id: `${hm[1]}-${hm[2]}-${hm[3]}`, severity: hm[4], status: hm[5], unverified, scope, into, filePath, line: i + 1 }];
       }),
   );
   return records.flatMap((start) => {
@@ -569,6 +575,9 @@ function mergeTargetErrors(files) {
     const open = record.status === "open" || record.status === "regressed";
     if (open && SEVERITY_ORDER.indexOf(start.severity) < SEVERITY_ORDER.indexOf(record.severity)) {
       return error(`${start.id} is ${start.severity}, merged into ${record.id}, which is open at only ${record.severity}; the record that remains carries the higher severity`);
+    }
+    if (open && record.unverified && !start.unverified) {
+      return error(`${start.id} is merged into ${record.id}, which is open but unverified-from-repo; only two unverified records may merge into one`);
     }
     return [];
   });
