@@ -180,6 +180,8 @@ success message, and neither the log nor the tracker has a trace of it. Look for
 - **Clients that return the error.** Supabase and Resend resolve with `{ data, error }`; an unread
   `error` is a swallowed failure. `fetch` resolves on 4xx and 5xx, so code must check `res.ok`.
 - Promises started without `await`, and webhook handlers that answer 200 before or despite a failure
+- A `catch` or an `if (error)` that only returns an error response: the caller is told and nothing
+  records it
 
 ```ts
 // Supabase client: before, a failed insert looked like success

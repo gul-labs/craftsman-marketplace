@@ -61,7 +61,9 @@ URLs end up in history and logs.
 `persist`, a persisted query cache and saved form drafts stay on a shared device after logout.
 
 - List the fields before persisting. Persist what the feature needs, never whole API responses.
-- On logout and account switch, clear the storage **and** the in-memory query cache.
+- On logout and account switch, clear the storage **and** the in-memory query cache, and reset any
+  hand-written store. A store with a `loaded` flag that survives the switch shows the last user's
+  data to the next one (`cache-key-incomplete`).
 - **Session tokens** are not store values. Prefer an httpOnly cookie, which scripts cannot read; a
   token that must live in JavaScript stays in memory. Follow the auth library's documented storage
   where it manages the session, and leave the auth design to `craft-security`.

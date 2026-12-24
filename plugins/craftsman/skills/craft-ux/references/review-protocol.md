@@ -89,7 +89,7 @@ Hardcoded colors and spacing are not in this sweep: `token-audit.md` owns those 
 | Hit | Defect when | Correct when | Fix |
 | --- | --- | --- | --- |
 | Click handler on a `div` or `span` | It is the only way to trigger the action | A real button or link inside does the same thing | `<button type="button">`, or `<a>` for navigation |
-| Outline removed | Nothing replaces it | The class has a focus style in a stylesheet. Current shadcn styles keep the ring in CSS (`.cn-button { @apply … focus-visible:ring-3 }`) while the TSX only says `outline-none`: look the class up | `layer-5-motion.md` → Focus |
+| Outline removed | Nothing replaces it | The class has a focus style in a stylesheet. Current shadcn styles keep the ring in CSS (`.cn-button { @apply … focus-visible:ring-3 }`) while the TSX only says `outline-none`: look the class up. A global `:focus-visible` rule is not a replacement where a later rule of equal or higher specificity removes the outline again (`.btn { outline: none }` after it): read which rule wins | `layer-5-motion.md` → Focus |
 | `img` without `alt` | Always | (never) | Meaningful: describe it. Decorative: `alt=""` |
 | `img` without width | Its box has no reserved height, so content jumps | CSS reserves the space (`aspect-ratio`, a fixed-height box) | Width and height, or `aspect-ratio` |
 | `transition: all` | It animates size or color together with things nobody meant to move | (rarely) one-property state on a tiny control | Name the properties |

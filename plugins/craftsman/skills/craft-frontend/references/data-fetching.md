@@ -95,7 +95,9 @@ The component that renders the data owns its query; a cache dedupes repeat keys,
 costs nothing. Each fetch reaches pending, error and empty:
 
 - A caught error is surfaced, not turned into `[]` and shown as "no results".
-- A background refetch failure keeps the old data on screen and says so.
+- A background refetch failure keeps the old data on screen and says so. Code that tests `isError`
+  before `data` replaces a loaded list with the error screen on one failed refetch
+  (`missing-async-states`).
 - Independent sections handle their own states, so one slow or failed query does not blank the page.
 - A read or write the library pauses while offline needs a visible notice. Without one it is
   `missing-async-states`: 🟢 when a pending state shows and the work resumes by itself, else 🟡.

@@ -86,12 +86,15 @@ Sentry filters values whose key looks sensitive (`password`, `token`). Do not re
 JSON request body is sent as one string, so a password inside it goes out in clear text. We confirmed
 this on 11.29 with an in-memory transport.
 
+Where the installed major cannot be read (a range such as `latest` and no lockfile), judge by the
+newest major, which a fresh install gets, and mark the finding `inferred`.
+
 Two leaks remain even with `userInfo: false`:
 
 - **Forwarding headers.** `x-forwarded-for` is recorded as a span attribute unless `httpHeaders` denies
   it, as above.
-- **Your own `setUser`.** `Sentry.setUser({ id, email })` puts the email on every span, which
-  `beforeSend` never sees. Call `Sentry.setUser({ id })` only.
+- **Your own `setUser`.** `Sentry.setUser({ id, email })` puts the email on every error event and
+  every span, and `beforeSend` never sees the spans. Call `Sentry.setUser({ id })` only.
 
 Turning a category on is a fair choice when someone made it. Look for a comment or a decision, not for
 one particular value. AI prompts need extra care (`craft-ai` → `data-privacy.md`).
@@ -244,7 +247,7 @@ runtime with no init at all, or a framework that catches the error first.
 | Hono | From 11.2 the runtime's own SDK (`@sentry/node`, `@sentry/cloudflare`) instruments Hono (`honoIntegration`): remove `@sentry/hono`. On 11.0 and 11.1, `@sentry/hono` |
 | React SPA | Init before render, plus `Sentry.ErrorBoundary` |
 | Workers, queues, cron | Their own init. The web process does not cover them |
-| Supabase Edge Functions | An init per function, or a shared wrapper, plus a flush. Before launch, a small single-call function needs neither: platform logs plus the client's capture are enough, also when that capture waits for consent |
+| Supabase Edge Functions | An init per function, or a shared wrapper, plus a flush. Before launch, a small single-call function needs neither: platform logs plus the client's capture are enough where the function returns its failures to the caller, also when that capture waits for consent |
 
 - **Double reporting.** A manual `process.on('uncaughtException')` handler that calls
   `captureException` duplicates the built-in one. Keep one.

@@ -161,7 +161,7 @@ skipped check that the look was not verified. Never report a state you did not s
 not findings on their own: report one only with the loss it causes in this app (typed input discarded, a
 control that cannot be reached). Measure a stock style's contrast
 in a browser. Without one, write no contrast finding for a stock focus ring; any other stock colour (an input
-edge, an unmodified shadcn token in the project's own CSS) may be filed `inferred` at 🟢.
+edge, an unmodified shadcn token or stock variant class) may be filed `inferred` at 🟢.
 
 - [ ] **Discovery.** Stack, token source, primitives, component library, scanner, page shell. Decide
   which items below are N-A. No system, a bypassed one and a misused one are different findings

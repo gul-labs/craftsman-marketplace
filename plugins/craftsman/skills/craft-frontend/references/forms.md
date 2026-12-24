@@ -118,5 +118,6 @@ the meantime.
 - Save a draft only where losing it hurts, never passwords or payment fields, and clear it on logout
   (`state.md`, browser storage).
 - Text lost on leaving the page with no warning or draft is `form-input-lost` only for long text or many
-  fields (an editor, a multi-step form). A short server-rendered form needs no leave warning. A dialog that closes in place,
+  fields (an editor, a multi-step form). Autosave that covers only some states (drafts, but not a new
+  or a published record) leaves the others uncovered. A short server-rendered form needs no leave warning. A dialog that closes in place,
   with no navigation, and discards its input is `craft-ux`'s.
