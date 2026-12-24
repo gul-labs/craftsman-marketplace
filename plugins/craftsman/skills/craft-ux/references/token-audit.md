@@ -19,15 +19,17 @@ in. The system itself is described in `layer-1-tokens.md` and `building-a-design
 
 1. **Find the project's own scanner** (a token or design-lint script in `package.json`, hooks, CI).
    Read what it runs, then run it and note what it skips. Ask before one that resets data, deploys or
-   calls a paid or external service. If the user says the code is not theirs, ask before running
-   anything from it. If there is no scanner, run this grep from the project root first:
+   calls a paid or external service. If the user says the code, or a change under review (a contributor's
+   pull request or branch), is not theirs, ask before running anything from it, config files included.
+   If there is no scanner, run this grep from the project root first:
 
    ```bash
-   grep -rnE --include='*.'{tsx,jsx,ts,js,vue,svelte} --exclude-dir={node_modules,dist,build,.next} \
-     -e '(slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]+|-(white|black)([^a-z-]|$)|#[0-9a-fA-F]{3,8}([^0-9a-zA-Z_-]|$)|(rgba?|hsla?|oklch|oklab)\([^v)]|blur-(\[[0-9.]|[a-z0-9])|(gap|space|[pm][trblxyse]?)(-[xy])?-\[[0-9.]+(px|rem)|transition-all' .
+   grep -rnE --include='*.'{tsx,jsx,ts,js,vue,svelte,astro} --exclude-dir={node_modules,dist,build,.next} \
+     -e '(slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]+|-(white|black)([^a-z]|$)|#[0-9a-fA-F]{3}|(rgba?|hsla?|oklch|oklab)\(([^v)]|$)|blur-(\[[0-9.]|[a-z0-9])|(gap|space|[pm][trblxyse]?)(-[xy])?-\[[0-9.]+(px|rem)|transition-all' .
    ```
 
-   With no hits outside the [exempt files](#exemptions), there is nothing for the scanner's color,
+   The grep matches more than the scanner does, so a hit is not yet a finding. With no hits outside the
+   [exempt files](#exemptions), there is nothing for the scanner's color,
    blur, spacing and `transition-all` checks to find: skip it (unless the project has something the
    three switches cover) and go on to step 2. With hits, save the scanner below in a scratch
    folder, set its paths, and run it from the project root. Do not add files to the project during an
