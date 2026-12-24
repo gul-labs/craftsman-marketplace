@@ -80,8 +80,8 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
    shared brief file stays as it is. If the owning domain is N-A, check whether that verdict was
    right: if it stands, write the line and the reason under that domain in `applicability.md`; if not,
    the domain gets a worker and the line goes in the message that starts it. On a re-run, a line for an applicable domain whose earlier audit is kept
-   starts one worker for that domain with only this follow-up: it answers each line against its existing
-   findings file and plan. A line for a domain the user left out of this audit goes in the
+   starts one worker for that domain with the standard message and this follow-up in place of a full
+   audit: it reads the brief and format, then answers each line against its existing findings file and plan. A line for a domain the user left out of this audit goes in the
    report as seen and not audited. Do not write the finding yourself. Before the merge, each line is a finding in the owning domain, or has its
    reason written in that domain's `plan.md` (in `applicability.md` where the domain is N-A), or is
    one of those report lines.
