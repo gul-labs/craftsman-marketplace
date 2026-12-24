@@ -144,7 +144,13 @@ and the server never sees the bytes. Check:
 
 ```ts
 // Express 5 + multer 2 + file-type 22
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { // fields and parts are unlimited by default, and memory storage buffers them all
+    fileSize: 5 * 1024 * 1024, files: 1, fields: 10, fieldSize: 10 * 1024,
+    parts: 12, // one above files + fields: the parser refuses on reaching this number
+  },
+});
 const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export async function checkedType(buffer: Uint8Array): Promise<string> {

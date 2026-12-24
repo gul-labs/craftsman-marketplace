@@ -129,7 +129,8 @@ export function handleError(err: unknown): { status: number; body: { error: ApiE
     const { code, message, status, details } = err;
     return { status, body: { error: { code, message, status, ...(details && { details }) } } };
   }
-  logger.error({ err }, "unhandled error"); // full detail stays here
+  // safeErr: only name and code when it is, or wraps, a database or ORM error (craft-observability logging.md)
+  logger.error({ err: safeErr(err) }, "unhandled error");
   return {
     status: 500,
     body: { error: { code: ErrorCode.INTERNAL_ERROR, message: "Something went wrong", status: 500 } },
@@ -154,8 +155,10 @@ mapper stays small:
 
 **Finding the driver error.** Drizzle wraps it: `err.code` is undefined on the outer error, so walk the
 `cause` chain and test `code === "23505"` and the constraint name (checked on drizzle-orm 0.45, 2026-12).
-Prisma throws code `P2002`; the shape of `meta.target` is not documented per adapter, so log one real
-error before relying on it. `INSERT … ON CONFLICT (columns) DO NOTHING RETURNING` avoids the exception altogether.
+Prisma throws code `P2002`; the shape of `meta.target` is not documented per adapter, so trigger one
+violation with made-up data in development and read it before relying on it. Do not log the raw error in
+production: it can hold emails or tokens. `INSERT … ON CONFLICT (columns) DO NOTHING RETURNING` avoids the
+exception altogether.
 
 ## Where the handler is registered
 
@@ -165,7 +168,7 @@ for formatting a response.
 | Framework | Where |
 | --- | --- |
 | Express 5 | `(err, req, res, next)` middleware after all routes |
-| Express 4 | The same, but it does not forward errors from `async` handlers: the request hangs or the process exits. Wrap each handler with `.catch(next)` or upgrade |
+| Express 4 | The same, but it does not forward errors from `async` handlers: the request hangs or the process exits. Wrap each handler with `.catch(next)` or upgrade. A handler that catches and calls `next(err)`, or an installed patch such as `express-async-errors`, is fine |
 | Fastify · Hono · NestJS | `setErrorHandler` · `app.onError` · a global `ExceptionFilter` |
 | FastAPI | `@app.exception_handler(AppError)` |
 | Next.js route handlers | No global hook exists. Wrap each export: `export const POST = withErrors(async (req) => …)`. `error.tsx` covers rendering only. `redirect()` and `notFound()` work by throwing, so the wrapper must let those errors through |
@@ -182,12 +185,12 @@ for formatting a response.
 
 | Pattern | Fix |
 | --- | --- |
-| `res.json({ error: err.message })` or a raw exception in a response | Map through the one handler; log the detail |
+| `res.json({ error: err.message })` or a raw exception in a response | Map through the one handler; log it through `safeErr` |
 | Invalid form or malformed JSON answers 500 | `parseInput` / `readJson` (`validation.md`) |
-| Async handler on Express 4 with no wrapper | `.catch(next)`, or Express 5 |
+| Async handler on Express 4 whose rejection nothing catches or forwards | `.catch(next)`, or Express 5 |
 | `{ success: false }` or `{ error }` with a 200 | The matching 4xx or 5xx |
 | Two error shapes in one API | One mapper; migrate the smaller group |
 | `400` for a duplicate or state conflict | `409` with a specific code |
 | Known unique violation answers 500 | Catch it in the query layer, throw `CONFLICT` |
 | Inline code strings such as `"error"` or `"failed"` | A constant from the registry |
-| `VALIDATION_FAILED` without `details` | Include every failing field |
+| Schema failure answered without `details` | Include every failing field (malformed JSON or a refused file has none) |

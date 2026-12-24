@@ -176,8 +176,10 @@ For an app on a hosted backend these are the handlers.
 A webhook route has no user session, but it is not public: anyone who finds the URL can post "payment
 succeeded" to it. The provider's signature is the authentication.
 
-1. **Verify the signature over the raw body, before parsing or writing.** Use the provider's SDK. Parsing
-   and re-serializing changes the bytes, verification then fails, and people "fix" that by removing it.
+1. **Verify the signature before writing or acting on anything,** with the provider's SDK and by its
+   documented method. Most sign the raw body: verify that before parsing, because parsing and re-serializing
+   changes the bytes, verification then fails, and people "fix" that by removing it. Twilio signs the exact
+   URL plus the parsed form fields (for JSON, a hash of the raw body), so parsing a form first is right there.
    Raw body: `await request.text()` on the Web Request API; on Express, `express.raw({ type:
    "application/json" })` on this route, registered before `express.json()`; on FastAPI,
    `await request.body()`.
@@ -190,8 +192,9 @@ succeeded" to it. The provider's signature is the authentication.
    for good if the work then fails.
 4. **Do not rely on order.** Fetch the object's current state from the provider, or refuse to move a record
    backwards.
-5. **Answer 2xx quickly, and only after the event is stored.** Return non-2xx if storing fails, so the
-   provider sends it again.
+5. **Answer 2xx quickly, and only after the event is stored.** Return non-2xx if storing fails, and
+   know what the provider does then. Stripe retries for up to three days. GitHub never redelivers by itself:
+   run a scheduled script that redelivers failed ones through its API, or do it by hand in the webhook settings.
 
 Signatures may be HMAC or public-key (Discord uses Ed25519). A hand-written check needs a constant-time
 comparison. Some providers offer only a shared secret or an IP list: accept the strongest one available and
@@ -235,5 +238,5 @@ effect when the insert returns no row.
 | `getSession()` trusted on a Supabase server | `getClaims()` |
 | Several token-parsing implementations | One helper |
 | `verify_jwt = false` with no check in the code | Verify a user token, a secret or a signature |
-| Webhook body parsed before verification, or not verified | Verify the raw body with the SDK |
+| Webhook not verified, acted on before verification, or raw-body signature checked on a re-serialized body | Verify with the SDK, by the provider's method |
 | Webhook event id not stored, or stored apart from the work | One transaction, or store the event for a worker (stored apart in one database: `craft-db`'s `non-atomic-write`) |

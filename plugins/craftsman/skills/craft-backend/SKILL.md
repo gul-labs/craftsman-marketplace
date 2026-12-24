@@ -86,7 +86,7 @@ domain". Dashboard settings are not one finding each: those the repo's docs stat
 
 ## Reference index
 
-Read only the files that your applicable checklist items point to.
+Read only the files your applicable items point to.
 
 - `references/auth.md`: auth helper, permission structure, tenant, Server Actions, edge functions, webhooks
 - `references/validation.md`: parsing at the edge, coercion, unknown fields, body size, uploads
@@ -133,8 +133,8 @@ Fields in this order, with these exact labels: `**What breaks (plain language):*
 - A finding needs a consequence for a user or the owner at the project's current stage, shown in the repo.
   Preferring another setup is not one.
 - Every item can be checked by reading code. If the deciding value is outside the repo, use
-  `unverified-from-repo` instead of guessing.
-- The slug in each item is its suggested fingerprint `class`.
+  `unverified-from-repo`, not a guess.
+- Each item's slug is its suggested fingerprint `class`.
 
 - [ ] **Authentication.** List every handler, action and function. Each calls the shared helper before any
       query or write, or is marked public; login, signup and password reset are public by nature.
@@ -166,7 +166,7 @@ Fields in this order, with these exact labels: `**What breaks (plain language):*
       the HTTP layer (`missing-upload-limit`) → `references/validation.md § Body size` (uploads: also `§ File uploads`)
 - [ ] **Error contract.** Invalid input is a 4xx, not a 500. No stack, SQL or provider message reaches the
       client. One shape across routes; RFC 9457, FastAPI's `detail` and `422` count as one. On Express 4,
-      flag async handlers with no wrapper (`wrong-error-status`, `error-internals-leaked`,
+      flag async handlers whose rejections nothing catches (`wrong-error-status`, `error-internals-leaked`,
       `inconsistent-error-shape`, `unhandled-async-error`) → `references/error-contract.md § Status codes,
       § Where the handler is registered, § What must not reach the client` (JSON API: also `§ The envelope`;
       a shared error mapper: also `§ The code registry, § Mapping exceptions to responses`)
@@ -185,7 +185,7 @@ Fields in this order, with these exact labels: `**What breaks (plain language):*
       "cancelled" or "paid" without the provider (`false-success` when the caller is told it worked,
       otherwise `outside-failure-ignored`; `missing-timeout`) → `references/side-effects.md § Outside calls,
       § Quick-reject checklist`
-- [ ] **Incoming webhooks** (N-A if none, except the paid-access sentence for an app that sells subscriptions). The signature is verified over the raw body before any parsing or
+- [ ] **Incoming webhooks** (N-A if none, except paid access if the app sells subscriptions). The signature is verified the provider's way (usually the raw body, unparsed) before any
       write, old timestamps are refused where the scheme has them, and the event id is stored under a unique
       constraint together with the work. No reliance on order; 2xx only after storing
       (`webhook-not-verified`, `side-effect-no-idempotency`). Paid access ends when the subscription ends:

@@ -89,7 +89,10 @@ Users double-click, networks retry, and a client that times out cannot know whet
 through. Any endpoint where a repeat costs money, sends a message or creates a duplicate needs a key.
 
 The client creates one key per intent (when the checkout opens, not on each click) and reuses it for every
-retry. A new attempt with a different card or amount is a new intent and gets a new key.
+retry. A different card or amount is a new attempt with a new key, allowed only once the earlier attempt is
+known to have failed. While its outcome is unknown, refuse the new one and look the charge up first: to the
+provider, two keys are two charges. On Stripe, keep one PaymentIntent per order and confirm it again with the
+new card.
 
 **What a repeat with the same key does:**
 
@@ -135,6 +138,7 @@ CREATE TABLE idempotency_records (
 // Node, Postgres through any client with query(sql, params)
 type Outcome = { status: number; body: unknown };
 
+// First claim the order's one open payment (below), or a second key can charge the same order again.
 export async function createCharge(
   accountId: string, // from the session, never from the request
   key: string,       // parsed: a UUID
@@ -179,7 +183,7 @@ export async function createCharge(
     outcome = { status: 201, body: { chargeId: charge.id } };
   } catch (err) {
     if (!isDecline(err)) { // outcome unknown: the row stays pending, and the client repeats with this key
-      logger.error({ err, key }, "charge outcome unknown");
+      logger.error({ err: safeErr(err), key }, "charge outcome unknown"); // safeErr: error-contract.md
       throw new AppError(ErrorCode.UPSTREAM_UNAVAILABLE, "We could not confirm the payment yet", 503);
     }
     status = "declined";
@@ -209,20 +213,27 @@ What makes this hold:
   let the verified webhook settle it. Stripe v1 also replays a stored 500 for the same key, so a retry alone
   may never resolve one.
 - **Keep the record longer than a client can retry,** then delete `complete` and `declined` rows on a
-  schedule, or the table grows without limit. Do not delete pending rows. The lasting guard is a business
-  constraint, such as one successful payment per order.
+  schedule, or the table grows without limit. Do not delete pending rows.
+- **The key guards one attempt, not the order.** The lasting guard is a business constraint claimed before
+  the provider call: at most one payment per order that is pending or paid. The key that claimed it may
+  repeat; another key is refused until a known decline releases the claim.
 - **No secrets in the stored response.** Store only what the client receives.
 
 ## Outside calls
 
 ```ts
 // stripe-node 23: record the intent, call with a stable key, record the result
-await orders.setStatus(order.id, "payment_pending");
-const intent = await stripe.paymentIntents.create(
-  { amount: order.amount, currency: "usd", metadata: { orderId: order.id } },
-  { idempotencyKey: `order:${order.id}` },
-); // let it throw
-await orders.attachPayment(order.id, intent.id);
+// markPending: UPDATE orders SET status = 'payment_pending' WHERE id = $1
+//   AND status IN ('unpaid', 'payment_pending') RETURNING payment_intent_id
+const pending = await orders.markPending(order.id);
+if (!pending) return orders.getPaymentResult(order.id); // already paid or cancelled: never move it back
+const intent = pending.payment_intent_id
+  ? await stripe.paymentIntents.retrieve(pending.payment_intent_id) // a repeat reuses the first one
+  : await stripe.paymentIntents.create(
+      { amount: order.amount, currency: "usd", metadata: { orderId: order.id } },
+      { idempotencyKey: `order:${order.id}` },
+    ); // let it throw
+await orders.attachPayment(order.id, intent.id); // stores the id only, not a status
 // The order becomes paid when the verified webhook says so, not here.
 ```
 
@@ -296,10 +307,13 @@ await db.transaction(async (tx) => { // the database effect and the completion m
   in a committed migration counts. A schedule that exists only in a dashboard does not: record it as
   `unverified-from-repo`.
 - **One run per window.** With several instances, insert `(job_name, window_start)` under a unique constraint
-  with `ON CONFLICT (job_name, window_start) DO NOTHING RETURNING`, and skip when no row comes back. Store the
-  finish time, so a crashed run can be found and repeated. A lock only prevents two runs at the same moment:
-  an instance whose clock fires seconds later runs the job again. A queue's scheduler with a stable id does
-  the same job.
+  with `ON CONFLICT (job_name, window_start) DO NOTHING RETURNING`, and skip when no row comes back. A lock only
+  prevents two runs at the same moment: an instance whose clock fires seconds later runs the job again. A
+  queue's scheduler with a stable id does the same job.
+- **Let a crashed run be taken over.** The insert skips its window too, so store start and finish times and
+  have a sweep claim unfinished runs in one statement: `UPDATE job_runs SET started_at = now() WHERE
+  job_name = $1 AND window_start = $2 AND finished_at IS NULL AND started_at < now() - interval '1 hour'
+  RETURNING window_start`. The interval must be longer than the job can take. No row means finished or running.
 - **Protect the trigger.** A cron route called over HTTP needs a secret check, because it is a public URL.
 - **Expect skipped or doubled runs** around clock changes. Schedule in UTC and keep the job repeatable.
 
@@ -354,6 +368,7 @@ person again. **`craft-security`** → `data-rights.md` owns deletion.
 | Payment, send or create endpoint with no key or constraint | Idempotency record or unique constraint |
 | Idempotency lookup by key alone | Add account and operation. Where it can return another customer's response, the finding is `craft-security`'s when that skill is in the run |
 | Timeout recorded as failed | Leave it pending; repeat with the same provider key |
+| New key accepted while an earlier charge for the order is unresolved | Look the first charge up; one open payment per order |
 | Provider key generated inside the attempt | Derive it from the entity or the stored key |
 | `{ error }` never read, `response.ok` never checked, `catch` that continues | Fail the request or retry in a job |
 | Local cancel flag with no provider call | Cancel at the provider, record the result |
