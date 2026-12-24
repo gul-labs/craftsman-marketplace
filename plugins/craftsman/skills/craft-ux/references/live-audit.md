@@ -117,7 +117,9 @@ await browser.close();
 - "Check by hand" is mostly text over images and gradients. Sample the pixels behind the text and
   compute the ratio (`layer-1-tokens.md` → Contrast).
 - Group results: one contrast finding per color or token that fails, not one per element or per pair.
-  The pairs it fails in are the evidence, and the severity is the highest any of them earns.
+  The pairs it fails in are the evidence, and the severity is the highest any of them earns. Its
+  `resource` is that color or token (`#bdbdbd`, `--muted`, `text-gray-400`), so that a re-run gives
+  the finding the same name.
 - A clean scan does not show that the page is accessible. Do the keyboard walk.
 
 ## The walk

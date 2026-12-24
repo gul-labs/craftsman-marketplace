@@ -154,7 +154,7 @@ then optional `**Fix-attempt:**`, written by whoever implements the fix (craft-f
 Assign sequential NNN per (scope, domain). No `###` headings, no `## ID · 🔴 · open` shorthand, no
 severity or status bullets in the body.
 
-**No browser?** Judge from source, mark the finding `**Confidence:** inferred`, and record as a
+**No browser?** Judge from source, mark a finding that depends on how the page renders `**Confidence:** inferred`, and record as a
 skipped check that the look was not verified. Never report a state you did not see as clean.
 
 **Stock library defaults** (an unmodified dialog that closes on an outside tap, a stock focus ring) are
