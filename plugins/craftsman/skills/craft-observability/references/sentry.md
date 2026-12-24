@@ -101,8 +101,8 @@ one particular value. AI prompts need extra care (`craft-ai` → `data-privacy.m
 
 Collection settings are the first line. Hooks catch what your own code attaches.
 
-An ORM or database driver error can carry the query's bound values (emails, tokens) in its message and
-fields, so sending the raw error with those values still in it is `sensitive-data-to-third-party`: report the name, code and ids. A hook that blanks the message and drops those fields before the event leaves, as the sample scrubber does, clears it. The
+An ORM or database driver error can carry the query's bound values, or the stored row a failed constraint quotes (emails, tokens), in its message and
+fields (`logging.md § Redaction` says how to judge what one can carry), so sending the raw error with those values still in it is `sensitive-data-to-third-party`: report the name, code and ids. A hook that blanks the message and drops those fields before the event leaves, as the sample scrubber does, clears it. The
 samples in this file capture `err` as thrown, and the sample scrubber drops console breadcrumbs from every error event (`beforeSend` never sees a v10 transaction: drop console breadcrumbs in `beforeBreadcrumb` as well where tracing is on), and blanks every exception message and drops `extra` and the errors' own contexts of an event whose thrown error, or a cause under it, is one of
 the classes its `DB_ERROR` list names: where a database call can throw inside a captured path, report a new error that carries only
 the name, code and ids. If callers need the original thrown on, the SDK's own handlers may capture

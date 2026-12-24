@@ -47,6 +47,7 @@ Done means: every checklist item is ticked or has a skip reason, and both files 
 - the paths you wrote, and the number of findings by severity;
 - "Skipped checks": each one with its reason;
 - "Stated, not checked": settings the project's docs say are on, which you could not see;
-- "Seen outside this domain": serious problems that belong to another domain in DOMAINS, one line
-  each: the owning domain, file, line and the consequence. Do not write findings for them. (One whose
-  owner is not in DOMAINS you wrote as a finding, as the line on DOMAINS above says.)
+- "Seen outside this domain": serious problems that belong to another domain, one line each: the
+  owning domain, file, line and the consequence. Do not write findings for them. (The exception is
+  the one in the line on DOMAINS above: a defect your skill or the owner table gives you when its
+  owner is not in the run is a finding, not a line here.)

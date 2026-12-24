@@ -295,7 +295,8 @@ is not a finding. Skipped checks go in `plan.md`, not here. With no `plan.md` (a
 its own), list them in the reply under "Skipped checks". A serious problem that belongs to another
 domain in the run also goes in the reply, never in this file, under "Seen outside this domain" with file,
 line and consequence; when that domain is not in the run (or the skill is used on its own), write it as a
-finding where the domain skill's text says to, and otherwise name it in the reply.
+finding where your skill or the owner table below gives you the defect in that case, and otherwise name
+it in the reply.
 
 **Severity,** by what it costs a real user or the business:
 

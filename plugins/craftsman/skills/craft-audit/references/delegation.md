@@ -65,8 +65,8 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
 2. Update that pair's row in the tracker.
 3. Do not check "Seen outside this domain" lines yourself: the domain that owns a line answers for it.
    When every worker has returned and the discovery review has answered (a worker that review adds
-   returns first too), group the lines by owning domain and send each
-   owning worker its lines in one follow-up:
+   returns first too), group the lines by owning domain (and by scope, where
+   the audit has several) and send each owning worker its lines in one follow-up:
 
    ```
    Other audits saw these in your domain: <the lines, each with file, line and consequence>.
@@ -79,8 +79,8 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
    one answer per line, in the message that starts that owner, and is left out of the follow-up; the
    shared brief file stays as it is. If the owning domain is N-A, check whether that verdict was
    right: if it stands, write the line and the reason under that domain in `applicability.md`; if not,
-   the domain gets a worker and the line goes in the message that starts it. Do not write the
-   finding yourself. Before the merge, each line is either a finding in the owning domain or has its
+   the domain gets a worker and the line goes in the message that starts it. A line for a domain the user left out of this audit goes in the
+   report as seen and not audited. Do not write the finding yourself. Before the merge, each line is either a finding in the owning domain or has its
    reason written in that domain's `plan.md` (in `applicability.md` where the domain is N-A).
 4. Compliance's accessibility item reads `craft-ux`'s findings, which do not exist while both run. In
    the same round, send compliance that one item with the path of the ux findings file. Where ux was

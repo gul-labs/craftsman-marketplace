@@ -142,9 +142,9 @@ Reading rule: open a reference only for an item that applies. Read its opening (
 - [ ] Failures are not swallowed: search for empty or log-only `catch`, `.catch(() => {})`, and results whose `error` is
   never read (Supabase and Resend return `{ error }`, `fetch` resolves on a 500). Write it only if a caller hears the
   truth but no report is sent (`swallowed-error`) → `references/logging.md § Swallowed errors`
-- [ ] Sentry collects only what was chosen: `dataCollection` set (v11 and later; unset collects IPs, cookies, bodies and
+- [ ] Sentry collects only what was chosen: `dataCollection` set (v11+; unset collects IPs, cookies, bodies and
   AI prompts), or `sendDefaultPii` not `true` (v10 and earlier), and scrubbing sits in hooks the installed major calls
-  (`sensitive-data-to-third-party`; so is `setUser` with an email, name or IP, or an ORM or driver error sent with bound values). Read the installed version (no lockfile: the range, `inferred`). Another tracker: same class for bodies, cookies or addresses its settings send. N-A with no tracker → `references/sentry.md § What the SDK collects, § Scrubbing hooks per major`
+  (`sensitive-data-to-third-party`; so is `setUser` with an email, name or IP, or an ORM or driver error sent with row or bound values). Read the installed version (no lockfile: the range, `inferred`). Another tracker: same class for bodies, cookies or addresses its settings send. N-A with no tracker → `references/sentry.md § What the SDK collects, § Scrubbing hooks per major`
 - [ ] Events carry release and a real environment (not `NODE_ENV`, which is `production` on previews),
   `tracesSampleRate` is below 1.0 in production, and sourcemaps are uploaded, not public. Accept values the framework
   plugin sets by itself (`unlabelled-events`, `full-trace-sampling`, `missing-sourcemaps`) →
