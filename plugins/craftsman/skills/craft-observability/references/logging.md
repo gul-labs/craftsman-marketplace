@@ -264,13 +264,22 @@ that segment as here. Map it:
 ## Sample: pino-http mapping
 
 ```ts
-// safe-path.ts: list every route of this app whose path carries a token
+// safe-path.ts. TOKEN_PATH is your app's own list: name every route, webhook paths included, whose path
+// carries a secret. A route missing here is sent as it is.
 const TOKEN_PATH = /(\/(?:reset-password|verify-email|invite)\/)[^/]+/gi;
+// Backstop only: a JWT, or 40 or more characters that are all hex or mix cases and digits. Shorter tokens and
+// UUIDs are kept, because they look like ordinary ids.
+const LONG_RANDOM = /\/(?:[\da-f]{40,}|eyJ[\w-]{17,}|(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,})[^/]*/g;
+// Sentry describes a clicked element as `button[aria-label="Remove Ana"]`: keep the name, drop the text.
+const LABEL = /\[(aria-label|title|alt)="[\s\S]*?"\](?=\[|\]| > |$)/g;
 // The query and the fragment go too: some OAuth flows return tokens after the `#`.
-export const safePath = (url = '') => url.split(/[?#]/)[0].replace(TOKEN_PATH, '$1[Redacted]');
+export const safePath = (url = '') => url.split(/[?#]/)[0]
+  .replace(TOKEN_PATH, '$1[Redacted]').replace(LONG_RANDOM, '/[Redacted]');
 // The same for every URL or path inside an event or a span ("GET /invite/<token>" included).
 export function maskUrls<T>(value: T): T {
-  if (typeof value === 'string') return (/^([A-Z]+ )?(https?:\/)?\//.test(value) ? safePath(value) : value) as T;
+  if (typeof value === 'string') {
+    return (/^([A-Z]+ )?(https?:\/)?\//.test(value) ? safePath(value) : value.replace(LABEL, '[$1]')) as T;
+  }
   if (Array.isArray(value)) return value.map((v) => maskUrls(v)) as T;
   if (Object.prototype.toString.call(value) !== '[object Object]') return value;
   return Object.fromEntries(Object.entries(value as object).map(([k, v]) => [maskUrls(k), maskUrls(v)])) as T;

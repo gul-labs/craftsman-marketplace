@@ -168,11 +168,19 @@ read, and start only when it allows them. Starting first and stopping later has 
 
 ## Consent-gated init samples
 
+A recording keeps whatever the page shows, so masking is a backstop: the dependable control is not to record
+the routes and states that show or carry a secret.
+
 ```ts
 // @sentry/react 11: call onAnalyticsConsent from the consent handler and, for a stored "yes", at startup.
 // init sets replaysSessionSampleRate: 0 and replaysOnErrorSampleRate: 1.0, without the integration.
-const NO_REPLAY = /^\/(reset-password|verify-email|invite|sign-in|checkout)/; // your own sensitive routes
+// NO_REPLAY is your app's own list, like TOKEN_PATH in safe-path.ts: name every route that shows or carries
+// a secret. A route missing here is recorded.
+const NO_REPLAY = /^\/(reset-password|verify-email|invite|sign-in|checkout)/;
 const TOKEN_IN_URL = /[?&#](\w*token\w*|code|key)=/i; // a sign-in callback; no Replay hook sees the page URL
+// Links and labels can hold a token or a name. PostHog's replay then shows no images, and a stylesheet from
+// another origin may be missing.
+const HIDDEN_ATTRIBUTES = ['href', 'src', 'srcset', 'action', 'title', 'placeholder', 'aria-label', 'alt'];
 let consented = false;
 
 export function onAnalyticsConsent() {
@@ -196,7 +204,8 @@ export function onAnalyticsRefusal() {
 export function syncReplay(nextPath = location.pathname) {
   if (!consented) return;
   const replay = Sentry.getReplay();
-  if ([location.pathname, nextPath].some((p) => NO_REPLAY.test(p)) || TOKEN_IN_URL.test(location.href)) {
+  if ([location.pathname, nextPath].some((p) => NO_REPLAY.test(p) || safePath(p) !== p)
+    || TOKEN_IN_URL.test(location.href)) {
     void replay?.stop({ flush: false });
     posthog.stopSessionRecording();
     return;
@@ -207,7 +216,10 @@ export function syncReplay(nextPath = location.pathname) {
     maskAllText: true,
     maskAllInputs: true,
     blockAllMedia: true,
-    block: ['[data-private]'],
+    // Replay keeps `href` and `src` whatever maskAttributes says, so links and frames are blocked: they show
+    // as empty boxes of the same size.
+    block: ['[data-private]', 'a[href]', 'iframe'],
+    maskAttributes: HIDDEN_ATTRIBUTES,
     // Replay records console lines and request URLs by itself; beforeSend and beforeSendSpan never see them.
     beforeAddRecordingEvent: (event) => {
       const { payload } = event.data;
@@ -233,6 +245,7 @@ function startPostHog() {
     session_recording: {
       maskAllInputs: true,
       maskTextSelector: '*',
+      maskAttributeFn: (name, value) => (HIDDEN_ATTRIBUTES.includes(name) ? '*' : value),
       maskCapturedNetworkRequestFn: (req) => ({ ...req, name: safePath(req.name) }), // the page URL too
     },
     // Page URL, referrer and link targets are event properties: mask tokens in them, and drop queries.
