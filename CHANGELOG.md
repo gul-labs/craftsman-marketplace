@@ -61,23 +61,23 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
 ### Changed
 
 - All twelve existing skills are rewritten to be shorter, with tool versions and rules dated
-  December 2026. Size of each whole skill in bytes, before and after (1,461,251 to 1,005,818 in
-  all, 31% less):
+  December 2026. Size of each whole skill in bytes, before and after (1,461,251 to 1,028,169 in
+  all, 30% less):
 
   | Skill | Before | After |
   | --- | --- | --- |
-  | `craft-audit` | 173,486 | 116,340 |
-  | `craft-fix` | 34,602 | 28,405 |
-  | `craft-ux` | 255,790 | 135,153 |
-  | `craft-frontend` | 76,269 | 49,761 |
-  | `craft-backend` | 113,130 | 86,128 |
-  | `craft-db` | 199,079 | 160,492 |
-  | `craft-security` | 92,902 | 90,771 |
-  | `craft-infra` | 130,432 | 68,906 |
-  | `craft-observability` | 180,040 | 133,223 |
-  | `craft-testing` | 130,399 | 64,678 |
-  | `craft-lint` | 24,469 | 30,537 |
-  | `craft-ai` | 50,653 | 41,424 |
+  | `craft-audit` | 173,486 | 118,843 |
+  | `craft-fix` | 34,602 | 29,668 |
+  | `craft-ux` | 255,790 | 137,567 |
+  | `craft-frontend` | 76,269 | 49,883 |
+  | `craft-backend` | 113,130 | 87,944 |
+  | `craft-db` | 199,079 | 161,819 |
+  | `craft-security` | 92,902 | 92,597 |
+  | `craft-infra` | 130,432 | 71,789 |
+  | `craft-observability` | 180,040 | 138,427 |
+  | `craft-testing` | 130,399 | 66,168 |
+  | `craft-lint` | 24,469 | 31,040 |
+  | `craft-ai` | 50,653 | 42,424 |
 
 - Audit findings share one format, the domain skills share the same severity levels, and the rule
   is one finding per defect, with a named owner for each defect class that two skills could report.
@@ -236,7 +236,13 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
   was read, embeddings called training, a restrictive policy treated as granting access); and
   permission to run a project's scripts without first reading what they run. The development
   validators gained the checks the review showed they lacked, and the worked example lost two
-  findings the current skills would not write.
+  findings the current skills would not write. That reviewer read the branch three times; the third
+  time it was asked only for defects that could cause harm, and those were fixed too: a payment
+  example that described an order lock without coding it, tracing and analytics samples that sent a
+  reset token in a URL to the vendor, an infrastructure workflow that gave pull-request code cloud
+  credentials, a token gate and a test loop that could pass after a failure, and an age check that let
+  a missing birth date through. The skills now ask before running anything from code the user says
+  is not theirs.
 
 ### Removed
 
