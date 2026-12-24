@@ -205,13 +205,22 @@ app.post("/upload", (req, res, next) => single(req, res, (err?: any) => {
 ```
 
 ```ts
-// Fastify 5 (the test also holds on 4.29)
+// Fastify 5 (the recogniser also holds on 4.29). A route schema reports only its first failing field unless the
+// app is created with `ajv: { customOptions: { allErrors: true } }`; with it, all of them arrive here.
 app.setErrorHandler((err, _req, reply) => {
   let e: unknown = err;
-  const { code, statusCode = 0 } = err as { code?: unknown; statusCode?: number };
+  const { code, statusCode = 0, validation } = err as {
+    code?: unknown; statusCode?: number;
+    validation?: { instancePath: string; message?: string; params?: { missingProperty?: string } }[];
+  };
   const framework = (typeof code === "string" && code.startsWith("FST_")) || // FST_ERR_…, and @fastify/multipart's FST_REQ_…
     (err instanceof SyntaxError && statusCode === 400); // Fastify 4's JSON parser sets no code
-  if (framework && statusCode >= 400 && statusCode < 500)
+  if (code === "FST_ERR_VALIDATION" && validation) // a route schema refused the input: keep each failing field
+    e = new AppError(ErrorCode.VALIDATION_FAILED, "Request validation failed", 400, validation.map((v) => ({
+      field: [v.instancePath.slice(1).replace(/\/(\d+)(?=\/|$)/g, "[$1]").replace(/\//g, "."), v.params?.missingProperty].filter(Boolean).join("."),
+      message: v.message ?? "Invalid value",
+    })));
+  else if (framework && statusCode >= 400 && statusCode < 500)
     e = new AppError(ErrorCode.VALIDATION_FAILED, "Request refused", statusCode);
   const r = handleError(e);
   return reply.status(r.status).send(r.body);

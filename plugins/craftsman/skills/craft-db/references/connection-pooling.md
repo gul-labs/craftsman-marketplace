@@ -249,9 +249,12 @@ finding. Other projects can use their ORM's transaction function and need this o
 must have a deadline for the whole operation or an honest answer about an uncertain COMMIT.
 
 One exception for those other projects: Drizzle's `db.transaction` on a `pg` pool that sets `query_timeout`.
-When that client-side limit fires, `pg` drops the queued `ROLLBACK` and Drizzle hands the connection back
-still inside the transaction. The next request's writes on it report success and are lost when the
-connection closes (tested on drizzle-orm 0.45, pg 8.23). Check the client out and destroy it on failure:
+When a statement inside the transaction outlasts that client-side limit, `pg` drops the queued `ROLLBACK`
+and Drizzle hands the connection back still inside the transaction. The next request's writes on it report
+success and are lost when the connection closes (tested on drizzle-orm 0.45, pg 8.23). When `BEGIN` itself
+times out, Drizzle never releases the client, and a pool of one stays dead until restart. Check the client
+out and destroy it on failure, which covers both. It does not tell you what a `COMMIT` that timed out did:
+the write may be saved, so read the record before retrying (the helper below reports that case as unknown).
 
 ```ts
 // node-postgres + Drizzle 0.45, for a pool that sets query_timeout and does not use the helper below
