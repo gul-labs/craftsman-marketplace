@@ -58,6 +58,7 @@ findings.
   master-tracker.md      # climb sequence, grades, status of each audit
   worker-brief.md        # delegated runs only: the brief every worker reads, copied from this skill
   findings-format.md     # delegated runs only: the format section, copied from this file
+  rerun-brief.md         # delegated re-runs only: what each worker is told about the earlier findings
   audits/
     <scope>/             # `root`, `apps/web`, `packages/ui`
       <domain>/          # one folder per applicable domain: ux, backend, compliance, ...
