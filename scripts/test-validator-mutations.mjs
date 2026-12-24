@@ -53,6 +53,8 @@ const LINE = {
   "tab for space": (l) => l.replace(" ", "\t"),
   "tabs for spaces": (l) => l.replaceAll(" ", "\t"),
   "trailing spaces": (l) => `${l}   `,
+  "wrapped at the first space": (l) => l.replace(/(?<=\S) /, "\n"),
+  "wrapped at the last space": (l) => l.replace(/ (?=\S+$)/, "\n"),
   "doubled, space": (l) => `${l} ${l}`,
   "doubled, <br>": (l) => `${l}<br>${l}`,
   "<span> around": (l) => `<span>${l}</span>`,
@@ -99,6 +101,13 @@ const labelForms = (label, value) => [
   ...SHAPES.flatMap((shape) => MARKS.map((mark) => shape(label, mark, value))),
   `**${label.toLowerCase()}:** ${value}`, `${label.replace("-", "_")} = ${value}`,
 ];
+// A reserved word wrapped onto the next line at each place inside it, over three lines, and over a blank one.
+const RESERVED = ["Confidence", "Deployment-state", "Fix-attempt", "Last-checked", "Fingerprint"];
+const WRAPPED = RESERVED.flatMap((word) => [
+  ...Array.from({ length: word.length - 1 }, (_, i) => `${word.slice(0, i + 1)}\n${word.slice(i + 1)}`),
+  `${word.slice(0, 3)}\n${word.slice(3, 6)}\n${word.slice(6)}`,
+  `${word.slice(0, 4)}\n\n${word.slice(4)}`,
+]);
 const GRADING_FORMS = [...labelForms("Deployment-state", "pending (x)"), ...labelForms("Confidence", "unverified-from-repo")];
 
 // A second statement put on the same line, which no rewrite of a good workspace may get away with.
@@ -134,6 +143,13 @@ function* appended(line, section, file, deep) {
   }
   // The same on a line of its own.
   for (const [what, added] of spaced) if (what === "label" && !added.startsWith("<!--")) yield { name: "label in another form on its own line", text: `${line}\n${added}` };
+  if (spaced.some(([what]) => what === "label")) {
+    for (const word of WRAPPED) {
+      yield { name: "label word wrapped on its own lines", text: `${line}\n**${word}:** pending (x)` };
+      yield { name: "label word wrapped after other text", text: `${line} ${word}: pending (x)` };
+    }
+    yield { name: "label word wrapped in a comment", text: `${line}\n<!-- ${WRAPPED[0]}: x -->` };
+  }
   // And inside a comment, where no reader sees it.
   if (spaced.some(([what]) => what === "label")) {
     for (const form of GRADING_FORMS) yield { name: "label in another form in a comment", text: `${line}\n<!-- ${form} -->` };

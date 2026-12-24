@@ -171,7 +171,9 @@ function readRecord(workspace, name) {
     if (!/^\s*\|/.test(line) && (divider || line.replace(/`[^`]*`|\\\|/g, "").split("|").length > 2)) {
       fail(`${name}: this table row does not start with "|": ${line.trim()}`);
     }
-    if (joinsHeading(line)) fail(`${name}: a section heading starts its own line: ${line.trim()}`);
+    // A heading broken over two lines names nothing that is read.
+    if (headingOf(line) && !/\p{L}/u.test(headingOf(line).title)) fail(`${name}: this heading has no words: ${line.trim()}`);
+    if (joinsHeading(/#\s*$/.test(line) ? `${line} ${lines[i + 1] ?? ""}` : line)) fail(`${name}: a section heading starts its own line: ${line.trim()}`);
     // Such a heading ends no section and starts none, so what is under it joins the section above.
     if (/^(?: {4,}| *(?:(?:>|(?:[-*+]|\d+[.)]) ) *)+)#{1,6} /.test(line)) fail(`${name}: this heading is listed, quoted or indented: ${line.trim()}`);
     if (/^ {0,3}(=+|-+) *$/.test(line) && /^(?!\s*\|)\s*\S/.test(lines[i - 1] ?? "")) {

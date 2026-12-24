@@ -12,8 +12,8 @@
 //
 // Labels. A label that starts a line has a space or nothing after it. The words confidence, deployment
 // state, fix attempt, last checked and fingerprint are reserved: outside fenced code and code spans, what
-// follows the label, or a whole line without one, must not spell them in its letters and digits, comments
-// included. So "**Technical:** the fix attempt failed" fails, as intended: write it another way or quote
+// follows the label must not spell them in its letters and digits, up to the next label, line breaks and
+// blank lines removed, comments included. So "**Technical:** the fix attempt failed" fails, as intended: write it another way or quote
 // it in code. Technical, Fix and What breaks are ordinary words: elsewhere they fail only when written as
 // a label, emphasised with a colon.
 //
@@ -301,21 +301,43 @@ const unquoted = (line) =>
   line.replace(/(`+)((?:(?!\1)[^\n])+)\1/g, (span, ticks, inside) => (GUARDED_WORDS.includes(lettersOf(inside)) ? inside : " "));
 
 // Fenced code is a quotation too. A closing fence carries no text, and backticks after an opening one
-// make it a code span, not a fence.
+// make it a code span, not a fence. Its lines are marked, so that nothing is read across it.
+const FENCED = "\u0000";
 const withoutFences = (text) =>
-  text.replace(/^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})[\s\S]*?^ {0,3}\1[`~]* *$/gm, (found) => found.replace(/[^\n]/g, ""));
+  text.replace(/^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})[\s\S]*?^ {0,3}\1[`~]* *$/gm, (found) => found.replace(/[^\n]+/g, FENCED));
 
 // Technical, Fix and What breaks are ordinary words, so only the emphasised, punctuated form is a label.
 const COMMON_LABEL_RE = /(?<![\p{L}\p{N}])(?:\*\*|__|\*|_)\s*(?:what breaks[^:*_]*|technical|fix|severity|status)\s*(?:\*\*|__|\*|_)?\s*:/iu;
 
+const prefixOf = (line) => CANONICAL_LABELS.find((label) => line.startsWith(label));
+
+// The lines that hold a reserved word outside its label. The text from one label to the next is read as
+// one line, so that a word split over lines, blank ones included, is still found.
+function reservedWordLines(lines) {
+  const runs = [[]];
+  lines.forEach((line, i) => {
+    if (line === FENCED) return runs.push([]);
+    const prefix = prefixOf(line);
+    if (prefix) runs.push([]);
+    runs.at(-1).push({ i, text: unquoted(prefix ? line.slice(prefix.length) : line) });
+  });
+  return runs.flatMap((run) => {
+    const holds = (from, to) => holdsGuardedWord(run.slice(from, to).map((part) => part.text).join("\n"));
+    if (!holds(0, run.length)) return [];
+    // The line the first such word starts on.
+    let to = 1;
+    while (!holds(0, to)) to++;
+    let from = to - 1;
+    while (!holds(from, to)) from--;
+    return [run[from].i];
+  });
+}
+
 // Whether a line holds a label other than the one it starts with, written as the format writes it.
 function hasStrayLabel(line) {
-  // The label that starts the line is set aside; what follows it, or the whole line, holds no such word.
-  const prefix = CANONICAL_LABELS.find((label) => line.startsWith(label));
-  const after = prefix ? line.slice(prefix.length) : line;
   // "**Fix:**-attempt" would otherwise pass as the Fix label and a word of its own.
-  if (prefix && after && !after.startsWith(" ")) return true;
-  if (holdsGuardedWord(unquoted(after))) return true;
+  const prefix = prefixOf(line);
+  if (prefix && line.length > prefix.length && line[prefix.length] !== " ") return true;
   const own = CANONICAL_LABELS.find((label) => lineStartsWithLabel(line, label));
   const rest = own ? line.trimStart().slice(own.length) : unwrapMarkdownContainers(line);
   return COMMON_LABEL_RE.test(asShown(rest).replace(/`[^`]*`/g, "``"));
@@ -326,7 +348,6 @@ function hasStrayLabel(line) {
 function holdsRecord(line) {
   const shown = unwrapMarkdownContainers(line);
   return (
-    holdsGuardedWord(shown) ||
     CANONICAL_LABELS.some((label) => shown.startsWith(label)) ||
     COMMON_LABEL_RE.test(asShown(shown)) ||
     /· *severity\b/i.test(shown) ||
@@ -578,7 +599,9 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
 
   // Taking a comment out must not be how a finding or a field leaves the record.
   for (const found of raw.matchAll(CODE_OR_COMMENT)) {
-    if (found[0].startsWith("<!--") && found[0].replace(/^<!--|-->$/g, "").split("\n").some(holdsRecord)) {
+    if (!found[0].startsWith("<!--")) continue;
+    const held = found[0].replace(/^<!--|-->$/g, "");
+    if (holdsGuardedWord(held) || held.split("\n").some(holdsRecord)) {
       addError(lineNumberAt(raw, found.index) - 1, "a comment holds a finding or a label, which no reader sees");
     }
   }
@@ -594,9 +617,9 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
   for (const i of preambleErrors(lines, blocks[0]?.headingLineIdx ?? lines.length)) {
     addError(i, `unrecognized text before the first "## " finding heading: ${lines[i].trim()}`);
   }
-  withoutFences(content).split("\n").forEach((line, i) => {
-    if (hasStrayLabel(line)) addError(i, `a label is written as the format shows, at the start of its own line: ${line.trim()}`);
-  });
+  const outsideCode = withoutFences(content).split("\n");
+  const stray = new Set([...reservedWordLines(outsideCode), ...outsideCode.flatMap((line, i) => (hasStrayLabel(line) ? [i] : []))]);
+  for (const i of stray) addError(i, `a label is written as the format shows, at the start of its own line: ${lines[i].trim()}`);
   for (const i of rawHtmlLines(content)) addError(i, `raw HTML outside a code span: ${lines[i].trim()}`);
 
   // check 5: header stamp, on every file (staleness on a re-run is measured from it)
