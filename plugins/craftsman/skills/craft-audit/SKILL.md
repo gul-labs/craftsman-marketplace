@@ -57,7 +57,8 @@ Chat gets the short version: the overall grade, what holds it there, and the fir
 taking over a workspace another run has claimed; reading repos or folders outside this project;
 deleting or overwriting an existing `.craftsman/`. **No need to ask** to read or search the project,
 run `git fetch`, write inside `.craftsman/`, add the ignore line, or run the project's own lint,
-typecheck and test scripts.
+typecheck and test scripts after reading what they run. Ask before one that resets data, deploys or
+calls a paid or external service.
 
 A missing tool, a failed command or an absent file does not stop the audit. Work around it, record
 what could not be checked, and continue.
@@ -127,9 +128,9 @@ answers, confirm by search any claim that something is missing before you accept
 goes to that worker with the other follow-ups (`references/delegation.md`, "When a worker returns"). A
 domain the review adds gets its worker then, and a finding an earlier worker wrote for a defect that
 domain owns is merged into the owner's in step 7 (`references/prioritization.md`, "Merging
-duplicates"), so each defect still has one finding; one it removes is marked N-A and its findings are dropped;
-either way update the tracker rows. Only a misidentified stack restarts the
-workers. Where the session prompts for each subagent call, wait for the review first: it is cheaper than
+duplicates"), so each defect still has one finding; one it removes is marked N-A and its audit folder
+moves to `history/`, so its findings are not counted; either way update the tracker rows. Only a
+misidentified stack restarts the workers. Where the session prompts for each subagent call, wait for the review first: it is cheaper than
 approving workers twice.
 
 **6. Run the domain audits.** → `references/delegation.md`

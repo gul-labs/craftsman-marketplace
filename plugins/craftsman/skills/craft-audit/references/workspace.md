@@ -39,8 +39,9 @@ the findings committed, that is their choice. Offer it, but default to ignored.
 claim it before they write and both respect it, because two writers would overwrite each other's
 findings.
 
-- **Contents:** the skill name, date, time, a session label and the current step. Refresh it at the
-  start of each step.
+- **Contents:** the skill name, date, time, a session label unique to this run and the current step.
+  Refresh it at the start of each step, reading it first: if the label is not yours, another run has
+  taken over, so stop and tell the user.
 - **If it already exists:** tell the user what it says and ask before going on. If it has not been
   touched for more than an hour it is probably left over from a run that died. Say so when you ask.
 - **Taking over** means the earlier run is abandoned. Replace its marker with your own. It never
@@ -67,7 +68,7 @@ findings.
         remediation-reviews.md  # created when a re-run first reviews a fix
         evidence/        # optional: raw output a finding relies on, such as a resolved lint config
   history/
-    <date-time>/<scope>/<domain>/  # copies taken before a re-run writes (see rerun.md)
+    <date-time>/<scope>/<domain>/  # copies taken before a re-run writes, and archived audits (see rerun.md)
 ```
 
 `history/` stays outside `audits/` because the findings gate reads every `findings.md` under
@@ -163,6 +164,9 @@ reports what they found:
 - **Fine:** set `wontfix (confirmed outside the repo <date>: <what was seen>)`.
 - **Not fine:** change Confidence to `verified`, say in Technical who confirmed it and when, and
   re-judge the severity. It then counts like any other finding.
+- **A finding that lists several settings** (`unconfirmed-dashboard-settings`, `human-checks`): note
+  each answer in Technical. A setting that is not fine becomes a finding of its own. The listing
+  finding becomes `wontfix` only when every setting in it is confirmed.
 
 **Deployment-state** (optional) is for a finding whose fix counts only once it is live: a migration to
 apply, a flag to switch on, a staged rollout. Values: `active`, `not-applicable`,
@@ -172,7 +176,7 @@ lets the finding become `fixed`.
 **Fix-attempt** (optional, repeatable) is written by `craft-fix`, or by any session that implements a
 fix: `<YYYY-MM-DD> · <identity> · <what changed>`. The identity is the short SHA of the commit that
 holds the fix, or `working-tree` if it is not committed. It is a claim, not a verification: status
-stays `open`, Last-checked is untouched, and grades ignore it. Keep every line as repair history. If a
+stays as it was (`open` or `regressed`), Last-checked is untouched, and grades ignore it. Keep every line as repair history. If a
 re-run sees the defect again, it adds ` · did not hold (<YYYY-MM-DD>)` to the latest Fix-attempt line
 that has no suffix.
 

@@ -29,7 +29,11 @@ the finding stays `open`. Otherwise the user is told a hole is closed when nobod
 2. **Take a copy before writing.** Copy each `findings.md` and `remediation-reviews.md` you are about
    to update to `.craftsman/history/<YYYY-MM-DD-HHMM>/<scope>/<domain>/`. The workspace is git-ignored,
    so this copy is the only way back if a rewrite loses findings.
-3. Check for fix attempts that are due (below).
+3. **Files from an older version** may say `driven by <domain>-craft` in the `Generated` line, and the
+   comment under it may have an extra word before `coverage:`. Both are valid. After the copy, change
+   them to `driven by craft-<domain>` and `<!-- coverage: … -->` and leave the rest of those lines
+   alone, so that an area only partly checked still reads ❔ Incomplete.
+4. Check for fix attempts that are due (below).
 
 ## Part 1: what is stale
 
@@ -54,7 +58,7 @@ Comparing commits alone would miss a fix that was never committed.
 | Equal, clean tree, and the last run's tree was clean | nothing | Trust it. |
 | Equal, uncommitted changes now or in the last run | those files | Treat them as the changed set and re-run the domains they touch. |
 | Ancestor | nothing in this scope | Keep it. Note "N commits behind, unchanged". |
-| Ancestor | code in this scope | Re-run the domains it touches. Keep discovery if the stack is the same. |
+| Ancestor | code in this scope | Re-run the domains it touches. Keep discovery if the stack is the same, but check the changed files against the N-A and partial rows of `applicability.md`: code alone can bring a domain in (a direct call to a model API, a first form or upload). |
 | Ancestor | dependencies, framework or deploy config, config schema, CI | Regenerate `discovery.md` and `applicability.md` first, then re-run. |
 | Commit is gone, or not an ancestor (rebase, other branch, shallow clone) | unknown | Re-discover and re-run every applicable pair, still comparing with the earlier findings. |
 | `none (no git)` | unknown | Compare file modification dates with the stamp date. If unsure, re-run every applicable pair. Always compare findings by fingerprint. |
@@ -94,6 +98,9 @@ in code that changed since its Last-checked.
    | No Fix-attempt, but the code changed | `<last-checked>..HEAD`; record `none — unrecorded remediation` |
    | No usable diff range (no git, shallow clone, `<last-checked>` gone) | nothing can clear it: record `pending` and what history would be needed |
 
+   A commit range leaves out uncommitted work. In every row, also review the staged, unstaged and
+   untracked changes to the code concerned.
+
    Current code alone cannot show what a change broke (a missing backfill, say), so a review without
    its range stays `pending`, as does one whose code or needed evidence could not be read.
 2. **Follow it outward.** Name the property the finding was about, then trace the callers and other
@@ -104,10 +111,11 @@ in code that changed since its Last-checked.
    uniqueness, deletes and retries; consent and deletion of personal data. Load the domain skill that
    owns the area for that judgement. Check the unhappy paths too: denied, duplicate, expired, invalid,
    rolled back. Read the tests the fix changed, and run them or the project's relevant gate where you
-   can. A migration also needs forward application (on a disposable database), its effect on existing
-   data, and its rollback or compatibility shown; evidence you cannot get, such as a production step,
-   leaves the review `pending`. So does a
-   🔴 fix to access control, money or deletion with no repeatable test, whatever a manual check showed.
+   can, after reading what the script runs (`SKILL.md`, "Boundaries", says when to ask). A migration
+   also needs forward application (on a disposable database), its effect on existing data, and its
+   rollback or compatibility shown; evidence you cannot get, such as a production step, leaves the
+   review `pending`. So does a 🔴 fix to access control, money or deletion with no repeatable
+   test, whatever a manual check showed.
 4. **Record it** in `remediation-reviews.md` (template in `workspace.md`). If the change caused another
    problem, write that as a finding before closing anything.
 
@@ -136,6 +144,10 @@ any Deployment-state is `active` or `not-applicable`.
    | `wontfix (reason)` | yes | unchanged; mention it in the delta |
    | `wontfix (reason)` | no | unchanged; note "no longer observed" in the delta |
    | none | yes | `open`, with the next free number |
+
+   One exception: a `wontfix` finding that lists several settings (`unconfirmed-dashboard-settings`,
+   `human-checks`) goes back to `open` when you find a setting it does not list. Add the setting, and
+   move the old reason into Technical so that what was confirmed stays confirmed.
 
    Every existing finding keeps its ID.
 4. Update Last-checked on each finding you re-checked, and on no others. One whose required review is
@@ -192,8 +204,10 @@ ones first, 🔴 before the rest. A due date prompts a check. It says nothing ab
   gets the next number.
 - **A domain now applies that did not before,** or a pair has a plan but no findings file: treat it as
   a first run and report it as "first audited", not as new defects.
-- **A scope appears or disappears.** A new app is a first run. For a deleted one, keep the folder and
-  mark it `archived` in the tracker.
+- **A scope appears or disappears.** A new app is a first run. For a deleted one, or a domain that no
+  longer applies, move its folder from `audits/` to `history/<YYYY-MM-DD-HHMM>/`, so that its findings
+  are kept but not counted, ranked or graded, and write `N-A (archived)` under Applies in its tracker
+  rows. Do the same for one an earlier run marked archived and left under `audits/`.
 - **An audit that stopped halfway.** Update only the findings it reached. Keep the old `Generated`
   line, and add a comment under it: `<!-- coverage: checked routes A–E; F–H not reached -->`. If there
   was no earlier audit, stamp the file and add the same comment. Report the remainder as not

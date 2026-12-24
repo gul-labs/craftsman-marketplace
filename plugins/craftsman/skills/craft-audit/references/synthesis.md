@@ -19,14 +19,15 @@ not match or says anything else, the finding stays as it was.
 ## b. Collect
 
 Pool all findings with their scope, domain, severity, status, confidence and cited evidence. One
-command lists every finding with what merging and ranking need:
+command lists every finding with what merging and ranking need, wrapped lines included:
 
 ```
-grep -rnE '^## |^\*\*(What breaks|Fingerprint|Confidence)' .craftsman/audits --include=findings.md
+find .craftsman/audits -name findings.md -exec awk 'FNR==1{print "== " FILENAME; p=0} /^## |^\*\*/{p=0} /^## |^\*\*(What breaks|Technical|Fingerprint|Confidence)/{p=1} p' {} +
 ```
 
-Work from that list. Open a findings file only to compare two merge candidates or to quote a finding
-in the report: reading every file again costs time and adds nothing the list lacks. For a very large
+Work from that list (run it per scope if the output is cut off). Open a findings file only to compare
+the fixes of two merge candidates or to quote a finding in the report: reading every file again costs
+time and adds nothing else. For a very large
 audit the pooling can go to one subagent that returns the merge candidates and a ranked list. You
 check its decisions and write the results.
 

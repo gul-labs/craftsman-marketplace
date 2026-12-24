@@ -40,7 +40,9 @@ Do:
    "<!-- coverage: checked …; not reached … -->" under its "> Generated" line.
 
 Limits: write only inside your own audits/SCOPE/DOMAIN/ folder. Do not install packages, run
-migrations or contact production. Do not open .env files, and never write a secret's value anywhere.
+migrations or contact production. Run a project script only after reading what it runs, and skip one
+that resets data, deploys or calls a paid or external service (list it under "Skipped checks"). Do not
+open .env files, and never write a secret's value anywhere.
 The limits in the message that sent you here apply as well.
 
 Done means: every checklist item is ticked or has a skip reason, and both files are on disk. Reply with:

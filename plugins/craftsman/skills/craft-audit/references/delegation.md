@@ -91,8 +91,9 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
    time and there is one round: a follow-up answer cannot open another. Do not wait for them. Go
    straight on to stages a and b of step 7 (`synthesis.md`) for every file on disk and look for the
    merge candidates. An answer can only change its own domain's `findings.md` and `plan.md`: when it arrives, run
-   the gate on that findings file again and add what is new to the pool, without starting over. Write `dedup-map.md`
-   and the tracker when the last answer is in.
+   the gate on that findings file again and replace that domain's findings in the pool with what the file
+   now says (a severity, a confidence or a citation may have changed under the same ID), without
+   starting over. Write `dedup-map.md` and the tracker when the last answer is in.
 
 **If a worker could not write files,** have it reply with the complete contents of each file in one
 fenced block, save that text exactly, and run the gate. If the text arrives damaged (`&gt;` for `>`,

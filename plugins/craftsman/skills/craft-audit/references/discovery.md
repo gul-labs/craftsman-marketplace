@@ -63,7 +63,8 @@ Read in this order and stop when the picture is clear. Skip what the stack does 
 
 - **JavaScript or TypeScript manifest and lockfile:** `package.json` (dependencies, scripts,
   workspaces) and `pnpm-lock.yaml`, `package-lock.json`, `yarn.lock` or `bun.lock` (older Bun
-  projects: `bun.lockb`). More than one lockfile is a finding: ask which package manager is real.
+  projects: `bun.lockb`). More than one for the same install is a finding: ask which package manager
+  is real. Apps in one repo that are installed separately each have their own, and that is fine.
 - **Python:** `pyproject.toml`, `requirements*.txt`, `uv.lock` or `poetry.lock`, the app entry
   (`main.py`, `app/main.py`), `alembic/versions/`, the pytest config, and `templates/` for pages
   rendered on the server.
