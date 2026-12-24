@@ -193,7 +193,7 @@ under an hour to run, not seconds, because reading a whole project properly take
    take longer. It checkpoints to disk as it goes, so you can walk away and resume later instead of
    losing progress.
 4. **Act on the results.** Once you have a climb sequence, say "fix the findings" (or name one, e.g.
-   "fix SEC-003") to invoke `craft-fix`. It re-verifies each pick against current code, gets your
+   "fix SEC-001") to invoke `craft-fix`. It re-verifies each pick against current code, gets your
    sign-off, and executes a scoped batch. It never marks anything `fixed` itself; only a
    `craft-audit` re-run's re-observation of the finding does that.
 
@@ -209,16 +209,18 @@ than installing) audited in the ten domains that apply to it (`craft-ai` does no
 | 1 | root-SEC-001 | Anyone logged in can open another company's invoice by changing the URL number | 🔴 | open |
 | 2 | root-BE-002 | Anyone can create invoices without logging in | 🔴 | open |
 | 3 | root-SEC-005 | The web framework release has known holes, one of which lets a stranger run code on the server | 🔴 | open |
-| 4 | root-SEC-002 | The database does not keep companies apart, so the app's public key can reach their invoices | 🔴 | open |
-| 5 | root-TEST-002 | Nothing would notice if the invoice leak (row 1) came back | 🟡 | open |
+| 4 | root-SEC-002 | The database does not keep companies apart, so the app's public key may reach their invoices | 🔴 | open |
+| 5 | root-TEST-002 | No test checks that one company cannot reach another's invoices | 🟡 | open |
 
 ## Readiness (derived, never hand-set)
 | Grade | Means | Rule |
 | ----- | ----- | ---- |
-| 🔴 Blocked | not production-ready | ≥1 open/regressed 🔴 |
-| 🟡 At risk | usable, has holes | no open 🔴, ≥1 open 🟡 |
-| ⚪ Unconfirmed | a check only a person can make is still open | no open 🔴 or 🟡, ≥1 open 🔴 or 🟡 human check |
-| 🟢 Solid | production-grade for this surface | none of the above |
+| 🔴 Blocked | not ready for real users | at least one open eligible 🔴 |
+| 🟡 At risk | usable, with holes | no open eligible 🔴, at least one open eligible 🟡 |
+| ⚪ Unconfirmed | nothing bad found, but a check only a person can make is still open | no open eligible 🔴 or 🟡, at least one open `unverified-from-repo` finding rated 🔴 or 🟡 |
+| 🟢 Solid | production-grade for this surface | none of the above: only 🟢 open, or nothing |
+
+"Open" means `open` or `regressed`. "Eligible" means not marked `unverified-from-repo`.
 
 **Overall readiness: 🔴 Blocked.** Four critical findings across `root` security and backend
 prevent shipment. Closing them moves the project to 🟡 At risk.
@@ -251,7 +253,7 @@ vibe-coder default stack.
 | `craft-lint` | Whether your code-quality checks catch mistakes before they ship, versus rules that are outdated, too loose, or ignored so often they've stopped meaning anything. | "standardize linting" |
 | `craft-ai` | If your app calls an AI model: whether someone could trick it into doing something it shouldn't, whether your bill could spike without warning, and whether private user data reaches the model unnecessarily. | "is my chatbot secure" |
 | `craft-compliance` | What in your code gets small apps demand letters, blocked email or rejected apps: trackers before consent, marketing email and texts, subscription and checkout claims, what your privacy policy and terms say against what the code does, children's and sensitive data, user uploads and shipped assets, AI disclosure and accessibility. It only flags a rule that reaches your product, and leaves the decision to you or a lawyer. Not legal advice. | "can I get sued for this" |
-| `craft-fix` | Once you have a list of what to fix, this does the fixing: re-checks each item is still real, asks you to approve before touching anything, and can never mark its own work done. Only a fresh audit confirms something is actually fixed. | "fix the findings" / "fix SEC-003" |
+| `craft-fix` | Once you have a list of what to fix, this does the fixing: re-checks each item is still real, asks you to approve before touching anything, and can never mark its own work done. Only a fresh audit confirms something is actually fixed. | "fix the findings" / "fix SEC-001" |
 
 See each skill's `SKILL.md` under `plugins/craftsman/skills/<name>/` for its full trigger description and
 `references/` for the method behind it.

@@ -15,4 +15,4 @@
 | testing | applies | server-routes, `app/api/` | all | Auth and money paths worth protecting; no tests today |
 | lint | applies | `tsconfig.json`, `.eslintrc.json` | all | TypeScript and React code |
 | ai | N-A | none | none | No model SDK, no model API calls |
-| compliance | applies | server-routes, `lib/auth.ts`, `app/api/invoices/route.ts:34` | terms, privacy, data requests, accessibility exposure and human checks run; tracker, messaging, billing, content, children and AI items skipped | Accounts, customers' personal data and outgoing email |
+| compliance | applies | server-routes, `lib/auth.ts`, `app/api/invoices/route.ts:34` | terms, privacy, data requests, remote fonts, accessibility exposure and human checks run; tracker, messaging, billing, content, children and AI items skipped | Accounts, customers' personal data and outgoing email |

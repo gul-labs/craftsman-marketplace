@@ -43,7 +43,8 @@ Evidence: `next.config.mjs`, `app/` directory, `app/api/invoices/[id]/route.ts`,
 - Email, SMS, billing, uploads, signup: invoice emails (`app/api/invoices/route.ts:34`); signup through
   Supabase Auth (`lib/auth.ts`). No SMS, billing or upload code found.
 - Legal pages, trackers, consent tooling: none found. No privacy or terms route under `app/`, and no
-  analytics, ad, replay or chat dependency in `package.json`.
+  analytics, ad, replay or chat dependency in `package.json`. No font or script is loaded from another
+  company.
 
 ## Scopes
 - `root` — `.` — single full-stack app — the whole product

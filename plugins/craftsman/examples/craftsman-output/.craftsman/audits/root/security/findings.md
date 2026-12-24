@@ -14,12 +14,14 @@ authZ). The handler fetches by id with no tenant scoping. `app/api/invoices/[id]
 
 ## root-SEC-002 · severity 🔴 · status open
 **What breaks (plain language):** Supabase can serve tables straight to anyone holding the app's public
-key, which is meant to sit in the browser. With row-level security off, that route skips every check in
-your code, so one company's invoices can be read or changed from outside.
+key, which is meant to sit in the browser. Row-level security is off on your invoice and customer
+tables, so if that key has been given access to them, which the code cannot show, one company's
+invoices can be read or changed from outside, skipping every check in your code.
 **Technical:** No row-level security on `invoices` / `customers`: `supabase/migrations/0001_init.sql`
 creates both in `public` and never enables it, and no later migration does. The route handlers use
-their own connection (`lib/db.ts:3`), but the data API is a second path. Which roles hold grants
-depends on project settings the repo does not show.
+their own connection (`lib/db.ts:3`), but the data API is a second path. The missing row-level
+security is seen in the migration; the outside access is inferred, because which roles hold grants on
+these tables depends on project settings the repo does not show.
 **Fix:** Enable row-level security and add owner policies in the same migration, then try it as two
 users on a test project. Keep the owner filter in the handlers (`root-SEC-001`), because the server's
 own connection may not be subject to the policies. See craft-security → `authz.md`; the SQL method is
@@ -28,16 +30,14 @@ in craft-db → `access-patterns.md`.
 **Last-checked:** 2026-12-14 · a1bec8f
 **Confidence:** inferred
 
-## root-SEC-003 · severity 🟡 · status open
-**What breaks (plain language):** The server trusts whatever the browser sends. A malformed or hostile
-request body can write bad data or crash the handler — there's no gate at the door.
-**Technical:** No schema validation on request bodies; `POST /api/invoices` reads `await req.json()`
-and uses fields directly. `app/api/invoices/route.ts:14`. No `zod`/`valibot` in `package.json`.
-**Fix:** Validate every request body with a schema at the boundary; reject on parse failure. See
-craft-security → `input-output.md` and craft-backend → `validation.md`.
+## root-SEC-003 · severity 🟡 · status fixed (merged into root-BE-004)
+**What breaks (plain language):** The server trusts whatever the browser sends. The gap is still there;
+it is tracked as `root-BE-004`.
+**Technical:** No schema validation on request bodies (`app/api/invoices/route.ts:14`). Request input
+not parsed by a schema is backend's finding when that domain is in the run, so this record moved.
+**Fix:** Tracked in `root-BE-004`. See craft-backend → `validation.md`.
 **Fingerprint:** `scope=root · domain=security · class=missing-input-validation · resource=POST /api/invoices`
 **Last-checked:** 2026-12-14 · a1bec8f
-**Fix-attempt:** 2026-12-16 · c3f0a2d · added a Zod schema for the request body
 
 ## root-SEC-004 · severity 🟢 · status open
 **What breaks (plain language):** The code cannot show that the database admin key stays out of the
@@ -54,13 +54,13 @@ server-only. See craft-security → `secrets.md`.
 
 ## root-SEC-005 · severity 🔴 · status open
 **What breaks (plain language):** The web framework your app runs on is an old release with published
-security holes, and attackers scan for these. A stranger can use them to skip checks that run before a
-request reaches your code, or to run their own code on your server without logging in.
-**Technical:** `package-lock.json` installs `next` 15.2.1. That is older than the 15.2.3 fix for
-CVE-2025-29927, where a crafted request header skips Next.js middleware and any access check done
-there. It is also older than the fixes for later advisories, among them remote code execution without a
-login in React Server Components, which App Router apps like this one use. Vendor list:
-`https://github.com/vercel/next.js/security/advisories`.
+security holes, and attackers scan for these. A stranger can use one of them to run their own code on
+your server without logging in.
+**Technical:** `package-lock.json` installs `next` 15.2.1. That is older than the fixes for published
+advisories, among them remote code execution without a login in React Server Components, which App
+Router apps like this one use (CVE-2025-66478, fixed for this line in 15.2.6). The older middleware
+bypass, CVE-2025-29927, is not counted here: deployments on Vercel were not affected by it. Vendor
+list: `https://github.com/vercel/next.js/security/advisories`.
 **Fix:** Upgrade to the current patched release of the 15.x line and re-run the advisory check, then
 redeploy: the running build stays exposed until then. See craft-security → `supply-chain.md`.
 **Fingerprint:** `scope=root · domain=security · class=vulnerable-framework-version · resource=package-lock.json`

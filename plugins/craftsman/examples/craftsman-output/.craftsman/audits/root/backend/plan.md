@@ -10,7 +10,7 @@ side-effect (email) inline. Steps sourced from craft-backend's `## Audit checkli
 - [x] Map conventions — framework, validation (none), error envelope (none), auth helper → SKILL.md operating principle
 - [x] Auth boundary rejects before handler body; tenant/principal from shared helper → `references/auth.md`
 - [x] craft-security authz audit covers this scope's endpoints (do not re-audit authz here) → craft-security `authz.md`
-- [x] Every external input schema-validated at the edge → `references/validation.md`
+- [x] Every external input schema-validated at the edge → root-BE-004 → `references/validation.md`
 - [x] Handlers thin — no inline DB/business logic in route files → `references/api-design.md`
 - [x] Error contract — one typed envelope, global mapping, no stack leaks → `references/error-contract.md`
 - [x] Side-effects ordered and safe — after commit, idempotent or documented → `references/side-effects.md`

@@ -37,3 +37,14 @@ idempotency key, outbox, or "sent" row. No job queue; failure is only `console.e
 invoice insert; send from a worker/retry path. See craft-backend → `side-effects.md`.
 **Fingerprint:** `scope=root · domain=backend · class=side-effect-no-idempotency · resource=POST /api/invoices`
 **Last-checked:** 2026-12-14 · a1bec8f
+
+## root-BE-004 · severity 🟡 · status open
+**What breaks (plain language):** The server trusts whatever the browser sends. A malformed or hostile
+request body can write bad data or crash the handler: there is no gate at the door.
+**Technical:** No schema validation on request bodies; `POST /api/invoices` reads `await req.json()`
+and uses fields directly. `app/api/invoices/route.ts:14`. No `zod`/`valibot` in `package.json`.
+**Fix:** Validate every request body with a schema at the boundary; reject on parse failure. See
+craft-backend → `validation.md`.
+**Fingerprint:** `scope=root · domain=backend · class=missing-input-validation · resource=POST /api/invoices`
+**Last-checked:** 2026-12-14 · a1bec8f
+**Fix-attempt:** 2026-12-16 · c3f0a2d · added a Zod schema for the request body

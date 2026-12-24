@@ -76,8 +76,9 @@ you change or review it. References are under `plugins/craftsman/skills/craft-au
 - [ ] Applicability rests on capabilities. Native UI and storage do not inherit browser, CSS or
       Postgres checks by analogy.
 - [ ] Synthesis needs `dedup-map.md` and the synthesis gate, even when no names match.
-- [ ] The tracker keeps `unverified-from-repo` checks out of the totals, grades a surface that has only
-      those ⚪ Unconfirmed, and shows the distance to the next grade and overdue fix checks.
+- [ ] The tracker keeps `unverified-from-repo` checks out of the totals, grades a surface ⚪ Unconfirmed
+      when it has no open eligible 🔴 or 🟡 and at least one open `unverified-from-repo` finding rated
+      🔴 or 🟡, and shows the distance to the next grade and overdue fix checks.
 - [ ] The written gates (`findings-gate.md`, `synthesis.md`, the grade rules in `templates.md`) agree
       with `scripts/validate-findings.mjs` and `scripts/validate-synthesis.mjs`, and the worked example
       satisfies both.

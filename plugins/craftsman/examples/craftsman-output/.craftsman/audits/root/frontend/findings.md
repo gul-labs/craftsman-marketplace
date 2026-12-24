@@ -18,7 +18,7 @@ dates) and only fails *after* hitting the server — a clunky, error-prone exper
 the only thing standing between bad input and the database.
 **Technical:** Hand-written form with no schema validation; types declared parallel to no source of
 truth; submit not disabled in-flight. `app/(dashboard)/invoices/new/form.tsx:30`.
-**Fix:** Validate with a shared schema (reused on the server per `root-SEC-003`); disable submit while
+**Fix:** Validate with a shared schema (reused on the server per `root-BE-004`); disable submit while
 pending; show field errors via an `aria` live region. See craft-frontend → `forms.md`.
 **Fingerprint:** `scope=root · domain=frontend · class=missing-form-validation · resource=app/(dashboard)/invoices/new/form.tsx`
 **Last-checked:** 2026-12-14 · a1bec8f

@@ -2,13 +2,20 @@
 
 > Generated: 2026-12-14 · commit a1bec8f · driven by craft-testing · scope: root
 
-Scope for this surface (from discovery): no test runner in `package.json`, no test files, money path
-is invoice create/pay + IDOR-prone invoice fetch. Steps sourced from craft-testing's `## Audit checklist`.
+Scope for this surface (from discovery): no test runner and no test files; Supabase with a public key
+in the browser; the paths that matter are sign-in, invoice create and mark-paid, and invoice fetch.
+Steps sourced from craft-testing's `## Audit checklist`.
 
-- [x] Map existing test setup (none) — runner, folders, CI hook → SKILL.md operating principle
-- [x] Critical-path coverage strategy for money + authZ → `references/strategy.md`
-- [x] Backend/data tests for handlers and DB invariants → `references/backend-data-testing.md`
-- [x] Frontend tests for forms/async states where risk is high → `references/frontend-testing.md`
-- [x] CI actually runs the suite (or there is no suite to run) → `references/strategy.md`
-- [ ] Flake budget / quarantine policy → `references/flake.md` (skipped — no suite yet)
-- [ ] Test design depth (factories, fakes vs mocks) → `references/test-design.md` (skipped — wait until runner lands)
+- [x] Runner and existing tests: none found → `references/test-design.md`
+- [x] No tests at all: name the first three → root-TEST-001 → `references/strategy.md`
+- [ ] Critical paths → `references/strategy.md` (skipped — no tests to match them against; root-TEST-001 names the first three)
+- [x] Hosted backend: access rules tried as two real users and a signed-out caller → root-TEST-002 → `references/hosted-backends.md`
+- [ ] Behavior, not internals → `references/test-design.md` (skipped — no tests exist)
+- [ ] Determinism → `references/test-design.md` (skipped — no tests exist)
+- [ ] Test data → `references/test-design.md` (skipped — no tests exist)
+- [ ] Flake and cover-ups → `references/flake.md` (skipped — no tests exist)
+- [ ] UI tests → `references/frontend-testing.md` (skipped — no component or browser tests)
+- [ ] Data boundary → `references/backend-data-testing.md` (skipped — no backend tests)
+- [ ] Discriminative evidence (skipped — nothing is covered)
+- [ ] Promises in code (skipped — no privacy policy, terms or pricing copy that makes one)
+- [x] Merge gate: no suite and no pipeline → root-TEST-003, rolled up under root-INFRA-002 → `references/strategy.md`
