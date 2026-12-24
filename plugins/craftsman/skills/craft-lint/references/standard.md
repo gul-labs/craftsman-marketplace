@@ -159,14 +159,14 @@ export default defineConfig([
   },
   {
     // .js and .ts too: custom hooks often live in files with no JSX
-    files: ['**/*.{js,jsx,ts,tsx}'],
+    files: ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
     extends: [reactHooks.configs.flat.recommended],
     languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
   },
   prettier,
   // after prettier, which turns curly off
   { rules: { curly: ['error', 'all'], eqeqeq: 'error' } },
-  { files: ['**/*.{js,jsx,ts,tsx}'], rules: { 'react-hooks/exhaustive-deps': 'error' } },
+  { files: ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'], rules: { 'react-hooks/exhaustive-deps': 'error' } },
 ])
 ```
 

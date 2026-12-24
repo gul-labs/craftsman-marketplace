@@ -22,8 +22,9 @@ file.
   For a UI app pick a component file, so UI rules resolve. Take a second file for a distinct context
   such as tests or a server-function folder, which may resolve a different rule set.
 - **Directory and config:** copy the lint gate. Run from the folder its lint command runs in (the
-  repository root when CI lints from there, else the package directory), with the same `--config` and
-  `--flag` options. ESLint 9 chooses the flat config from the working directory, ESLint 10 looks up
+  repository root when CI lints from there, else the package directory), with the same options
+  that change rules or coverage (`--config`, `--flag`, `--rule`, `--ignore-pattern`, `--no-ignore`).
+  ESLint 9 chooses the flat config from the working directory, ESLint 10 looks up
   from the linted file, and `--config` replaces both searches.
 
 ```bash

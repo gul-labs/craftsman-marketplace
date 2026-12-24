@@ -117,7 +117,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
 - [ ] **Coverage.** All first-party source is linted: component files (`.tsx`, `.vue`, `.svelte`,
       `.astro`) and function folders (`supabase/functions/`, `convex/`, Firebase `functions/`), which
       often sit outside the config or `tsconfig.json`. Check ignore patterns and config `files`
-      globs: flat config skips, without an error, any extension no `files` glob matches (`unlinted-source`). `deno lint` with `deno check` covers a Deno function folder. On a hosted backend, SQL migrations, access rules and dashboard settings are N-A here.
+      globs: flat config lints `.js`, `.mjs` and `.cjs` by default and skips, without an error, any other extension no `files` glob matches (`unlinted-source`). `deno lint` with `deno check` covers a Deno function folder. On a hosted backend, SQL migrations, access rules and dashboard settings are N-A here.
       → `references/resolved-rule-extraction.md § Run it, § Read the output`
 - [ ] **Typed linting.** Production TypeScript is linted with type information. On TypeScript 7 without
       a working setup, report it as blocked by TypeScript 7, not as neglect (`no-typed-linting`). N-A
@@ -127,7 +127,9 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       missing (`rule-not-failing`, `missing-lint-presets`). `warn` is accepted when the lint script
       runs with `--max-warnings 0`. In a hook alone the flag does not count, because a hook can be
       skipped: list those rules in the gate finding. Promise, hooks and `any` rules count without
-      a hit, and so does every rule except `curly` the config turns off by name for application source: list each one. An off scoped to
+      a hit, and so does every rule the config turns off by name for application source: list each one, except
+      `curly` and a rule made redundant by another active rule, the type checker or the framework (core
+      `no-unused-vars` beside its `@typescript-eslint` version). An off scoped to
       tests, generated files or copied-in components counts only when it drops a promise, hooks or
       focused-test rule. Any other absent rule (`eqeqeq`), and `curly` absent or off, counts only with a cited line where the
       mistake it prevents would change behaviour; otherwise it is setup advice. Name the class by the cause:

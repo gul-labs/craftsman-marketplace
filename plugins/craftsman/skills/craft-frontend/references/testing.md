@@ -19,6 +19,6 @@ export function renderWithClient(ui: ReactNode) {
 ```
 
 - A new client per test is what isolates cases; a shared one leaks cached data between them.
-- `retry: false` makes a failing query fail the test at once instead of after backoff. A query that
-  sets its own `retry` still uses it.
+- `retry: false` takes a failing query to its error state at once instead of after backoff; the test
+  still has to assert what the screen shows. A query that sets its own `retry` still uses it.
 - The `wrapper` option keeps the provider on `rerender`.

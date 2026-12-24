@@ -73,7 +73,8 @@ For anything larger, use the repo's form library (React Hook Form, TanStack Form
 
 `<form action={fn}>` (Next.js Server Actions, React 19 apps) **resets uncontrolled fields when the
 action finishes without throwing, including when it returns validation errors**. Return the
-submitted values with the error and feed them back:
+submitted values with the error and feed them back, except passwords and payment fields, which the
+user types again:
 
 ```tsx
 // rename-form.tsx: React 19 form action (Next.js App Router, or any React 19 app)

@@ -21,7 +21,7 @@ more than the gap it closes.
 **Building:** add the smallest piece that closes the gap, then run the app and exercise the success,
 error and empty paths.
 
-**Auditing:** work from the checklist below. It is read-only: trace the code and change no product
+**Auditing:** work from the checklist below, read-only: trace the code and change no product
 code. Run a project script only when its dependencies are installed and after reading what it runs;
 ask before anything that resets data, deploys or calls a paid or external service.
 
@@ -40,39 +40,39 @@ The examples are React. Judge the principle, not the API name; propose no framew
 | React Router framework mode | `loader` runs on the server, `clientLoader` in the browser. `"use client"` items do not apply |
 | Expo (React Native) | Skip server rendering, DOM layout and web bundle items. URL state means route params and deep links |
 | Nuxt, SvelteKit | The framework loader (`useAsyncData`/`useFetch`, `load`) is the data layer; `computed`/`$derived` replaces deriving in render; a watcher or `$effect` that copies state is the `useState` + `useEffect` bug. Skip React memo and ref items |
-| Astro | The boundary question is which components carry `client:*`, and whether `client:load` could be `client:visible` or `client:idle` |
+| Astro | Check which components carry `client:*`, and whether `client:load` could be `client:visible` or `client:idle` |
 
 **App talking straight to Supabase, Firebase or Convex.** The vendor SDK is the typed client, so
-judge its error contract: supabase-js returns `{ data, error }` and does not throw, so an unread
+judge its error contract: supabase-js returns `{ data, error }` and throws only after `.throwOnError()`, so an unread
 `error` renders as an empty screen. Convex queries and Firestore listeners are already live caches:
 query keys and invalidation are N-A. State, async states, forms, boundaries, performance and consent
 checks transfer. Server-side rules live in `supabase/migrations/`, `supabase/functions/`, Firebase
 rules files or `convex/`, or only in a dashboard; they belong to security and database audits. One
 frontend item reads them: the Forms check on blank or junk values (read the table's constraints and any
-server code that stores the form; if the repo does not show what is stored, write no finding and list the form under
-"Skipped checks").
+server code that stores the form; if the repo does not show what is stored, list the form under
+"Skipped checks" instead).
 
 ## Scope boundaries
 
 - **How it looks (each state included), design tokens, component contracts, accessibility** →
   `craft-ux`. Whether the code reaches each state (pending, empty, error) → here.
 - **Server code, API handlers, authentication** → `craft-backend`. **Schema and queries** → `craft-db`.
-- **Authorization, secrets in client code, unsafe HTML, dependency advisories** → `craft-security`.
+- **Authorization, secrets in client code, unsafe HTML, dependency advisories** → `craft-security`
+  (a model provider key or model output: `craft-ai`).
 - **Tests and test design** → `craft-testing`. **Field performance data, session-replay masking** →
   `craft-observability`.
-- **Legal reading** of consent, third-party requests or a claim → `craft-compliance`. This skill
-  keeps the mechanism.
+- **Legal reading** of consent, third-party requests or a claim → `craft-compliance`. The
+  mechanism is ours.
 - **An action that failed but looks done:** a client ignoring the failed response is ours. A server
   answering success → `craft-backend`; code that handles the failure while the screen says nothing or
   the wrong thing → `craft-ux`, except a form's server error the user never sees, logged or not, which is ours
   (`form-error-swallowed`).
 
-In an audit, a serious problem in another domain is not a frontend finding. Name it with `file:line`
-and its consequence under "Seen outside this domain" in your reply, not in `findings.md`
-(`workspace.md` has the exception for a domain not in the run): for example a service-role key or
-server-only module imported into client code, `dangerouslySetInnerHTML`, `v-html` or `{@html}` on
-user or model text, a server handler that trusts client validation, or whole database records handed
-to a client component.
+In an audit, name a serious problem in another domain with `file:line` and its consequence under
+"Seen outside this domain" in your reply, not in `findings.md` (`workspace.md` has the exception for a
+domain not in the run): for example a service-role key or server-only module imported into client
+code, `dangerouslySetInnerHTML`, `v-html` or `{@html}` on user or model text, a server handler that
+trusts client validation, or whole database records handed to a client component.
 
 ## Standing opinions
 
@@ -178,7 +178,7 @@ severity or status bullets in the body.
   effect or handler where the repo has a data layer (`data-layer-bypassed`; normal in a Server
   Component, loader or `queryFn`); an effect fetch that loads data, keyed on a route parameter or an input, needs error
   handling, an abort and a guard against a late response replacing a newer one: with the abort or guard
-  missing it is `fetch-race`, naming which of the two is missing (missing error handling is the
+  missing it is `fetch-race`, naming which (missing error handling is the
   `missing-async-states` finding above, never part of this one), and the late response counts even
   if only quick navigation shows it (the wrong record on screen); two writes to one record in flight with nothing ordering them, such as an autosave landing after Save (`write-race`); independent requests awaited one after another (`request-waterfall`); query keys
   spelled by hand in several places (`ad-hoc-query-keys`, 🟢, only where two copies disagree). →
@@ -189,18 +189,18 @@ severity or status bullets in the body.
   (`shared-server-cache`); a query refetching on every mount or focus for data that rarely changes
   (`needless-refetch`). N-A with no cache. → `references/data-fetching.md § Query keys,
   § Staleness and invalidation, § Server prefetch and server caching`
-- [ ] **Async states.** At each fetch, the data layer reaches pending, error and empty, and none renders blank: errors not
+- [ ] **Async states.** Each fetch reaches pending, error and empty, and none renders blank: errors not
   swallowed, a failure not rendered as "no results", one slow query not blanking the page, requests
   the SDK runs on load (auth-code exchange) included (`missing-async-states`; ours alone when
-  `craft-ux` also runs). Offline, the library's pause-and-resume with a visible offline notice
-  is correct; a paused query with no notice is a gap. →
+  `craft-ux` also runs). Offline, the library's pause-and-resume is correct with a
+  visible notice and a gap without one. →
   `references/data-fetching.md § Three states at the fetch, § Passing a promise to use(),
   § Suspense and pagination`
 - [ ] **After a write.** Fresh data on success, and a failure not lost (one the code handles while the
   screen says nothing, outside a form, is `craft-ux`'s): a mutation or Server
   Action that changes shown data without invalidating or refreshing it (`stale-after-write`; React
   Router reruns loaders after actions, so flag it only where `shouldRevalidate` or
-  `defaultShouldRevalidate` stops the affected loader); an optimistic update with no rollback,
+  `defaultShouldRevalidate` stops the affected loader, or it returns a cached copy the write left stale); an optimistic update with no rollback,
   or on something the server cannot reverse (`unsafe-optimistic-update`). →
   `references/data-fetching.md § Mutations, § Optimistic updates` (Next.js Server Actions: also
   `§ Server prefetch and server caching`)
@@ -233,14 +233,15 @@ severity or status bullets in the body.
   Otherwise record "not measured" and why, which is not a finding; a key page failing a Core Web
   Vital is `core-web-vital-failing`. → `references/performance.md § Measure`
 - [ ] **Third-party hosts.** Search HTML and CSS for `fonts.googleapis.com`, `fonts.gstatic.com`,
-  `use.typekit.net` and public CDN hosts. A hit is not a frontend finding: name it under
+  `use.typekit.net` and public CDN hosts. Name a hit under
   "Seen outside this domain" for `craft-compliance`, with self-hosting as the fix (Adobe Fonts forbids
   it: use another font or licence). → `references/performance.md § Fonts and third-party assets`
 - [ ] **Consent-gated scripts.** Find each analytics, ad and replay script or SDK `init` and trace
   what must be true before it runs; also whether the Global Privacy Control signal is honoured.
   A tracker running before the consent state is read (`tracking-before-consent`; in an audit
-  `craft-compliance` writes it: owner table). An unconditional
-  load in the code is a verified finding; confirm in the Network tab when the app runs.
+  `craft-compliance` writes it: owner table). An unconditional load
+  is a verified finding unless the SDK's configured mode sends nothing before opt-in; confirm in the
+  Network tab when the app runs.
   N-A with no such scripts. → `references/architecture.md § Consent before tracking`
-- [ ] **Test cache isolation.** Only where component tests exist and use TanStack Query: a fresh
+- [ ] **Test cache isolation.** Only with component tests that use TanStack Query: a fresh
   `QueryClient` per test with retries off (`shared-test-cache`). → `references/testing.md`
