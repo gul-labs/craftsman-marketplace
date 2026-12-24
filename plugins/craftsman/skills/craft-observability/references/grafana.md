@@ -84,7 +84,9 @@ file that uses the name without defining it opens with "datasource not found".
 Each user-facing service, queue consumer or job gets a row with three panels:
 
 **Rate**, per route. Metric names differ by library, so look at `/metrics` first. OpenTelemetry's HTTP
-metric appears in Prometheus as `http_server_request_duration_seconds`.
+metric is `http_server_request_duration_seconds` where Prometheus adds the unit; the Node
+`PrometheusExporter` serves it without `_seconds`, with labels `http_request_method` and
+`http_response_status_code`.
 
 ```promql
 # Example — verify metric and label names against your exporter

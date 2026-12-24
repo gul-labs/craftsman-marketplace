@@ -79,7 +79,7 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 // Endpoint, auth header and temporality come from the standard OTEL_EXPORTER_OTLP_* variables,
 // which the exporter reads itself. Declare them in the validated env schema too.
 export const meterProvider = new MeterProvider({
-  readers: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],
+  readers: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter({ timeoutMillis: 2000 }) })],
 });
 // Flush before the handler returns: see "Flush before exit".
 ```
@@ -136,7 +136,8 @@ export async function handler(event: unknown) {
 
 Await it, or hand it to the platform's `waitUntil`. Keep the exporter timeout well inside the function's
 remaining time (about 2 seconds is a workable starting point), so that a slow telemetry backend cannot
-fail the request. SIGTERM and draining on servers → `craft-infra` → `runtime-health.md`.
+fail the request: set `timeoutMillis: 2000` on each exporter, or `OTEL_EXPORTER_OTLP_TIMEOUT=2000`. With
+the default, a hung backend held every invocation for 10 seconds in a test. SIGTERM and draining on servers → `craft-infra` → `runtime-health.md`.
 
 ---
 

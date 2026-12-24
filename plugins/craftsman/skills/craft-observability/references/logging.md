@@ -289,9 +289,9 @@ const TOKEN_PATH = /((?:^|[^\w-])(?:reset-password|verify-email|invite)\/)[^/]+/
 // Two branches, so that the look-aheads run once per segment: run at every `-` they are slow on a long hostile path.
 const LONG_RANDOM = /(^|[/('<[.])(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,}[^/]*|(^|[/('<[_.-])(?:[\da-zA-Z]{40,}|eyJ[\w-]{17,})[^/]*/g;
 // `//user:password@`, also when a proxy has merged the two slashes.
-const CREDENTIALS = /\/(?:\/|[^/:]*:)[^/]+(?:@|%(?:25)*40).*/is;
+const CREDENTIALS = /\/(?:\/|[^/:]*:)[^/]+(?:@|%(?:25)*40)[^]*/i; // [^]* and not .* with the s flag: Next's generated ES2017 target refuses that flag
 // Percent-encoded once or more. `%5Bslug%5D` and `%40modal` in a Next.js file name are kept.
-const ENCODED = /(^|\/)(?:[^/]*%(?:25)*(?:2F|5C|3\d|[46][1-9A-F]|[57][\dA])|[^/]+%(?:25)*40).*/is;
+const ENCODED = /(^|\/)(?:[^/]*%(?:25)*(?:2F|5C|3\d|[46][1-9A-F]|[57][\dA])|[^/]+%(?:25)*40)[^]*/i;
 // Sentry describes a clicked element as `button[aria-label="Remove Ana"]`: keep the name, drop the text.
 const LABEL = /\[(aria-label|title|alt)="[\s\S]*?"\](?=\[|\]| > |$)/g;
 // "Failed to fetch https://...". A word ends at a space or double quote: `'`, `)` and `]` are legal inside a URL.

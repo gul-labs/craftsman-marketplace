@@ -60,7 +60,8 @@ const sdk = new NodeSDK({
     new UndiciInstrumentation({ // outgoing fetch, including the traceparent header
       startSpanHook: () => ({ 'url.full': '', 'url.path': '', 'url.query': '' }),
     }),
-    new PinoInstrumentation(),
+    // Without this every log line is also sent over OTLP (the SDK's default logs exporter), beside stdout.
+    new PinoInstrumentation({ disableLogSending: true }),
   ],
 });
 sdk.start();
@@ -142,7 +143,8 @@ export function chargeInvoice(invoiceId: string) {
       // Name and code only: an error's message can carry a query's bound values (ORM and driver
       // errors do), and the span is exported to the tracing backend.
       const e = err as Error & { code?: string };
-      span.recordException({ name: e.name, code: e.code ?? 'unknown' });
+      span.recordException({ name: e.name }); // with `code` set too, the SDK exports the code as the type
+      if (e.code) span.setAttribute('error.code', String(e.code));
       span.setStatus({ code: SpanStatusCode.ERROR });
       throw err;
     } finally {

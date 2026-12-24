@@ -77,8 +77,8 @@ file is not a finding.
 | --- | --- | --- |
 | `instrumentation-client.ts` | Browser init, and navigation spans | No browser errors |
 | `sentry.server.config.ts` | Server init | No server errors |
-| `instrumentation.ts` | Loads the server config and exports `onRequestError` | Errors in server components and route handlers are lost |
-| `app/global-error.tsx` | Reports errors in the root layout | The worst crash is invisible |
+| `instrumentation.ts` | Loads the server config and exports `onRequestError` | Errors in server components and route handlers are lost on Turbopack builds (the Next 16 default); a webpack build still wraps some of them |
+| `app/global-error.tsx` | Reports errors in the root layout | The user sees Next's default error page. A browser error of this kind still arrives through the SDK's window handler |
 | `sentry.edge.config.ts` | Edge init | Matters only with edge routes or `middleware.ts` on edge |
 | `next.config.ts` | `withSentryConfig` | No sourcemaps |
 

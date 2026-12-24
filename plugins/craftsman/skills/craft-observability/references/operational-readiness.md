@@ -232,7 +232,8 @@ GROUP BY status;
 --     whichever applies to the row rather than inventing a column: coalesce them.
 SELECT status, count(*) AS runs
 FROM audit_runs
-WHERE coalesce(completed_at, failed_at, cancelled_at) > now() - interval '24 hours'
+WHERE status IN ('completed', 'failed', 'cancelled') -- a retried run keeps its failed_at while it runs again
+  AND coalesce(completed_at, failed_at, cancelled_at) > now() - interval '24 hours'
 GROUP BY status;
 
 -- 2. Stuck: non-terminal past the threshold for the state it is in.

@@ -29,7 +29,7 @@ DSN, host) in the target repo.
 - **Runtime:** serverless, edge or long-lived. It decides how metrics and flushing work
   (`references/serverless-vs-server.md`).
 
-Read only the references your applicable checklist items point to. Two or three cover most apps.
+Read only the references your checklist items point to.
 
 ## What is enough at each stage
 
@@ -59,7 +59,7 @@ Apply these unless the user decides otherwise.
   rethrown, and a dependency that is down shows up where a person looks.
 - **Telemetry carries ids, not people.** No payloads, prompts or email addresses in logs, spans, events or replays. Scripts
   and CLIs too: their output is also stored.
-- **Config comes from the validated env module** (`craft-infra` → `config.md`). Samples here follow it.
+- **Config comes from the validated env module** (`craft-infra` → `config.md`).
 
 ## When building rather than auditing
 
@@ -142,8 +142,8 @@ Reading rule: open a reference only for an item that applies. Read its opening (
 - [ ] Failures are not swallowed: search for empty or log-only `catch`, `.catch(() => {})`, and results whose `error` is
   never read (Supabase and Resend return `{ error }`, `fetch` resolves on a 500). Write it only if a caller hears the
   truth but no report is sent (`swallowed-error`) → `references/logging.md § Swallowed errors`
-- [ ] Sentry collects only what was chosen: `dataCollection` set (v11+; unset collects IPs, cookies, bodies and
-  AI prompts), or `sendDefaultPii` not `true` (v10 or older), and scrubbing sits in hooks the installed major calls
+- [ ] Sentry sends only what was chosen: `dataCollection` set (v11+; unset sends IPs, cookies, bodies and
+  AI prompts), or on v10 or older `sendDefaultPii` not `true` and a hook deleting request bodies, cookies, headers (sent anyway), and scrubbing sits in hooks the installed major calls
   (`sensitive-data-to-third-party`; so is `setUser` with an email, name or IP, or an ORM or driver error sent with personal data or secrets). Read the installed version (no lockfile: the range, `inferred`). Another tracker: same class for bodies, cookies or addresses its settings send. N-A with no tracker → `references/sentry.md § What the SDK collects, § Scrubbing hooks per major`
 - [ ] Events carry release and a real environment (not `NODE_ENV`, which is `production` on previews),
   `tracesSampleRate` is below 1.0 in production, and sourcemaps are uploaded, not public. Accept values the framework

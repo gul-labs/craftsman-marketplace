@@ -80,7 +80,13 @@ because `@sentry/nextjs` can resolve to a build without the Node exports there.
 | | v10 and earlier | v11 and later |
 | --- | --- | --- |
 | Setting | `sendDefaultPii` (`dataCollection` from 10.57) | `dataCollection`; `sendDefaultPii` was removed |
-| When unset | Restrictive: no user info, bodies, query data or AI content | Collects user info with IP address, cookies, headers, bodies, database query data, queue arguments, AI prompts and outputs |
+| When unset | No AI content, but request bodies, cookies, headers (`Authorization` included) and query strings still go out on error events (tested on 8.55, 9.47 and 10.78; on 10.78 the block's `dataCollection` did not stop the body or `Authorization` either) | Collects user info with IP address, cookies, headers, bodies, database query data, queue arguments, AI prompts and outputs |
+
+So on v10 and earlier the setting is not the control. Remove request data in code:
+`Sentry.httpIntegration({ maxIncomingRequestBodySize: 'none' })`, and one hook used as both `beforeSend` and
+`beforeSendTransaction` that deletes `event.request.data`, `.cookies`, `.headers` and `.query_string` and
+cuts the URL at `?` (tested on those three versions: the body, `Authorization`, session cookie and API key
+were gone). The client IP, and the query string and path inside a transaction's trace data, still leave.
 
 Sentry filters values whose key looks sensitive (`password`, `token`). Do not rely on that alone. A
 JSON request body is sent as one string, so a password inside it goes out in clear text. We confirmed
@@ -223,6 +229,7 @@ export function scrubEvent(event: ErrorEvent, hint: EventHint): ErrorEvent | nul
 // v11 spans. An outgoing call keeps `server.address` and loses its URL, for the same reason.
 export function scrubSpan<T extends { name: string; attributes: Record<string, unknown> }>(span: T): T {
   const clean = maskUrls(span);
+  delete clean.attributes['sentry.status.message']; // a failed span's copy of the raw error message: bound values and all
   if (clean.attributes['sentry.op'] === 'http.client') {
     for (const key of ['url.full', 'url.path', 'url.query', 'url.fragment']) delete clean.attributes[key];
     // The SDK's own name is already method and host; one your code gave the span can hold the URL.
@@ -250,8 +257,8 @@ runtime with no init at all, or a framework that catches the error first.
 | Workers, queues, cron | Their own init. The web process does not cover them |
 | Supabase Edge Functions | An init per function, or a shared wrapper, plus a flush. Before launch, a small single-call function needs neither: platform logs plus the client's capture are enough where the function returns its failures to the caller, also when that capture waits for consent |
 
-- **Double reporting.** A manual `process.on('uncaughtException')` handler that calls
-  `captureException` duplicates the built-in one. Keep one.
+- **A manual crash handler.** A `process.on('uncaughtException')` handler that only calls
+  `captureException` adds nothing to the built-in one, and it keeps the crashed process running. Remove it.
 - **Custom `integrations`.** An array adds to the defaults. A function that returns a shorter list, or
   `defaultIntegrations: false`, can remove the global handlers.
 - **Handled but worth knowing.** When code recovers from a failed dependency, report it with context:
@@ -290,9 +297,12 @@ Sentry.withScope((scope) => {
 - Use `tracesSampler` to keep more of the flows that matter:
 
 ```ts
-tracesSampler: ({ name }) => {
-  if (name === 'GET /health') return 0;
-  if (name.startsWith('POST /checkout')) return 0.5;
+// v11: at sampling time `name` is only the method, so read the attributes. On v10 `name` is "GET /health".
+tracesSampler: ({ attributes }) => {
+  const method = attributes?.['http.request.method'];
+  const path = String(attributes?.['url.path'] ?? '');
+  if (method === 'GET' && path === '/health') return 0;
+  if (method === 'POST' && path.startsWith('/checkout')) return 0.5;
   return 0.05;
 },
 ```
@@ -348,6 +358,7 @@ import { scrubEvent, scrubSpan } from './scrub'; // the sample above, with its t
 export default Sentry.withSentry(
   (bindings: Bindings) => ({
     dsn: bindings.SENTRY_DSN, tracesSampleRate: 0.1, dataCollection,
+    environment: bindings.ENVIRONMENT, release: bindings.RELEASE, // per deploy: unset, a preview reports as production
     beforeSend: scrubEvent, beforeSendSpan: scrubSpan, // the same hooks as on Node
   }),
   { async fetch(request, bindings, ctx) { return handle(request, bindings, ctx); } },
@@ -361,7 +372,7 @@ export default Sentry.withSentry(
 If Sentry is the only tracer, put its trace id on each log line so one id finds both:
 
 ```ts
-// @sentry/node 8 and later
+// @sentry/node 8.23 and later (earlier 8.x has no getTraceData, and the log call itself would throw)
 function sentryTraceId() {
   return Sentry.getTraceData()['sentry-trace']?.split('-')[0];
 }
@@ -408,6 +419,7 @@ To verify either one, log a line and capture an error inside one request, and co
 | --- | --- |
 | v11 with no `dataCollection` | Set it on purpose; unset collects IPs, cookies, bodies and prompts |
 | v10 or earlier with `sendDefaultPii: true` and no stated reason | Remove it |
+| v10 or earlier with no hook that deletes request data | Unset still sends bodies, cookies and `Authorization`: delete them in `beforeSend` and `beforeSendTransaction` |
 | Scrubbing only in `beforeSendTransaction` on v11 | Move it to `beforeSendSpan`; the old hook runs only with `traceLifecycle: 'static'` |
 | `setUser` with an email, name or IP | `setUser({ id })` |
 | `Sentry.init` in one runtime of several, or twice in one | One per process, in every process |
