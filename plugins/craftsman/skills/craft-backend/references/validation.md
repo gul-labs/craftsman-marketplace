@@ -174,6 +174,6 @@ Attacks carried inside files (scripts in SVG, server-side fetches from XML) are 
 | Price, plan or role taken from the request | Look it up on the server |
 | Strings, arrays or page size with no maximum | Add one |
 | `bodyParser` config exported from an `app/` route | Remove it; use the limits above |
-| Uploaded file's type taken from the client | Bucket rules, or check the content |
+| Uploaded file's type taken from the client | Check the content before the file is processed or shown to others. Bucket type rules are enough only when neither happens |
 | Client filename used as the storage key | Server-generated key |
 | A second schema library added beside the first | Use the existing one |

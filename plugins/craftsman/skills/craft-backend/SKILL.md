@@ -128,8 +128,7 @@ Fields in this order, with these exact labels: `**What breaks (plain language):*
 - One finding per defect: list the first five places, then a count. Different defects in one file are
   separate findings.
 - A serious problem that belongs to another domain gets no finding here. Name it with file, line and
-  consequence under "Seen outside this domain" in your reply, never in `findings.md`. An item that says
-  "run alone, report it" is the exception.
+  consequence under "Seen outside this domain" in your reply, never in `findings.md`, unless an item makes it yours.
 - A finding needs a consequence for a user or the owner at the project's current stage, shown in the repo.
   Preferring another setup is not one.
 - Every item can be checked by reading code. If the deciding value is outside the repo, use
@@ -159,7 +158,7 @@ Fields in this order, with these exact labels: `**What breaks (plain language):*
       item above; a query RLS still scopes is `craft-db`'s when it runs → `references/auth.md § Server Actions`
 - [ ] **Input.** Body, query, path, action and function arguments go through a schema. Flag casts, raw bodies
       given to the ORM and missing maximums. A price, plan or role taken from the request is
-      `craft-security`'s finding: name it under "Seen outside this domain" (rule: `craft-security` →
+      `craft-security`'s finding (yours when it is not in the run): name it under "Seen outside this domain" (rule: `craft-security` →
       `references/authz.md`) (`missing-input-validation`) → `references/validation.md § Parse at the edge,
       § What to parse, § Coercion and unknown fields`
 - [ ] **Uploads and body size** (N-A when the platform sets the limit and there are no uploads). Direct-to-storage uploads: bucket limits and a path fixed to the user. Self-hosted: a cap at

@@ -138,7 +138,6 @@ CREATE TABLE idempotency_records (
 // Node, Postgres through any client with query(sql, params)
 type Outcome = { status: number; body: unknown };
 
-// First claim the order's one open payment (below), or a second key can charge the same order again.
 export async function createCharge(
   accountId: string, // from the session, never from the request
   key: string,       // parsed: a UUID
@@ -148,6 +147,8 @@ export async function createCharge(
   const requestHash = sha256(JSON.stringify([input.orderId, input.amount]));
 
   // 1. Reserve before calling the provider. The primary key decides the race, so there is no read first.
+  //    When this returns a row, claim the order's one open payment in the same transaction (below). If another
+  //    key holds it, roll back both and answer 409. Without the claim a second key charges the order again.
   const reserved = await db.query(
     `INSERT INTO idempotency_records (account_id, operation, key, request_hash, status, lease_until)
      VALUES ($1, $2, $3, $4, 'pending', now() + interval '2 minutes')
@@ -183,7 +184,7 @@ export async function createCharge(
     outcome = { status: 201, body: { chargeId: charge.id } };
   } catch (err) {
     if (!isDecline(err)) { // outcome unknown: the row stays pending, and the client repeats with this key
-      logger.error({ err: safeErr(err), key }, "charge outcome unknown"); // safeErr: error-contract.md
+      logger.error({ err, key }, "charge outcome unknown");
       throw new AppError(ErrorCode.UPSTREAM_UNAVAILABLE, "We could not confirm the payment yet", 503);
     }
     status = "declined";
@@ -214,9 +215,9 @@ What makes this hold:
   may never resolve one.
 - **Keep the record longer than a client can retry,** then delete `complete` and `declined` rows on a
   schedule, or the table grows without limit. Do not delete pending rows.
-- **The key guards one attempt, not the order.** The lasting guard is a business constraint claimed before
-  the provider call: at most one payment per order that is pending or paid. The key that claimed it may
-  repeat; another key is refused until a known decline releases the claim.
+- **The key guards one attempt, not the order.** The lasting guard is a business constraint claimed in step 1:
+  at most one payment per order that is pending or paid. The key that claimed it may repeat; another key is
+  refused until a known decline releases the claim.
 - **No secrets in the stored response.** Store only what the client receives.
 
 ## Outside calls
@@ -234,7 +235,8 @@ const intent = pending.payment_intent_id
       { idempotencyKey: `order:${order.id}` },
     ); // let it throw
 await orders.attachPayment(order.id, intent.id); // stores the id only, not a status
-// The order becomes paid when the verified webhook says so, not here.
+// The order becomes paid when the verified webhook says so, not here. Creating an intent moves no money. A
+// server that also confirms it (`confirm: true`) charges, and needs the record and age limit above.
 ```
 
 - **Notice failures that do not throw.** `supabase-js` and Resend return `{ data, error }`. A call whose
@@ -254,8 +256,9 @@ await orders.attachPayment(order.id, intent.id); // stores the id only, not a st
 
 ## Handlers that run twice
 
-Queues and webhooks deliver at least once, so every handler will sometimes see the same message twice. A
-repeat that only sends an extra message is 🟡, or 🟢 when it takes a crash between the send and its record.
+Queues and webhooks can deliver the same message twice, so every handler must tolerate it. (Some webhooks are
+never sent again after a failure: `auth.md § Incoming webhooks`.) A repeat that only sends an extra message
+is 🟡, or 🟢 when it takes a crash between the send and its record.
 In order of preference:
 
 1. **Naturally repeatable:** set a value, or upsert by a stable key.

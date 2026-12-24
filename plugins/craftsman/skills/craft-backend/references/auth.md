@@ -156,7 +156,8 @@ For an app on a hosted backend these are the handlers.
 
 - **Supabase edge functions** (`supabase/functions/*`). The platform checks the caller's JWT unless
   `verify_jwt = false` is set for that function in `supabase/config.toml`. With it off, the code must check
-  something itself: a user token, a secret key for scheduled calls, or a provider signature. With it on,
+  something itself (a user token, a secret key for scheduled calls, a provider signature), unless the
+  function is meant to be public and exposes or changes nothing private. With it on,
   the token is valid, but the function still has to find out who the user is and what they own.
 - **Which client.** A client created with the caller's `Authorization` header obeys row-level security. A
   service-role or secret-key client bypasses it, so each query made with it needs its own ownership check.
@@ -223,8 +224,9 @@ export async function POST(request: Request) {
 ```
 
 The worker locks a row, applies the effect and sets `processed_at` in one transaction. With no worker and
-only a small database effect, do the insert and the effect in one transaction in the handler, and skip the
-effect when the insert returns no row.
+only a small database effect, do the insert and the effect in one transaction in the handler. Add
+`RETURNING event_id` to the insert there, and skip the effect when no row comes back. Without `RETURNING` no
+insert returns a row, and every effect is skipped.
 
 ## Quick-reject checklist
 
@@ -237,6 +239,6 @@ effect when the insert returns no row.
 | Auth only in `proxy.ts`, `middleware.ts` or the page | Check again in the handler, action or data function |
 | `getSession()` trusted on a Supabase server | `getClaims()` |
 | Several token-parsing implementations | One helper |
-| `verify_jwt = false` with no check in the code | Verify a user token, a secret or a signature |
+| `verify_jwt = false` with no check in the code, on a function not meant to be public | Verify a user token, a secret or a signature |
 | Webhook not verified, acted on before verification, or raw-body signature checked on a re-serialized body | Verify with the SDK, by the provider's method |
 | Webhook event id not stored, or stored apart from the work | One transaction, or store the event for a worker (stored apart in one database: `craft-db`'s `non-atomic-write`) |

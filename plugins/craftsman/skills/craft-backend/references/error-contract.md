@@ -129,8 +129,8 @@ export function handleError(err: unknown): { status: number; body: { error: ApiE
     const { code, message, status, details } = err;
     return { status, body: { error: { code, message, status, ...(details && { details }) } } };
   }
-  // safeErr: only name and code when it is, or wraps, a database or ORM error (craft-observability logging.md)
-  logger.error({ err: safeErr(err) }, "unhandled error");
+  // Needs the safeErr serializer on the logger (craft-observability logging.md), or query values get logged
+  logger.error({ err }, "unhandled error");
   return {
     status: 500,
     body: { error: { code: ErrorCode.INTERNAL_ERROR, message: "Something went wrong", status: 500 } },
@@ -148,8 +148,9 @@ mapper stays small:
   data: that failure is the server's fault and must stay a 500. The same reasoning rules out mapping a
   bare `SyntaxError` to 400.
 - **Expected constraint failures.** The query layer catches a unique violation on a constraint it knows
-  by name and throws `AppError(ErrorCode.CONFLICT, …, 409)`, so "email already registered" is not a 500.
-  Unknown constraint failures go to the catch-all.
+  by name and throws `AppError(ErrorCode.CONFLICT, …, 409)`, so "this workspace name is taken" is not a 500.
+  Unknown constraint failures go to the catch-all. Public signup is different: an existing email gets the
+  same answer as a new one (`craft-security` → `authz.md`).
 - **Provider failures the user can act on.** A declined card is `402 PAYMENT_DECLINED`. A timeout is
   `503 UPSTREAM_UNAVAILABLE`, because the outcome is unknown (`side-effects.md`).
 
@@ -168,7 +169,7 @@ for formatting a response.
 
 | Framework | Where |
 | --- | --- |
-| Express 5 | `(err, req, res, next)` middleware after all routes |
+| Express 5 | `(err, req, res, next)` middleware after all routes. `express.json()` and multer fail before the handler runs, so turn their errors into an `AppError` here first: `err.type` `entity.parse.failed` is 400, `entity.too.large` 413; a `MulterError` is 400, or 413 for `LIMIT_FILE_SIZE` |
 | Express 4 | The same, but it does not forward errors from `async` handlers: the request hangs or the process exits. Wrap each handler with `.catch(next)` or upgrade. A handler that catches and calls `next(err)`, or an installed patch such as `express-async-errors`, is fine |
 | Fastify · Hono · NestJS | `setErrorHandler` · `app.onError` · a global `ExceptionFilter` |
 | FastAPI | `@app.exception_handler(AppError)` |
@@ -186,7 +187,7 @@ for formatting a response.
 
 | Pattern | Fix |
 | --- | --- |
-| `res.json({ error: err.message })` or a raw exception in a response | Map through the one handler; log it through `safeErr` |
+| `res.json({ error: err.message })` or a raw exception in a response | Map through the one handler; log it with the `safeErr` serializer |
 | Invalid form or malformed JSON answers 500 | `parseInput` / `readJson` (`validation.md`) |
 | Async handler on Express 4 whose rejection nothing catches or forwards | `.catch(next)`, or Express 5 |
 | `{ success: false }` or `{ error }` with a 200 | The matching 4xx or 5xx |
