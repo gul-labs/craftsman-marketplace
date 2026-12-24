@@ -56,7 +56,9 @@ per process.
 
 ## Retries
 
-- Retry only idempotent operations, or writes that carry an idempotency key.
+- Retry only idempotent operations, or writes whose idempotency key the receiver is documented to
+  honor: an ignored key means a second charge. Send the same key on every attempt, and stop before the
+  receiver forgets it (Stripe API v1 may drop a key after 24 hours).
 - Retry only transient failures: network errors, timeouts, `429`, `502`, `503`. Not other `4xx`.
 - Exponential backoff with full jitter, a delay cap and a small attempt limit (Craftsman starting
   default: 3 on a request path, tuned to the request's time budget).
@@ -107,7 +109,7 @@ system.
 | --- | --- |
 | Outbound call with no timeout (in an audit this is `craft-backend`'s finding, or `craft-ai`'s on a model call when it runs: hand it on) | Add one, shorter than the request limit |
 | Retry without jitter or a cap | Full jitter, attempt and delay limits |
-| Retrying non-idempotent writes or all errors | Idempotency key; retry transient errors only |
+| Retrying non-idempotent writes or all errors | An idempotency key the receiver honors, the same on every attempt; retry transient errors only |
 | In-memory breaker or limiter expected to be global on serverless | Shared store, gateway or platform rule |
 | User data cached in module scope | Keep it in the request |
 | Public endpoints with no platform limit where the host offers one | Add the platform rule |

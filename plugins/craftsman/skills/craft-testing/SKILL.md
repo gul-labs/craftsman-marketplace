@@ -34,7 +34,8 @@ to.
 When building: cover the highest-cost path first, write behavior-asserting tests in the repo's style,
 run them, and see each one fail once with the behavior broken. Run the project's own test scripts after
 reading what they run (setup, teardown and `pre`/`post` hooks included); ask before anything that resets
-data, deploys or calls a paid or external service.
+data (other than a local test database created for this run), deploys or calls a paid or external
+service.
 
 ## Standing opinions
 

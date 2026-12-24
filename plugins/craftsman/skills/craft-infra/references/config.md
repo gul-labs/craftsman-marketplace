@@ -86,7 +86,9 @@ Supabase Auth below if it sends sign-up, reset or magic-link email.
   proves nothing. DMARC is `_dmarc.yourdomain.com`.
 - Start DMARC at `p=none` with a report address (`rua=mailto:…`), and tighten after reading reports.
 - **Supabase Auth:** the built-in mail service delivers only to the project's own team members and
-  is limited to 2 messages an hour (verified 2026-12). Custom SMTP must be configured before launch.
+  is limited to 2 messages an hour (verified 2026-12). Before launch, configure
+  custom SMTP or a Send Email hook that sends through a mail provider (with the hook on, SMTP is not
+  used).
 
 Bounce and complaint handling is `craft-backend` → `side-effects.md`.
 

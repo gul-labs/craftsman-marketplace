@@ -91,6 +91,7 @@ async def test_post_invoice_creates_row(client, session):
                             headers={"authorization": sign_session(user)})
 
     assert res.status_code == 201
+    session.rollback()  # drops anything the handler did not commit, so the next line reads the database
     row = session.get(Invoice, res.json()["id"])
     assert row is not None and row.user_id == user.id and row.amount == 250
 ```

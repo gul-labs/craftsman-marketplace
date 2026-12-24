@@ -151,10 +151,10 @@ Reading rule: open a reference only for an item that applies. Read its opening (
   a request. Look for one schema module, raw environment reads elsewhere and `?? ""` defaults
   (`no-config-validation`). On a static site, a check that throws at load naming the missing variable
   is enough. N-A if the app reads no configuration → `references/config.md § One validated schema, § Serverless and Workers, § Tiers and the client boundary`
-- [ ] **Email DNS:** SPF, DKIM and DMARC verified on the provider's hostnames, and custom SMTP set
-  for Supabase Auth (`missing-email-authentication`; provider status is "Outside the repo"). The DNS
-  part is N-A if nothing is sent from the project's own domain; the SMTP part applies whenever Supabase
-  Auth sends email → `references/config.md § Email deliverability`
+- [ ] **Email DNS:** SPF, DKIM and DMARC verified on the provider's hostnames, and custom SMTP or
+  a Send Email hook set for Supabase Auth (`missing-email-authentication`; provider status is "Outside
+  the repo"). The DNS part is N-A if nothing is sent from the project's own domain; the Supabase part
+  applies whenever its Auth sends email → `references/config.md § Email deliverability`
 - [ ] **Billing alerts and caps** on every metered provider other than LLM APIs
   (→ `craft-ai`). Find providers in the
   manifest and variable names; the settings are "Outside the repo" (`no-billing-alert` when shown
@@ -201,9 +201,9 @@ Reading rule: open a reference only for an item that applies. Read its opening (
 - [ ] **Incident note:** the repo says to roll back before debugging, and users have somewhere to
   check status (`no-incident-note`). N-A before launch or for an internal tool →
   `references/ci-cd.md § Rollback: one step per deploy path`
-- [ ] **Post-deploy check** (first paying customers and later; N-A before): one real URL returns the
-  expected content and one critical path succeeds, automatically (`no-post-deploy-check`). Ask for an error-rate window only where traffic gives a baseline and the
-  platform can hold or shift traffic. N-A before deployment →
+- [ ] **Post-deploy check** (N-A before launch): one real URL returns the expected content and one
+  critical path succeeds, automatically (`no-post-deploy-check`). Ask for an error-rate window only
+  where traffic gives a baseline and the platform can hold or shift traffic →
   `references/ci-cd.md § Post-deploy verification`
 - [ ] **A place to test that is not production:** a preview or staging with matching platform and
   variables and its own data (`no-preview-environment`). N-A before launch, or where the repo's docs

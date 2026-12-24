@@ -77,6 +77,12 @@ process.env.DATABASE_URL = inject('databaseUrl')
 process.env.DATABASE_URL_DIRECT = inject('databaseUrl')
 ```
 
+The container's user is a superuser: it skips row-level security and never lacks a grant. Where the
+production app connects as a narrower role (the Craftsman Postgres profile requires one) or relies on
+row-level security, create that role in `globalSetup` before the migrations, with the name they grant
+to: a login role that owns no tables and has no `SUPERUSER` or `BYPASSRLS`. Provide its URL as
+`DATABASE_URL`, and keep the container's user for migrations, factories and cleanup.
+
 ## Isolation between tests
 
 A database that tests share and mutate makes the suite order-dependent. Reset between tests with 1 or
@@ -279,8 +285,10 @@ test('a retry after a lost response reuses the idempotency key', async () => {
 ```
 
 A key minted once per job run still passes that test and still charges twice when the job re-runs.
-Add a second one: run `chargeOrder`, set the order back to `pending` (what a crash before the write
-leaves), run it again, and assert both calls carried the same key.
+Add a second one: lose the response to every attempt of the first run, so it fails before the success
+write, then run `chargeOrder` again with the provider answering. Assert that every call in both runs
+carried the same key and that the order ends `paid`. Do not fake the crash by setting a paid order back
+to `pending`: the payment id it leaves behind can hide the bug.
 
 The same shape covers a replayed webhook (one row written) and a failed call (nothing marked
 complete). The outbox and idempotency design is craft-backend `side-effects.md`.

@@ -136,13 +136,14 @@ credentials**, so a pull request can use it to steal them. Give plans a read-onl
 still needs to write the state lock), give fork pull requests no credentials, and treat the plan
 file and its output as sensitive: the file stores secrets in cleartext.
 
-The pull-request plan is for review. The plan that gets applied is made again on `main`, and an
-environment approval is where a person reads it before it runs. Required reviewers are not available
-on private repositories on GitHub Free, Pro or Team (`ci-cd.md`): there, a manual
-`workflow_dispatch` apply is the substitute. Anyone who can read the repo can download the artifact,
-so on a public repo do not upload the plan file: keep it in a private store, or run plans in HCP
-Terraform. A plan that destroys a production resource needs a person's explicit yes. For Pulumi,
-`pulumi preview` and `pulumi up` take the same places.
+The pull-request plan is for review. The plan that gets applied is made again on `main`, and a person
+reads that one before it runs. An environment approval can enforce this, but required reviewers are not
+available on private repositories on GitHub Free, Pro or Team (`ci-cd.md`). The sample below works on
+every plan: the push to `main` only plans, and a person starts the apply by hand with the id of the
+run whose plan they read. Anyone who can read the repo can download the artifact, so on a public repo
+do not upload the plan file: keep it in a private store, or run plans in HCP Terraform. A plan that
+destroys a production resource needs a person's explicit yes. For Pulumi, `pulumi preview` and
+`pulumi up` take the same places.
 
 ## Sample: Terraform workflow
 
@@ -156,10 +157,17 @@ on:
   push:
     branches: [main]
     paths: ["terraform/**"]
+  workflow_dispatch:        # the only way to apply
+    inputs:
+      plan_run_id:
+        description: Id of the push run on main whose plan you have read
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
   plan:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -187,12 +195,12 @@ jobs:
           retention-days: 1
 
   apply:
-    needs: plan
-    if: github.event_name == 'push'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     concurrency: terraform-production
     permissions:
+      actions: read         # to fetch the plan from the push run
       contents: read
       id-token: write
     defaults:
@@ -210,7 +218,9 @@ jobs:
         with:
           name: tfplan
           path: terraform/
-      - run: terraform apply tfplan
+          run-id: ${{ inputs.plan_run_id }}
+          github-token: ${{ github.token }}
+      - run: terraform apply tfplan   # refused as stale if the state changed after the plan
 ```
 
 ## Quick-reject checklist
@@ -221,6 +231,6 @@ jobs:
 | State local or committed | Remote backend with versioning and locking |
 | Shared state with no lock | `use_lockfile = true`, or the backend's own lock |
 | Apply from a branch or a laptop against production | Apply from CI on `main` |
-| Apply without a reviewed plan | Plan on the pull request, apply the saved plan |
+| Apply without a reviewed plan | Plan on the pull request; a person reads the plan made on `main`, then applies that file |
 | Plan job with write credentials, or credentials on fork pull requests | Read-only role; no credentials for forks |
 | Secret values in `fly.toml`, `render.yaml`, `wrangler.jsonc`, `.tf` | Remove, rotate, use the secret store |

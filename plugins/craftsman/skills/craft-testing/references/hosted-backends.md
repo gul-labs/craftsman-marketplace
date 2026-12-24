@@ -28,15 +28,18 @@ at; do not assume it is on or off.
 ## Supabase: access rules
 
 Run the local stack (`supabase start`, which needs a container runtime) and rebuild it from the
-migrations with `supabase db reset`. The reset wipes the local database: run it only on a stack kept
-for tests, otherwise ask first, and never aim it at a hosted project (`--linked`, `--remote`,
-`--db-url`). A plain Postgres container cannot apply migrations that use `auth` or `storage`. Never
-test against the hosted project.
+migrations with `supabase db reset`. The reset wipes the local database: run it without asking only on
+a stack created for this test run, and ask first about any stack that was there before, running or
+stopped (`supabase start` brings its old data back). Never aim it at a hosted project (`--linked`,
+`--remote`, `--db-url`). A plain Postgres container cannot apply migrations that use `auth` or
+`storage`. Never test against the hosted project.
 
-For every table and storage bucket the client touches, sign in two real users and prove that B, and a
-signed-out client, cannot read, change or delete A's row, using the publishable (anon) key the browser
-uses. The secret (service-role) key skips row-level security, so a test through it proves nothing; use
-it only to create users and to check state.
+For every table and storage bucket the client touches, take from the product who should read and who
+should write. For rows private to one user, sign in two real users and prove that B, and a signed-out
+client, cannot read, change or delete A's row. For rows that are public or shared by design, test what
+must still be refused: usually writes, and anyone outside the team. Use the publishable (anon) key the
+browser uses. The secret (service-role) key skips row-level security, so a test through it proves
+nothing; use it only to create users and to check state.
 
 Include the insert that names another owner, and any column a user must not set on their own row
 (role, plan, credit balance). If the repo already uses pgTAP, the same cases run under `supabase test
@@ -82,10 +85,11 @@ test('notes: only the owner can read, change or delete', async () => {
   if (error) throw error
 
   for (const other of [b.client, anon]) {
-    expectRefused(await other.from('notes').select().eq('id', note.id))
-    // .select() returns the rows that were changed, so a refused write shows as none
-    expectRefused(await other.from('notes').update({ body: 'stolen' }).eq('id', note.id).select())
-    expectRefused(await other.from('notes').delete().eq('id', note.id).select())
+    // name the private columns: a bare select() asks for all, and one ungranted column refuses the lot
+    expectRefused(await other.from('notes').select('body').eq('id', note.id))
+    // select('id') returns the rows that were changed, so a refused write shows as none
+    expectRefused(await other.from('notes').update({ body: 'stolen' }).eq('id', note.id).select('id'))
+    expectRefused(await other.from('notes').delete().eq('id', note.id).select('id'))
   }
   const forged = await b.client.from('notes').insert({ body: 'x', user_id: a.id })
   expect(forged.error?.code).toBe('42501') // not a missing column or a bad value
