@@ -41,7 +41,7 @@ moves the project to 🟡 At risk.
 
 | Scope | Domain | Applies | Plan | Eligible findings | Human checks | Last run | Open 🔴 / 🟡 / 🟢 | Grade · distance |
 | ----- | ------ | ------- | ---- | ----------------- | ------------ | -------- | ----------------- | ---------------- |
-| root | security | yes | ✅ | 3 | 1 | 2026-12-14 | 3 / 0 / 0 | 🔴 Blocked · 3 blockers to 🟡 |
+| root | security | yes | ✅ | 3 | 1 | 2026-12-14 | 3 / 0 / 0 | 🔴 Blocked · 3 blockers to 🟢 |
 | root | backend | yes | ✅ | 4 | 0 | 2026-12-14 | 1 / 3 / 0 | 🔴 Blocked · 1 blocker to 🟡 |
 | root | testing | yes | ✅ | 2 | 0 | 2026-12-14 | 0 / 2 / 0 | 🟡 At risk · 2 risks to 🟢 |
 | root | db | yes | ✅ | 2 | 0 | 2026-12-14 | 0 / 1 / 1 | 🟡 At risk · 1 risk to 🟢 |
