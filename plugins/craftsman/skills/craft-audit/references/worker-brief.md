@@ -44,8 +44,8 @@ Do:
 Limits: write only inside your own audits/SCOPE/DOMAIN/ folder. Do not install packages, run
 migrations or contact production. Run a project script only after reading what it runs, and skip one
 that resets data, deploys or calls a paid or external service (list it under "Skipped checks"). If the
-message says the code is not the user's, run nothing from it, config files included. Do not
-open .env files, and never write a secret's value anywhere.
+message says the code, or a change under review, is not the user's, run no project code, config files
+included. Do not open .env files, and never write a secret's value anywhere.
 The limits in the message that sent you here apply as well.
 
 Done means: every checklist item is ticked or has a skip reason, and both files are on disk. Reply with:

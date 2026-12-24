@@ -50,7 +50,8 @@ findings gate.
 2. Send each worker: "Read `<workspace>/worker-brief.md` and follow it with PROJECT=<absolute path of
    the project>, WORKSPACE=<absolute path of `.craftsman`>, DOMAIN=…, SCOPE=…, PATHS=…,
    DOMAINS=<every domain being audited for this scope>. Limits: <restrictions from the user or the
-   project, such as spending limits or "the code is not the user's", or none>."
+   project, such as spending limits or "the code (or the change under review) is not the user's", or
+   none>."
    Add only what that one worker needs, such as a routed "Seen outside this domain" line.
 
 Copy both files afresh on every run and leave the brief as shipped: what differs between runs and

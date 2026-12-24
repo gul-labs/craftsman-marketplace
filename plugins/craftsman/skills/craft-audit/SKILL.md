@@ -58,8 +58,9 @@ taking over a workspace another run has claimed; reading repos or folders outsid
 deleting or overwriting an existing `.craftsman/`. **No need to ask** to read or search the project,
 run `git fetch`, write inside `.craftsman/`, add the ignore line, or run the project's own lint,
 typecheck and test scripts after reading what they run. Ask before one that resets data, deploys or
-calls a paid or external service. If the user says the code is not theirs, ask before running anything
-from it, config files included, and otherwise only read; tell each worker which case applies.
+calls a paid or external service. If the user says the code, or a change under review (a contributor's
+pull request or branch), is not theirs, ask before running anything from it, config files included, and
+otherwise only read; tell each worker which case applies.
 
 A missing tool, a failed command or an absent file does not stop the audit. Work around it, record
 what could not be checked, and continue.
@@ -86,9 +87,9 @@ know whether certain fixes held, use its targeted verification mode.
   that the remote was not refreshed, what the project is, which domains apply, and the few most serious
   things already visible. Call it a preview, not an audit, and ask permission to create the workspace
   for the full run.
-- **Every run, before any other write:** check for symbolic links, then claim the workspace by writing
-  `.craftsman/.run-in-progress` (`references/workspace.md`, "Concurrency marker"). If the marker is
-  already there, ask before taking over.
+- **Every run, before any other write:** check for symbolic links, then claim the workspace by creating
+  `.craftsman/.run-in-progress` with the command in `references/workspace.md`, "Concurrency marker",
+  which fails if the marker is already there. If it fails, ask before taking over.
 - **Fresh run:** tell the user in two or three sentences what will be audited, that results go in a
   git-ignored `.craftsman/` folder (they can choose to commit it), and that they will get a grade and
   a short ordered list. With the marker in place, add the ignore entry, confirm the ignore works, and

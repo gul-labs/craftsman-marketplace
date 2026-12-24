@@ -43,13 +43,17 @@ findings.
 - **Before claiming it:** if `.craftsman`, or any path the run is about to write, is a symbolic link
   (`find .craftsman .gitignore -type l` lists them), stop and tell the user, because the write could
   land outside the project.
+- **Claim it** with a create that fails if the file is already there, so that two runs starting together
+  cannot both succeed:
+  `mkdir -p .craftsman && (set -C; printf '%s\n' '<skill> <date> <time> <label> <step>' > .craftsman/.run-in-progress)`
 - **Contents:** the skill name, date, time, a session label unique to this run and the current step.
-  Read it back after writing it. Refresh it at the start of each step, reading it first: if the label is not yours, another run has
-  taken over, so stop and tell the user.
-- **If it already exists:** tell the user what it says and ask before going on. If it has not been
-  touched for more than an hour it is probably left over from a run that died. Say so when you ask.
-- **Taking over** means the earlier run is abandoned. Replace its marker with your own. It never
-  means two runs may write at once.
+  Refresh it with a plain overwrite at the start of each step. Read it before you refresh or delete it:
+  if the label is not yours, another run has taken over, so stop and tell the user.
+- **If the create fails because it exists,** another run holds the workspace: tell the user
+  what it says and ask before going on. If it has not been touched for more than an hour it is probably
+  left over from a run that died. Say so when you ask.
+- **Taking over** means the earlier run is abandoned. Replace its marker with your own, only after the
+  user's yes. It never means two runs may write at once.
 - **Delete it** when the run finishes (step 8 of the audit loop). Leave it if the run stops early.
 
 ## Layout

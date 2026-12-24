@@ -215,7 +215,9 @@ that run and those that are skipped. When unsure, choose applies. N-A needs a co
 
 **Expo and React Native:** frontend, security, testing and observability apply, and compliance as
 above. Infra is partial (`eas.json`, `app.json`, store builds and over-the-air updates in place of web
-deploys). Anything prefixed `EXPO_PUBLIC_` ships inside the app in plain text, so treat it as public.
+deploys). An `EXPO_PUBLIC_` variable ships inside the app in plain text where client code uses it. A
+secret behind that prefix that no client code reads may not have leaked: `craft-security` →
+`secrets.md`, "What may be in the browser", has the test.
 
 ## Unknowns
 
