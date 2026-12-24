@@ -312,7 +312,8 @@ function findSourceFiles(dir) {
 const sampleKinds = [/\.(tsx|jsx)$/, /\.(ts|mts|cts|js|mjs|cjs)$/, /\.vue$/, /\.svelte$/, /\.astro$/];
 
 function findRepresentativeFiles(dir) {
-  const files = findSourceFiles(dir);
+  // A nested package has its own row, so its files must not stand in for this one's.
+  const files = findSourceFiles(dir).filter(ownFileTest(dir));
   const sourceDirs = new Set(["src", "app", "apps", "packages", "lib", "server", "worker"]);
   const sourceLike = files.filter((filePath) =>
     relativeSegments(filePath).some((segment) => sourceDirs.has(segment)),

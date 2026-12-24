@@ -336,7 +336,7 @@ function checkDescriptionLength() {
     const frontmatter = frontmatterMatch[1];
 
     // description: >-  (folded block scalar) followed by indented lines, until a line at column 0
-    const descMatch = frontmatter.match(/description:\s*>-\n((?:[ \t]+.*\n?)+)/);
+    const descMatch = frontmatter.match(/^description:[ \t]*>-\n((?:[ \t]+.*\n?|\n)+)/m);
     let description;
     if (descMatch) {
       description = descMatch[1]
@@ -345,13 +345,16 @@ function checkDescriptionLength() {
         .filter(Boolean)
         .join(" ");
     } else {
-      // fall back to a plain single-line description: "..."
-      const plainMatch = frontmatter.match(/description:\s*(.+)/);
-      description = plainMatch ? plainMatch[1].trim().replace(/^["']|["']$/g, "") : null;
+      // Otherwise only a one-line value is measured: any other block or wrapped form would be
+      // counted as a few characters, so it is refused.
+      const plain = frontmatter.match(/^description:[ \t]*(.*)(\n[ \t]+\S)?/m);
+      const value = plain?.[1].trim() ?? "";
+      const oneLine = value !== "" && !/^[|>]/.test(value) && !plain[2];
+      description = oneLine ? value.replace(/^["']|["']$/g, "") : null;
     }
 
     if (description == null) {
-      fail(`${skillName}: could not find a description: field in frontmatter`);
+      fail(`${skillName}: frontmatter needs a description: key at column 0, written as >- or on one line`);
       continue;
     }
 
@@ -687,6 +690,15 @@ function validateFindingsContent(rel, content, scope, domain) {
       continue;
     }
 
+    const known = [...REQUIRED_LABELS, CONFIDENCE_LABEL, DEPLOYMENT_STATE_LABEL, FIX_ATTEMPT_LABEL];
+    const stray = block.body.find(
+      (l) => /^\s*\*\*[^*\n]+:\*\*/.test(l) && !known.some((label) => l.trim().startsWith(label)),
+    );
+    if (stray) {
+      errors.push(`unknown label line in ${block.heading}: ${stray.trim()}`);
+      continue;
+    }
+
     let labelOrderOk = true;
     let prevIdx = -1;
     for (const label of REQUIRED_LABELS) {
@@ -716,7 +728,11 @@ function validateFindingsContent(rel, content, scope, domain) {
       errors.push(`Fingerprint line does not match grammar in ${block.heading}: ${fpLine.trim()}`);
       continue;
     }
-    const [, fpScope, fpDomain] = fpMatch;
+    const [, fpScope, fpDomain, fpClass, fpResource] = fpMatch;
+    if (!fpClass.trim() || !fpResource.trim()) {
+      errors.push(`Fingerprint class and resource must not be blank in ${block.heading}: ${fpLine.trim()}`);
+      continue;
+    }
     if (fpScope !== scope) {
       errors.push(`Fingerprint scope="${fpScope}" does not match path scope="${scope}" in ${block.heading}`);
       continue;

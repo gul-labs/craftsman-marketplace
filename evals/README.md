@@ -41,9 +41,10 @@ Run on Claude Code 2.1.358 with `--model sonnet`: the repository root is accepte
 when each case names its plugin, so the commands above work as written. Add `-j 4` to run four
 cases at once. The whole suite took 96 seconds and cost $3.55.
 
-First result, one run per case: 36 of 43 passed. Every miss was "no skill fired"; no case fired
-a wrong skill, and all four `no-skill` cases passed. One of the seven (`lint-biome-or-eslint`)
-fired the right skill and then ran out of turns. The other six were run twice more:
+First result, one run per case: 37 of 43 passed, by the runner's own count. All six misses were "no
+skill fired"; no case fired a wrong skill, and all four `no-skill` cases passed. One passing case
+(`lint-biome-or-eslint`) fired the right skill and then hit the turn limit. The six misses were run
+twice more:
 
 | Case | Passed, of 3 runs |
 | --- | --- |

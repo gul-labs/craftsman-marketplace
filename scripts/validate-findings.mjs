@@ -88,7 +88,7 @@ const FP_RE = /`scope=([^·`]+)\s*·\s*domain=([^·`]+)\s*·\s*class=([^·`]+)\s
 const LAST_CHECKED_RE = /^\d{4}-\d{2}-\d{2} · ([0-9a-f]{4,40}|none \(no git\))$/;
 
 // File header stamp (check 5): "> Generated: <date> · commit <sha|...> · driven by craft-<domain> · scope: <path>"
-const HEADER_STAMP_RE = /^> Generated: .+ · commit .+ · driven by .+ · scope: .+$/m;
+const HEADER_STAMP_RE = /^> Generated: .+ · commit .+ · driven by (.+) · scope: (.+?)\s*$/m;
 
 const SEVERITY_ORDER = ["🔴", "🟡", "🟢"];
 const STATUS_ORDER = ["open", "fixed", "regressed", "wontfix", "fixed (merged)"];
@@ -339,7 +339,11 @@ function validateBlock(block, content, lines, scope, domain, errors, addError) {
     addError(fpLineIdx, `Fingerprint line does not match grammar: ${fpLine.trim()}`);
     ok = false;
   } else {
-    const [, fpScope, fpDomain] = fpMatch.map((s) => (typeof s === "string" ? s.trim() : s));
+    const [, fpScope, fpDomain, fpClass, fpResource] = fpMatch.map((s) => s.trim());
+    if (!fpClass || !fpResource) {
+      addError(fpLineIdx, `Fingerprint class and resource must not be blank: ${fpLine.trim()}`);
+      ok = false;
+    }
     if (fpScope !== scope) {
       addError(fpLineIdx, `Fingerprint scope="${fpScope}" does not match path scope="${scope}"`);
       ok = false;
@@ -359,12 +363,11 @@ function validateBlock(block, content, lines, scope, domain, errors, addError) {
     ok = false;
   }
 
-  // The optional labels come after Last-checked, never before it.
-  for (const label of [CONFIDENCE_LABEL, DEPLOYMENT_STATE_LABEL, FIX_ATTEMPT_LABEL]) {
-    for (const i of labelPositions(lines, bodyAbsoluteStart, lcLineIdx, label)) {
-      addError(i, `"${label}" must appear after "**Last-checked:**"`);
-      ok = false;
-    }
+  // Up to Last-checked only the required labels may start a line: not an optional one, not another.
+  for (let i = bodyAbsoluteStart; i < lcLineIdx; i++) {
+    if (!isLabelLine(lines[i]) || REQUIRED_LABELS.some((label) => lineStartsWithLabel(lines[i], label))) continue;
+    addError(i, `unexpected label before "**Last-checked:**": ${lines[i].trim()}`);
+    ok = false;
   }
 
   // Optional trailing labels: after `**Last-checked:**`, the ONLY labels permitted in the block
@@ -479,8 +482,28 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
   const blocks = splitFindingBlocks(lines);
 
   // check 5: header stamp, on every file (staleness on a re-run is measured from it)
-  if (!HEADER_STAMP_RE.test(content)) {
+  const stamp = content.match(HEADER_STAMP_RE);
+  if (!stamp) {
     addError(1, `findings file is missing the file header stamp ("> Generated: ... · commit ... · driven by craft-<domain> · scope: ...")`);
+  } else {
+    const [, drivenBy, stampScope] = stamp;
+    // rerun.md keeps the older "<domain>-craft" spelling valid.
+    if ((drivenBy !== `craft-${domain}` && drivenBy !== `${domain}-craft`) || stampScope !== scope) {
+      addError(
+        lineNumberAt(content, stamp.index) - 1,
+        `header stamp says "driven by ${drivenBy} · scope: ${stampScope}", but the file is audits/${scope}/${domain}`,
+      );
+    }
+  }
+
+  // Numbers are never reused, so an ID names one finding.
+  const seenIds = new Set();
+  for (const block of blocks) {
+    const hm = block.heading.match(HEADING_RE);
+    if (!hm) continue;
+    const id = `${hm[1]}-${hm[2]}-${hm[3]}`;
+    if (seenIds.has(id)) addError(block.headingLineIdx, `ID ${id} is used by two findings in this file`);
+    seenIds.add(id);
   }
   if (blocks.length === 0) {
     return { rel, errors, counts: { total: 0, bySeverity: {}, byStatus: {} } };
