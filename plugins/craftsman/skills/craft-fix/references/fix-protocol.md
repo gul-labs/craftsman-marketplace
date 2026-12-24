@@ -59,6 +59,8 @@ because an earlier session may have fixed things without committing:
 
 - `git diff --name-only <stamped-sha>` compares the stamp with the working tree.
 - `git status --porcelain` adds the untracked files.
+- Add any files `discovery.md` lists under "plus uncommitted changes": the audit read those versions,
+  and if they were reverted since, neither command shows it.
 
 | Result | Do |
 | ------ | -- |
@@ -73,9 +75,10 @@ because an earlier session may have fixed things without committing:
 
 **Waiting for verification** means a fix was recorded and no audit has judged it: the climb-sequence
 Status cell says `fix-attempted`, or the newest `Fix-attempt` line has no ` · did not hold` suffix
-and is dated on or after `Last-checked`. A finding whose latest entry in `remediation-reviews.md` is
-`follow-up-found` is eligible again, with that review as input. **Eligible** means status `open` or
-`regressed` and not waiting.
+and is dated on or after `Last-checked`. The exception: when the latest entry in
+`remediation-reviews.md` is `follow-up-found` and reviews that newest `Fix-attempt`, the finding is
+eligible again, with the review as input. A review of an earlier attempt does not count. **Eligible**
+means status `open` or `regressed` and not waiting.
 
 Three shapes, in priority order:
 
@@ -260,10 +263,20 @@ on; installing something to make it run needs approval.
 
 **Committing.** Ask before each commit, or once for all the batches in this set. Run
 `git diff --cached --name-only` first: a plain `git commit` also takes whatever the user had already
-staged. `git add` the batch's new files, then commit by path (`git commit -m "…" -- <batch files>`),
-which leaves other staged work staged and out of the commit. If one of the batch's
-files also holds the user's earlier uncommitted changes, say so when asking, because the commit takes
-those too. Name the findings in the message
+staged. Add the batch's new files, then commit by path, each path in single quotes:
+
+```
+git --literal-pathspecs add -- '<new file>'
+git --literal-pathspecs commit -m "…" -- '<batch file>' '<batch file>'
+```
+
+This leaves other staged work staged and out of the commit. Without `--literal-pathspecs`, git reads
+`[id]` as a pattern even inside quotes: `app/[id]/page.tsx` also commits changes in `app/i/page.tsx`.
+
+A commit by path takes the working copy and replaces any version the user had staged. If a batch file
+is in the staged list, do not commit it until the user has committed their staged version or agreed to
+that. If one of the batch's files holds the user's earlier uncommitted changes, say so when asking,
+because the commit takes those too. Name the findings in the message
 (`fix: scope invoice query to org (root-SEC-001)`), so history and workspace point at each other.
 
 ---

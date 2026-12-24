@@ -76,8 +76,9 @@ A retired model returns errors, so the feature stops.
 - Make sure the provider's notices reach an inbox someone reads.
 - Severity: 🔴 when the model is retired and calls fail today, 🟡 when a retirement date is announced,
   🟢 `unverified-from-repo` for an id you could not check, and 🟡 `inferred` when that id carries a
-  date stamp more than a year old, or one with no year: providers retire dated snapshots on a schedule, so say it is likely
-  retired and must be checked.
+  date stamp more than a year old, or is an OpenAI id with a month-day stamp and no year
+  (`gpt-4-0613`), a style used only in 2023 and early 2024. Say it may already be retired and must be
+  checked. Another provider's stamp with no year does not show its age.
 - Run the golden cases on the replacement before switching. Newer models can reject older request
   parameters, such as sampling settings.
 

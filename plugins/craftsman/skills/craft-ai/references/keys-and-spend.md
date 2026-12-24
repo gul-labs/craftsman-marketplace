@@ -41,13 +41,17 @@ even if the exposure was brief.
 | Bound | What to check |
 | --- | --- |
 | Rate limit | Per user, and per IP for signed-out use, tuned to model prices. The middleware mechanism is `craft-backend`'s; this skill emits the gap on a model route, once. |
-| Usage budget | A daily token or cost budget per user or tenant, checked on the server before the call and recorded from the usage the provider returns, much smaller for free and signed-out use. |
+| Usage budget | A daily token or cost budget per user or tenant, checked on the server before the call and recorded from the usage the provider returns, much smaller for free and signed-out use. Parallel calls can all see the same remainder, so reserve the call's maximum cost in one atomic update before sending, then correct it from the usage. A small overrun behind a working rate limit and output cap is not a finding. |
 | Input size | Caps on message length, history length, files and retrieved chunks, enforced on the server. |
 | Request control | The server chooses model, system prompt, tools and output cap. A route that takes these from the client lets anyone pick the dearest option. |
 | Timeout | See `references/reliability-evals.md`. |
 
 Without a per-user budget, one account can use up the provider's monthly limit and switch the
 feature off for everyone.
+
+A background job or queue worker that calls a model needs the same budget, input and output caps. In
+place of the request limit, cap the items per run and the calls in flight, and check what can add to
+the queue.
 
 ## Output-token caps
 

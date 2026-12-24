@@ -59,8 +59,9 @@ docs state them as set.
 - Secret storage and rotation → `craft-security`. This skill owns keys exposed on the model path.
 - Rate limits, emitted once: BE owns the middleware mechanism, SEC login abuse, INFRA edge capacity,
   AI model cost and usage budgets. A missing per-user limit on model calls or spend is this skill's
-  (`missing-rate-limit`, `unbounded-model-spend`). A missing request rate limit on a route that calls
-  no model is `craft-backend`'s.
+  (`missing-rate-limit`, `unbounded-model-spend`). On a route that calls no model, a missing request
+  limit is `craft-security`'s for sign-in, signup, password reset and no-login forms that send email or
+  write data, and `craft-backend`'s for the rest.
 - Spend alerts and caps, emitted once: AI for LLM providers, `craft-infra` for other metered
   providers.
 - Error-tracker setup → `craft-observability`; when it audits the same scope, the tracker's capture
@@ -158,9 +159,10 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       `references/keys-and-spend.md § Keys stay on the server`
 - [ ] Every model-calling route has a rate limit, a per-user or per-tenant usage budget, an input
       size cap and an output-token cap; the server, not the client, chooses model, system prompt and
-      cap. One finding per missing bound: `missing-rate-limit` (under the rate-limit owner rule),
-      `unbounded-model-spend` (budget, client-chosen request), `uncapped-model-call` (input or output
-      cap) → `references/keys-and-spend.md § Bounds on every model-calling route, § Output-token caps`
+      cap. A job or queue worker that calls a model has the same budget and caps, and a limit on items
+      per run and calls in flight. One finding per missing bound: `missing-rate-limit` (under the
+      rate-limit owner rule), `unbounded-model-spend` (budget, client-chosen request, unlimited job),
+      `uncapped-model-call` (input or output cap) → `references/keys-and-spend.md § Bounds on every model-calling route, § Output-token caps`
 - [ ] Agent loops have a step cap and a budget for the whole chain, retries are bounded, and a
       streamed call is aborted when the client leaves (unless streams are meant to resume)
       (`unbounded-model-spend`). Check retry limits on every model call; with
@@ -173,7 +175,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       live in config that can change without a code release; someone receives the provider's
       notices (`retired-model`, `hardcoded-model-id`). If the page cannot be opened, list the ids in
       one `unverified-from-repo` finding (`unverified-model-id`), 🟡 `inferred` for an id dated over a
-      year ago or stamped with no year; do not rely on memory →
+      year ago or an OpenAI id stamped with no year; do not rely on memory →
       `references/reliability-evals.md § Models get switched off`
 - [ ] Personal data in prompts is limited to what the feature needs, optional provider-side storage
       is off (`pii-to-model-provider`), and the account's zero-retention and no-training modes, where
