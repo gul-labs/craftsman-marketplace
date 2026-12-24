@@ -171,7 +171,8 @@ export default defineConfig([
 ```
 
 On Next, spread `eslint-config-next/core-web-vitals` first and drop the `reactHooks` block and import:
-the preset registers that plugin.
+the preset registers that plugin. Take `cjs` out of the last block's `files` as well: the preset does not
+register the plugin for `.cjs`, so ESLint stops with exit 2 on the first such file (tested).
 
 ## Adopting on existing code
 

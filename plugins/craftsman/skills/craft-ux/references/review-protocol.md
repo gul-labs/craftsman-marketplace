@@ -38,8 +38,8 @@ A review reports; it does not edit component files. Fixes are a separate request
 ## The sweep
 
 Run it before calling anything clean. Paste the whole block into one shell call from the project
-root (works in bash and zsh). It covers React, Vue, Svelte, Astro, Rails and Django templates and
-plain CSS. React Native has none of these patterns: use the native sweep in `foundations.md`.
+root (works in bash and zsh). It covers React, Vue, Svelte, Astro, Rails ERB and Django templates and
+plain CSS. In HAML and Slim files only the class-name checks apply: their tags are not written with `<`. React Native has none of these patterns: use the native sweep in `foundations.md`.
 
 ```bash
 INC=('--include=*.'{tsx,jsx,ts,js,vue,svelte,astro,html,erb,haml,slim,css,scss})
@@ -49,18 +49,18 @@ h() { printf '\n== %s\n' "$1"; }
 
 h "scope: files per type (nothing listed = the sweep did not run)"
 grep -rlE "${INC[@]}" "${SKIP[@]}" -e '.' . | sed 's/.*\.//' | sort | uniq -c
-h "click handler on a non-button";      g '<(div|span|li|tr)[ >][^>]*(onClick|onclick|@click|v-on:click|on:click)='
+h "click handler on a non-button";      g '<(div|span|li|tr)[ >]([^>]|=>)*(onClick|onclick|@click|v-on:click|on:click)([.|][a-zA-Z]+)*='
 h "outline removed, no replacement on the line"
-g 'outline-none|outline-hidden|outline: *(none|0)' | grep -vE 'focus(-visible)?:(ring-([0-9]|\[|\()|ring([^-]|$)|outline-([0-9]|\[|\())'
+g "outline-none|outline-hidden|outline-0([^.0-9]|$)|(focus|focus-visible):ring-0([^.0-9]|$)|outline: *['\"]?(none|0([^.0-9]|$))" | grep -vE 'focus(-visible)?:(ring-([1-9]|\[|\()|ring([^-]|$)|outline-([1-9]|\[|\())'
 h "img without alt";                    g '<img[ >]' | grep -v 'alt='
 h "img without width";                  g '<img[ >]' | grep -v 'width='
 h "html without lang";                  g '<html' | grep -v 'lang='
 h "zoom disabled";                      g 'user-scalable=(no|0)|maximum-scale=1([^0-9]|$)|userScalable: *false|maximumScale: *1([^0-9]|$)'
 h "positive tabindex";                  g 'tab[iI]ndex=["{]+[1-9]'
-h "paste blocked";                      g 'onPaste=.*preventDefault|onpaste=.*(return false|preventDefault)'
-h "transition: all";                    g 'transition-all|transition: *all'
-h "viewport height";                    g '(^|[^-])h-screen|[^-]height: *100vh'
-h "z-index over 999";                   g 'z-\[[0-9]{4,}\]|z-index: *[0-9]{4,}'
+h "paste blocked";                      g 'onPaste=.*preventDefault|onpaste=.*(return false|preventDefault)|(@|on:)paste([.|][a-zA-Z]+)*[.|](prevent|preventDefault)'
+h "transition: all";                    g "transition-all|transition: *['\"]?([^;'\"]*[ ,])?all([^-a-z]|$)|transition: *['\"]?[0-9.]+m?s( +(ease(-in-out|-in|-out)?|linear|cubic-bezier\([^)]*\)|steps\([^)]*\)|[0-9.]+m?s))* *([;}'\",]|$)"
+h "viewport height";                    g "(^|[^-])h-screen|(^|[^-])height: *['\"]?100vh"
+h "z-index over 999";                   g '(^|[^a-z])z-(\[[0-9]{4,}\]|[0-9]{4,})|(z-index|zIndex): *[0-9]{4,}'
 h "class name built at run time";       g '(bg|text|border|ring|from|via|to)-\$\{'
 h "token object given to cn()";         g 'cn\([[:space:]]*[A-Z_]+\.[A-Za-z]'
 h "scroll listener";                    g "addEventListener\(['\"]scroll"
@@ -74,10 +74,10 @@ is written in, the sweep did not run: fix the include list. A pattern that canno
 is "not applicable", not "0 instances found". Report real zeros as zeros, since silence is ambiguous.
 
 **Tags that span lines** escape a line-based grep. Where ripgrep is installed, this finds the
-click handlers it misses (keep the final dot: without a path `rg` waits for input):
+React click handlers it misses (keep the final dot: without a path `rg` waits for input):
 
 ```bash
-rg -nU '<(div|span|li|tr)\s[^>]*?\sonClick=' -g '*.{tsx,jsx}' .
+rg -nU '<(div|span|li|tr)\s[^<]*?\sonClick=' -g '*.{tsx,jsx}' .
 ```
 
 Form labels, `<button type>` and landmarks need reading, not grepping.

@@ -80,7 +80,8 @@ its variants and sizes, so call sites never rebuild them with loose classes.
     <input id="city" name="city" autoComplete="address-level2" />
   </fieldset>
   <button type="button" onClick={() => setStep(step - 1)}>Back</button>
-  <button type="submit">{isLast ? "Place order" : "Next"}</button>
+  {/* The same button becomes "Place order" in place: without this, a double-click on "Next" places the order. */}
+  <button type="submit" onClick={(e) => { if (e.detail > 1) e.preventDefault(); }}>{isLast ? "Place order" : "Next"}</button>
 </form>
 ```
 

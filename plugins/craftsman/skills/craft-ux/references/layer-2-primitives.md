@@ -46,10 +46,11 @@ people or agents edit many pages. A small site does not need them.
 - **Variants live in the component,** through `class-variance-authority` or the project's equivalent:
 
 ```tsx
-// React, Tailwind v4, class-variance-authority. In v3 write outline-none in place of outline-hidden.
+// React, Tailwind v4, class-variance-authority. In v3 write focus-visible:outline-none. Unprefixed, the reset
+// draws an outline on every button in forced colors, and focus then changes only its color.
 const button = cva(
-  "inline-flex items-center justify-center rounded-md font-medium transition-colors outline-hidden " +
-    "focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center rounded-md font-medium transition-colors " +
+    "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
@@ -84,7 +85,7 @@ Check the major version before touching configuration.
 | --- | --- | --- |
 | Tokens | `tailwind.config.*` | `@theme` or `@theme inline` in the CSS entry file |
 | Build plugin | `tailwindcss` in PostCSS | `@tailwindcss/postcss` or `@tailwindcss/vite` |
-| Safe outline reset | `outline-none` | `outline-hidden` |
+| Safe outline reset | `focus-visible:outline-none` | `focus-visible:outline-hidden` |
 
 A v4 project with no config file is normal, not a missing token system.
 

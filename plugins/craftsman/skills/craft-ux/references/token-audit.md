@@ -24,7 +24,7 @@ in. The system itself is described in `layer-1-tokens.md` and `building-a-design
    If there is no scanner, run this grep from the project root first:
 
    ```bash
-   grep -rnE --include='*.'{tsx,jsx,ts,js,vue,svelte,astro} --exclude-dir={node_modules,dist,build,.next} \
+   grep -rnE --include='*.'{tsx,jsx,ts,js,vue,svelte,astro} --exclude-dir={node_modules,.next} \
      -e '(slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]+|-(white|black)([^a-z]|$)|#[0-9a-fA-F]{3}|(rgba?|hsla?|oklch|oklab)\(([^v)]|$)|blur-(\[[0-9.]|[a-z0-9])|(gap|space|[pm][trblxyse]?)(-[xy])?-\[[0-9.]+(px|rem)|transition-all' .
    ```
 
@@ -124,7 +124,7 @@ check 1b "a token, or var() in brackets" "\b$P-\[[^]]*(#[0-9a-fA-F]{3,8}|$FN)"
 check 1c "a glass or blur token"         "\b(backdrop-)?blur-(\[[0-9.]|xs|sm|md|lg|xl|2xl|3xl)"
 check 1d "a surface or on-color token (white over a photo or scrim is fine)" "\b$P-(white|black)\b"
 check 1e "a token or CSS variable"       "[\"'](#[0-9a-fA-F]{3,4}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8})[\"']"
-check 2  "className or var()" -U         "style=\{[^}]*(#[0-9a-fA-F]{3,8}|$FN)"
+check 2  "className or var()" -U         "style=\{([$]\{[^}]*\}|[^}])*(#[0-9a-fA-F]{3,8}|$FN)"
 check 3a "a step on the spacing scale"   "\b(gap(-[xy])?|space-[xy]|[pm][trblxyse]?)-\[[0-9.]+(px|rem)"
 check 7a "named transition properties"   "\btransition-all\b"
 [ "$LAYOUT" = 1 ] &&

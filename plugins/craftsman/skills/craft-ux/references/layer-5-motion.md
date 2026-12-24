@@ -36,9 +36,12 @@ not proof. Keyboard, focus order, sensible names and reflow stay manual.
   acceptable; removing it without a replacement is not.
 - Prefer a real outline: `focus-visible:outline-2 focus-visible:outline-offset-2
   focus-visible:outline-ring`. A Tailwind `ring` is a box-shadow, and forced-colors mode (Windows High
-  Contrast) removes box-shadows.
-- If the system uses rings, pair them with `outline-hidden` in Tailwind v4 (`outline-none` in v3),
-  which keeps an outline in forced colors. In v4 `outline-none` really removes it. v4 `outline-none`
+  Contrast) removes box-shadows. On an element that also carries `outline-hidden` or `outline-none`, add
+  `focus-visible:outline-solid`: in Tailwind v4 those set the outline style to none, `outline-2` reuses
+  it, and nothing shows (tested).
+- If the system uses rings, pair them with `focus-visible:outline-hidden` in Tailwind v4
+  (`focus-visible:outline-none` in v3), which keeps an outline in forced colors. Without the prefix every
+  such control has that outline all the time there, and focus changes only its color. In v4 `outline-none` really removes it. v4 `outline-none`
   plus a visible ring is 🟢 hardening, not a missing focus style. In an audit, report it only for a ring the
   app wrote or restyled, not for a library's stock classes.
 - An indicator the app styles has 3:1 contrast with what is next to it (1.4.11; the browser's own unmodified ring is exempt from the ratio, not from being visible and unclipped; a text field whose caret shows where focus is needs no ring ratio; a

@@ -135,7 +135,7 @@ Do not test every combination; put the busiest flow against the state most likel
 | **Themes** | Each supported one, hover and selected states too | Unreadable pairs, white flashes, native controls in the wrong theme |
 | **Right-to-left** | Each supported RTL locale | Unmirrored or reversed navigation, clipped labels, scrambled mixed-direction values (numbers, URLs) |
 | **Loading** | Delay the data response | Blank page, spinner with no layout, jump when content lands |
-| **Error** | Fail **only the data request**, with 500 and with 401. Going offline also stops the page's own code and shows the browser's error page | Crash, endless spinner, no way to retry |
+| **Error** | Fail **only the data request**, with 500 and with 401. Going offline tests something else: a loaded page keeps running, and a page loaded offline shows the browser's error page, not yours | Crash, endless spinner, no way to retry |
 | **Empty** | Stub an empty response rather than creating an account | Blank area, no next step |
 | **Real data** | Stub long names, missing values, large numbers | Broken wrapping, `undefined`, pushed-out buttons |
 | **Motion** | Reduced motion on and off; interrupt it | Movement that ignores the setting, jank, content that never appears |

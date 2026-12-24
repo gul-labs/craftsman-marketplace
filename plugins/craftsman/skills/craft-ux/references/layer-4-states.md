@@ -25,8 +25,8 @@ loading, error and empty are handled. Report "N of M reads handle all three" and
 
 ```bash
 # JavaScript and TypeScript projects. Rails, Django: list the controller action or view per template.
-grep -rnE --include='*.tsx' --include='*.ts' --include='*.jsx' --include='*.js' --exclude-dir=node_modules \
-  -e 'use(Suspense|Infinite)?Query\(|useSWR\(|supabase\.from\(|(^|[^A-Za-z])(fetch|axios(\.[a-z]+)?)\(' .
+grep -rnE --include='*.'{tsx,ts,jsx,js,vue,svelte,astro} --exclude-dir={node_modules,dist,build,.next} \
+  -e 'use(Suspense)?(Infinite)?Quer(y|ies)(<[^()]*>)?\(|useSWR[A-Za-z]*(<[^()]*>)?\(|supabase\.from\(|^[[:space:]]*\.from\(|(^|[^A-Za-z])(fetch|axios(\.[a-z]+)?)(<[^()]*>)?\(' .
 ```
 
 **Ask what renders when the server answers 401 or 500.** This finds the worst bugs:
