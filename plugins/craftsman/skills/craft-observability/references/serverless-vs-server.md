@@ -43,7 +43,7 @@ SAM or CDK files, `supabase/functions/`, `fly.toml`, a `Dockerfile` or a Compose
 
 | Runtime | Examples | Metrics | Tracing |
 | --- | --- | --- | --- |
-| **Function** | AWS Lambda, Vercel Functions, Netlify Functions | Platform charts, then log-based metrics, then OTLP push | Sentry, or OTLP over HTTP with a flush |
+| **Function** | AWS Lambda, Vercel Functions, Netlify Functions | Platform charts, then log-based metrics, then OTLP push | Sentry, or OTLP (HTTP by preference) with a flush |
 | **Worker or edge** | Cloudflare Workers, Vercel Edge, Supabase Edge Functions | Platform charts, log-based metrics | Platform tracing, or `@sentry/cloudflare` |
 | **Long-lived server** | Railway, Render, Fly.io, a VPS, Docker, Kubernetes | Prometheus client scraped by Grafana Alloy or Prometheus | OTLP to a collector or backend |
 | **Hybrid** | Next.js on Vercel with a separate worker | Decide per process; do not share a client | One backend, `traceparent` across the boundary |
@@ -84,7 +84,9 @@ export const meterProvider = new MeterProvider({
 // Flush before the handler returns: see "Flush before exit".
 ```
 
-- Use OTLP over HTTP (port 4318). gRPC needs a lasting connection that functions do not have.
+- Prefer OTLP over HTTP (port 4318). gRPC also works on Node functions such as AWS Lambda when it is flushed,
+  so a working gRPC exporter there is not a finding. Cloudflare Workers and the Next.js Edge runtime
+  cannot run it.
 - **Check which temporality the backend takes.** Functions naturally produce deltas
   (`OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=delta`), and Datadog-style backends accept them.
   Prometheus and Mimir store cumulative data, so deltas need a collector that converts them first.
@@ -94,8 +96,9 @@ export const meterProvider = new MeterProvider({
 
 ## Serverless: vendor SDKs
 
-- **AWS Lambda:** `aws-embedded-metrics` writes metrics to stdout and CloudWatch extracts them. No network
-  call, no flush.
+- **AWS Lambda:** `aws-embedded-metrics` writes metrics to stdout and CloudWatch extracts them, with no
+  network call. `metricScope` flushes when the handler ends; a logger from `createMetricsLogger()` needs
+  `await metrics.flush()` before the return, or its metrics are lost.
 - **Vercel:** duration, errors and cold starts are in the dashboard; `@vercel/otel` forwards spans.
 - **Datadog, New Relic, Dynatrace:** their Lambda extension outlives the handler, which solves flushing.
 
@@ -192,7 +195,7 @@ Undici instrumentations do both. Use one trace backend for both ends, or the two
 | User id, email or raw URL as a label | A bounded label |
 | Telemetry not flushed before return, or flushed without `await` or `waitUntil` | Flush with a limit |
 | Delta metrics sent straight to Prometheus or Mimir | Convert in a collector, or send cumulative |
-| gRPC exporter on a function or edge runtime | OTLP over HTTP |
+| gRPC exporter on Cloudflare Workers or the Next.js Edge runtime | OTLP over HTTP |
 | Worker without `observability` in its config | Enable it |
 | `/metrics` reachable from the internet | Internal port or a secret |
 | Two metrics vendors side by side | Extend the one that is there |

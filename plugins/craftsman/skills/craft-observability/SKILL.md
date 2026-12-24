@@ -15,10 +15,10 @@ description: >-
 
 # Observability Craft
 
-This skill makes a running product visible to the person who has to fix it. The project specifics (which logger,
-which DSN, which host) are in the target repo: read them there.
+This skill makes a running product visible to the person who has to fix it. Read the project specifics (logger,
+DSN, host) in the target repo.
 
-**Operating principle: discover, then extend.** Repos usually have some of this already, and a second logger or a second
+**Operating principle: discover, then extend.** Repos usually have some of this already, and a second logger or
 `Sentry.init` is worse than none. Before adding or judging, look for:
 
 - **Packages:** `@sentry/*`, `sentry-sdk`, `pino`, `winston`, `structlog`, `prom-client` or its successor
@@ -53,17 +53,17 @@ Apply these unless the user decides otherwise.
   environment, and trace sampling is below 1.0 in production.
 - **Logs are one JSON object per event** with a trace or request id. `error` means the operation failed and did not
   recover.
-- **Alert on symptoms.** The exceptions are the few causes that give early warning of an outage: a disk filling, a
-  certificate or domain expiring, a hard quota running out.
+- **Alert on symptoms.** Exceptions are a few early-warning causes: a disk filling, a certificate or domain
+  expiring, a hard quota running out.
 - **Failures are visible.** A caught error is recovered from with a `warn`, reported and told to the caller, or
   rethrown, and a dependency that is down shows up somewhere a person looks.
-- **Telemetry carries ids, not people.** No payloads, prompts or email addresses in logs, spans, events or replays. The
-  rule covers scripts and CLIs too, because their output is also stored.
+- **Telemetry carries ids, not people.** No payloads, prompts or email addresses in logs, spans, events or replays. Scripts
+  and CLIs too: their output is also stored.
 - **Config comes from the validated env module** (`craft-infra` → `config.md`). Samples here follow it.
 
 ## When building rather than auditing
 
-State what exists, propose the smallest set that reaches the current stage, wire it into the repo's own logger, env
+State what exists, propose the smallest set that reaches the current stage, wire it into the repo's logger, env
 module and CI, then watch it work: trigger a test error, stop a heartbeat, fire one real alert. Ask before anything that
 costs money or creates an account. In an audit, change nothing in the project and skip these steps.
 
@@ -99,7 +99,7 @@ costs money or creates an account. In an audit, change nothing in the project an
   phone, postal address or precise location sent to a monitoring tool.
 - 🟢 Log shape, missing release tags, dashboard hygiene, sampling cost.
 
-Before launch, most 🟡 items here are still worth fixing first, but say that nobody is affected yet.
+Before launch, most 🟡 items are still worth fixing first, but say nobody is affected yet.
 
 ## Audit checklist (for craft-audit)
 
@@ -134,7 +134,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
 **Errors**
 - [ ] Errors are captured in every runtime (browser, server, edge, worker). For each process entry point (web server, worker, scheduled
   script) note the `file:line` that starts error tracking. An entry with none is a finding even if it calls a capture helper: the web entry's init does not cover a worker started on its own, so it sends nothing. Next.js: look for
-  `instrumentation-client.ts`, a server config loaded by `instrumentation.ts`, its `onRequestError` export, and
+  `instrumentation-client.ts` (or, before 15.3, `sentry.client.config.ts`), a server config loaded by `instrumentation.ts`, its `onRequestError` export (15+), and
   `app/global-error.tsx`; a present `Sentry.init` alone is not enough. Flag a missing runtime or a second init
   (`no-error-tracking`). Hand-run scripts need none, nor does a small enhancement script on server-rendered pages; before launch, a small single-call function covered by platform logs
   plus the client's own error capture is enough →
@@ -147,7 +147,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
   (`sensitive-data-to-third-party`; so is `setUser` with an email, name or IP, or an ORM or driver error sent with personal data or secrets). Read the installed version (no lockfile: the range, `inferred`). Another tracker: same class for bodies, cookies or addresses its settings send. N-A with no tracker → `references/sentry.md § What the SDK collects, § Scrubbing hooks per major`
 - [ ] Events carry release and a real environment (not `NODE_ENV`, which is `production` on previews),
   `tracesSampleRate` is below 1.0 in production, and sourcemaps are uploaded, not public. Accept values the framework
-  plugin sets by itself (`unlabelled-events`, `full-trace-sampling`, `missing-sourcemaps`) →
+  plugin sets (`unlabelled-events`, `full-trace-sampling`, `missing-sourcemaps`) →
   `references/sentry.md § Release and environment, § Sampling, § Sourcemaps`
 - [ ] Expected business failures (declined card, rejected upload) are counted but stay out of the error tracker, and
   system failures reach it with the transaction id. Flag either mix-up (`misclassified-failures`). N-A with no
@@ -175,7 +175,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
   a visible start and end, countable by metric or SQL query, with ids only (`no-transaction-count`). If a webhook drives it, the provider holds the truth and a reconcile
   check is the signal → `references/operational-readiness.md § Name the core transaction first`
 - [ ] Stuck and half-finished work is detectable by a committed query or gauge: rows past a per-state threshold, and
-  finished rows without their promised result (`undetected-stuck-work`). N-A: no jobs or webhooks →
+  finished rows without their promised result (`undetected-stuck-work`). N-A: no saved in-between state and no result promised after a save →
   `references/operational-readiness.md § Detect stuck and half-finished work`
 
 **Logs**
@@ -185,8 +185,8 @@ Reading rule: open a reference only for an item that applies. Read its opening (
   `references/logging.md § One logger, § Trace and request ids`
 - [ ] No secrets or personal data in logs (`secret-in-logs`, `pii-in-logs`); from paying customers on, retention and IP
   logging are deliberate (`no-log-retention`). Search logger calls for whole
-  objects, `req.body`, headers, raw URLs with a query, a `to:` key, raw ORM and driver errors (they can carry
-  bound values such as emails and tokens), and for a second `redact` on a child logger, which replaces the
+  objects, `req.body`, headers, raw URLs (query or path can hold a token), a `to:` key, raw ORM, driver and HTTP client errors (they can carry
+  bound values, headers and tokens), and for a second `redact` on a child logger, which replaces the
   parent's list → `references/logging.md § Redaction, § Retention and personal data`
 - [ ] (Paying customers and later.) Errors are logged once, with type, code, entity ids and duration, and each request
   leaves one completion event without the query string (`incomplete-error-logs`). Platform request logs (Vercel, Cloudflare) count →

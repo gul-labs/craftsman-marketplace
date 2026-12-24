@@ -43,7 +43,7 @@ Sentry.init({
   environment: clientConfig.appEnv,
   release: clientConfig.release,
   tracesSampleRate: 0.1,
-  integrations: [Sentry.browserTracingIntegration()],
+  // Errors only at load. Tracing and Web Vitals are RUM: onAnalyticsConsent below adds them.
   // Sends sentry-trace and baggage to matching URLs only. A plain OpenTelemetry backend needs
   // propagateTraceparent: true as well, and CORS that allows the traceparent header.
   tracePropagationTargets: [apiTarget],
@@ -51,7 +51,8 @@ Sentry.init({
 });
 ```
 
-Replay is left out on purpose. It is a separate decision, below.
+Replay is left out on purpose. It is a separate decision, below. Where the project has no consent banner,
+`browserTracingIntegration()` can go in `integrations` here.
 
 OpenTelemetry's own browser instrumentation is marked "experimental and mostly unspecified" in its
 docs (verified 2026-12), so do not propose it as the default for a web app.
@@ -60,7 +61,10 @@ docs (verified 2026-12), so do not propose it as the default for a web app.
 
 ## Next.js files
 
-A Next.js App Router app needs all of these. Each missing file is a class of error that never arrives.
+A Next.js App Router app on 15.3 or later needs all of these. Each missing file is a class of error that
+never arrives. Read the installed version first: before 15.3 the browser init may sit in
+`sentry.client.config.ts`, and `onRequestError` does not exist before 15. An init that works from another
+file is not a finding.
 
 | File | Purpose | If missing |
 | --- | --- | --- |
@@ -91,7 +95,9 @@ export const onRequestError = Sentry.captureRequestError;
 ```
 
 ```ts
-// instrumentation-client.ts: same init options as "React init", then:
+// instrumentation-client.ts: same init options as "React init", plus this one, because @sentry/nextjs
+// turns browser tracing on by default:
+//   integrations: (defaults) => defaults.filter((i) => i.name !== 'BrowserTracing'),
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
 ```
 
@@ -162,6 +168,7 @@ read, and start only when it allows them. Starting first and stopping later has 
 // @sentry/react 11: call from the consent handler and, for a stored "yes", at startup.
 // init sets replaysSessionSampleRate: 0 and replaysOnErrorSampleRate: 1.0, without the integration.
 export function onAnalyticsConsent() {
+  Sentry.addIntegration(Sentry.browserTracingIntegration());
   Sentry.addIntegration(Sentry.replayIntegration({
     maskAllText: true,
     maskAllInputs: true,
@@ -204,7 +211,8 @@ because these change.
   the app renders itself are.
 - **Network bodies and console capture stay off,** because they carry tokens and personal data past the
   DOM masking.
-- **URLs count.** A reset token in the query string is recorded with the page view. Strip queries.
+- **URLs count.** A reset token in the query string or the path is recorded with the page view. Strip
+  queries and mask such path segments.
 - Masking and retention set in a vendor dashboard cannot be read from the repo: they follow the
   dashboard rule in craft-audit `workspace.md` (stated in the repo's docs: the reply; otherwise the one
   `unconfirmed-dashboard-settings` finding, with the screen to check).
@@ -229,11 +237,13 @@ them yourself:
 ```ts
 // web-vitals 4 and later
 import { onCLS, onINP, onLCP, type Metric } from 'web-vitals';
+import { safePath } from './safe-path'; // masks tokens in paths: logging.md, "Sample: pino-http mapping"
 
 function report({ name, value, id, rating }: Metric) {
   // INP and CLS are final only when the page is hidden, when a plain fetch may be cancelled.
-  navigator.sendBeacon('/api/vitals', JSON.stringify({ name, value, id, rating, path: location.pathname }));
+  navigator.sendBeacon('/api/vitals', JSON.stringify({ name, value, id, rating, path: safePath(location.pathname) }));
 }
+// With a consent banner, call these from the consent handler.
 onLCP(report); onINP(report); onCLS(report);
 ```
 
@@ -253,7 +263,7 @@ monthly instead of alerting.
 | Recorder active on sign-in, payment or health screens | Block the container or stop it on those routes |
 | `networkDetailAllowUrls` or request bodies captured | Turn off, or limit to endpoints with no personal data |
 | Replay rates set but no `replayIntegration()` | Nothing records: add it on purpose, or delete the rates |
-| Next.js with init but no `onRequestError` or `global-error.tsx` | Add the missing file |
+| Next.js with init but no `onRequestError` (15+) or `global-error.tsx` | Add the missing file |
 | `withSentryConfig` imported from `@sentry/nextjs` on v11 | Import from `@sentry/nextjs/config` |
 | `error.tsx` renders a fallback and reports nothing | Call `captureException` in an effect |
 | Vitals sent with a plain `fetch` | `navigator.sendBeacon` |

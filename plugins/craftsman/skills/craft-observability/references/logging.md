@@ -106,7 +106,8 @@ bodies, AI prompts and outputs, and email addresses where an id would do.
 
 An error object from an ORM or database driver can carry the query's bound values (emails, tokens) in its
 message and fields. Logging or reporting the raw error is `pii-in-logs` or `sensitive-data-to-third-party`,
-like any other field: keep the name, code and ids. Search for these errors in log and capture calls, and
+like any other field: keep the name, code and ids. An HTTP client's error can carry the request's headers and
+body in the same way (Axios: `err.config`). Search for these errors in log and capture calls, and
 for a `to:` key where it holds a recipient's address or number. Judge by what the error text can carry. Where the
 driver and statement make that plain (a parameterised insert whose unique violation prints only the
 duplicated key), use it. A failed constraint can quote the whole row in its detail, unchanged columns
@@ -129,6 +130,7 @@ Choosing fields is the first defense. The logger's redaction is the backstop:
 export const logger = pino({
   level: config.LOG_LEVEL,
   base: { service: config.SERVICE_NAME },
+  serializers: { err: safeErr }, // named fields only: see "Structured error logging"
   redact: {
     paths: [
       'req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]',
@@ -214,21 +216,27 @@ swallowed error.
 try {
   await chargeCard(invoice);
 } catch (err) {
-  // safeErr(err): the error itself, or only its name and code when it is a database or ORM error,
-  // or wraps one (see the paragraph under this sample)
-  const fields = { err: safeErr(err), invoiceId, userId, attempt, durationMs: Date.now() - startedAt };
+  const fields = { err, invoiceId, userId, attempt, durationMs: Date.now() - startedAt };
   if (isExpectedOutcome(err)) logger.warn(fields, 'payment.declined');
   else if (willRetry) logger.warn(fields, 'payment.charge.retrying');
   else logger.error(fields, 'payment.charge.failed');
   throw err;
 }
+
+// The logger's `err` serializer. isDatabaseError is yours: test the class name of the error and of every
+// `cause` under it, as `chainNames` and `DB_ERROR` do in sentry.md, "Sample: scrubEvent".
+export function safeErr(err: unknown) {
+  if (!(err instanceof Error)) return { type: typeof err };
+  const fields = { type: err.constructor.name, code: (err as { code?: unknown }).code };
+  return isDatabaseError(err) ? fields : { ...fields, message: err.message, stack: err.stack };
+}
 ```
 
-Pino's `err` serializer writes type, message, stack and the error's own fields, such as `code`. Give it
-the error object; `logger.error(err.message)` loses all of that. The exception is an ORM or driver error,
-or an error that wraps one (copying its message or holding it as `cause`), whose message and fields can
-hold bound values: log its name, code
-and ids.
+Pino's own `err` serializer also copies every other field of the error. An HTTP client's error can hold the
+request there: Axios keeps the headers and body in `err.config`, too deep for the `redact` paths above. So
+give the logger the error object (`logger.error(err.message)` loses type, code and stack) and let the
+serializer write named fields only. For an ORM or driver error, or an error that wraps one (copying its
+message or holding it as `cause`), the message can hold bound values too: log its name, code and ids.
 
 - **`isExpectedOutcome` matches a named list of codes** (`card_declined`, your validation error class).
   "Any 4xx from the provider" is wrong: a `401` is your expired key, a `429` is your rate limit, and a
@@ -243,25 +251,36 @@ and ids.
 
 ## Request events
 
-One line per finished request: method, path without the query string, status, duration, id, and user id
-if signed in. **The host may already do this.** Vercel, Cloudflare, Fly and most load balancers log each
-request; accept that and do not ask for a duplicate. An app-level line is worth adding when you need the
-user or tenant on it.
+One line per finished request: method, path without the query string or any token in it, status, duration,
+id, and user id if signed in. **The host may already do this.** Vercel, Cloudflare, Fly and most load
+balancers log each request; accept that and do not ask for a duplicate. An app-level line is worth adding
+when you need the user or tenant on it.
 
 `pino-http` writes one line, but by default with every header and the raw URL, so reset tokens in a query
-string are stored. Map it:
+string are stored. A path can carry one too (`/reset-password/<token>`): log the route template, or mask
+that segment as here. Map it:
 
 ## Sample: pino-http mapping
 
 ```ts
 // pino-http 11, using the base logger from "Redaction"
+// List every route of this app whose path carries a token.
+const TOKEN_PATH = /(\/(?:reset-password|verify-email|invite)\/)[^/]+/gi;
+export const safePath = (url = '') => url.split('?')[0].replace(TOKEN_PATH, '$1[Redacted]');
+
 app.use(pinoHttp({
   logger, // no redact option here: it would replace the base list
+  wrapSerializers: false, // otherwise pino-http puts Pino's own `err` serializer back over safeErr
+  genReqId: (_req, res) => { // the default is a counter that restarts with each process
+    const id = randomUUID(); // from node:crypto
+    res.setHeader('X-Request-Id', id);
+    return id;
+  },
   customSuccessMessage: () => 'http.request.completed',
   customErrorMessage: () => 'http.request.failed',
   customAttributeKeys: { responseTime: 'durationMs' },
   serializers: {
-    req: (req) => ({ method: req.method, path: req.url.split('?')[0] }),
+    req: (req) => ({ id: req.id, method: req.method, path: safePath(req.originalUrl ?? req.url) }),
     res: (res) => ({ statusCode: res.statusCode }),
   },
   customProps: (req) => ({ userId: (req as AuthedRequest).user?.id }),
@@ -308,12 +327,13 @@ lines are missing.
 | Empty `catch`, or a returned `error` nobody reads | Handle, report or rethrow |
 | `redact` on `pino-http` or any child logger | Move it to the base logger |
 | Whole `user`, `req.body` or headers in a log call | Name the fields |
-| Raw URL with its query in a log line | Path only |
+| Raw URL with its query, or a path that carries a token, in a log line | Path only, with the token masked |
 | Email address or prompt text in a log line or script output | An id |
 | `console.log` text in server code | The logger |
 | No id on log lines | One of the three ways above |
 | `error` for a declined card or a retry that will run again | `warn` |
 | `logger.error(err.message)` | Give it the error object and an event name (for an ORM or driver error, or an error that wraps one: name, code and ids only) |
+| HTTP client error logged with all its fields (`err.config` holds headers and body) | A serializer that writes named fields |
 | Raw ORM or driver error in a log or capture call, or a `to:` key holding a recipient's address or number | Name, code and ids |
 | Same error logged at the catch site and globally | One owner |
 | Log line built by joining strings | Fields |

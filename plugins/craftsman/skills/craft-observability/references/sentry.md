@@ -205,7 +205,7 @@ runtime with no init at all, or a framework that catches the error first.
 
 | Where | What must exist |
 | --- | --- |
-| Next.js App Router | `instrumentation-client.ts`, `sentry.server.config.ts` loaded from `instrumentation.ts`, `export const onRequestError = Sentry.captureRequestError`, `app/global-error.tsx`, and an edge config only if edge routes exist. Code in `browser-rum.md` |
+| Next.js App Router (15.3+; older versions: `browser-rum.md`) | `instrumentation-client.ts`, `sentry.server.config.ts` loaded from `instrumentation.ts`, `export const onRequestError = Sentry.captureRequestError`, `app/global-error.tsx`, and an edge config only if edge routes exist. Code in `browser-rum.md` |
 | Express, Fastify, Koa on v11 | Nothing extra: 5xx errors are captured. `setup…ErrorHandler` calls are deprecated |
 | Express, Fastify on v8 to v10 | `Sentry.setupExpressErrorHandler(app)` after the routes and before your own handler; `setupFastifyErrorHandler(app)` for Fastify |
 | Hono | From 11.2 the runtime's own SDK (`@sentry/node`, `@sentry/cloudflare`) instruments Hono (`honoIntegration`): remove `@sentry/hono`. On 11.0 and 11.1, `@sentry/hono` |
@@ -373,7 +373,7 @@ To verify either one, log a line and capture an error inside one request, and co
 | Scrubbing only in `beforeSendTransaction` on v11 | Move it to `beforeSendSpan`; the old hook never runs |
 | `setUser` with an email, name or IP | `setUser({ id })` |
 | `Sentry.init` in one runtime of several, or twice in one | One per process, in every process |
-| Next.js with no `onRequestError` | Export it from `instrumentation.ts` |
+| Next.js 15+ with no `onRequestError` | Export it from `instrumentation.ts` |
 | `environment: NODE_ENV` | Use the deployment variable |
 | `tracesSampleRate: 1.0` in production | Start at 0.1 |
 | `.map` files in the public output | Upload, then delete them |

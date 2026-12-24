@@ -97,7 +97,7 @@ A burn rate of `N` means you are consuming the error budget N× faster than the 
 Both windows must be over the limit: the long one shows the burn is sustained, the short one shows it is
 still going on.
 
-**Low traffic breaks this.** At 99.9% and ten requests an hour, a single failure is a 1,000× burn rate
+**Low traffic breaks this.** At 99.9% and ten requests an hour, a single failure is a 100× burn rate
 and would page someone. Craftsman starting default: use burn-rate alerts only when the long window holds
 at least 1,000 requests, because below that one or two failures decide the result. Under it, use an
 uptime check plus a count ("5 failures in 10 minutes"). Tune both numbers to your traffic.

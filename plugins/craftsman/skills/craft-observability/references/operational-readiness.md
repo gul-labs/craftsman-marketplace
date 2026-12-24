@@ -110,8 +110,9 @@ status row at all. The provider holds the truth, so the stuck-work query has not
 are then:
 
 - webhook deliveries that failed, from the provider's dashboard or your own handler's error count;
-- a reconcile check: list what the provider says is paid in the last day and compare it with what the
-  database granted. A paid order with no access is the terminal-without-artifact case;
+- a reconcile check: list what the provider says is paid since the last check that finished, with a few days
+  of overlap, and compare it with what the database granted. Keep each unmatched order on the list until it is
+  granted or refunded, however old. A paid order with no access is the terminal-without-artifact case;
 - a stored event id and time, so that "when did the last webhook arrive?" has an answer.
 
 **When there is a choice,** take the transaction whose failure costs a customer money or data. Cover the
