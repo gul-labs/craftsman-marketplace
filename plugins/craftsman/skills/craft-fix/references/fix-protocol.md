@@ -36,10 +36,10 @@ An existing `.craftsman/.run-in-progress` means an audit or another fix session 
 findings and the tracker. Change nothing until the user has confirmed that run is abandoned, then
 replace its marker with your own; two runs do not write at once.
 
-This skill claims the workspace too, so that an audit does not start under it. Give the marker a
-session label unique to this run, and read it before each refresh and before deleting it. If the label
-is not yours, another run has taken over (for example while this one waited for approval): stop, write
-nothing more to `.craftsman/`, leave that marker alone and tell the user.
+This skill claims the workspace too, so that an audit does not start under it. Give the marker a session
+label unique to this run. Read it back after writing it, before each refresh and before deleting it. If
+the label is not yours, another run has taken over (for example while this one waited for approval):
+stop, write nothing more to `.craftsman/`, leave that marker alone and tell the user.
 
 When the user accepts a `craft-audit` re-check or re-run partway through, delete your marker first,
 because the audit claims the workspace itself. Afterwards claim it again and re-read the tracker, which
@@ -143,9 +143,10 @@ what governs it (design or product contract, fixture, seed, content generator, t
 schema default, build transform) and name it in the plan.
 
 After the change, inspect what that source can regenerate and run the narrowest relevant generator or
-test. If the governing source is unknown or cannot be checked, the fix is not finished; say so. Note
-the source and the downstream evidence in the `Fix-attempt` line, where the audit's review will find
-it. A direct defect in hand-written code needs none of this.
+test, after reading what it runs and asking where "Baseline" below says to. If the governing source is
+unknown or cannot be checked, the fix is not finished; say so. Note the source and the downstream
+evidence in the `Fix-attempt` line, where the audit's review will find it. A direct defect in
+hand-written code needs none of this.
 
 Where a finding says a stated claim (privacy policy, terms, a success message) does not match the
 code, whether to change the code or the claim is the user's decision: present both. The method is in
@@ -236,10 +237,12 @@ lib/billing/**            reason: billing math, human-approved changes only
 
 ## Executing a batch
 
-**Baseline.** Before the first edit, run the project's own test and lint scripts (and its typecheck
-script if it has one) and note what already fails, so an old failure is neither blamed on the fix nor
-allowed to hide one. If a script cannot run (missing tool, unavailable service), record that and carry
-on; installing something to make it run needs approval.
+**Baseline.** Before the first edit, run the project's own test, lint and typecheck scripts after
+reading what they run, and note what already fails, so an old failure is neither blamed on the fix nor
+allowed to hide one. Ask before a script or generator that resets data, deploys, or reaches a real
+database or a paid or external service. If the user says the code is not theirs, ask before running
+anything from it, config files included. If a script cannot run (missing tool, unavailable service),
+record that and carry on; installing something to make it run needs approval.
 
 **Order.** Each step depends on the one before:
 

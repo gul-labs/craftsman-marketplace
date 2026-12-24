@@ -30,8 +30,10 @@ confirm. It changes the user's code, so approval comes before the first edit.
 - changing production config or deploy settings, or anything else that touches production.
 
 **No approval needed:** reading, searching, re-verifying a fingerprint, running the project's
-existing test and lint scripts, and writing inside `.craftsman/`. If one of those scripts would reach
-a real database or a live or paid service, ask first.
+own test, lint and typecheck scripts after reading what they run, and writing inside `.craftsman/`.
+Ask before a script or generator that resets data, deploys, or reaches a real database or a paid or
+external service. If the user says the code is not theirs, ask before running anything from it, config
+files included.
 
 **Never set a finding to `fixed`, and never edit `Last-checked`.** Only a `craft-audit` re-run that
 looks again and reviews the diff does that, because the session that wrote a fix is a poor judge of
@@ -60,8 +62,8 @@ Read `references/fix-protocol.md` before step 1; it holds the method for each st
      § Concurrency marker
    - **Claim the workspace.** Write your own marker (`craft-fix`, date, time, a session label unique to
      this run, current step) before the first write to `.craftsman/`, and refresh it at each step. Read
-     it before you refresh or delete it: if the label is not yours, another run has taken over, so stop
-     and tell the user.
+     it back after writing it, and again before you refresh or delete it: if the label is not yours,
+     another run has taken over, so stop and tell the user.
    - **Handing over mid-run.** When the user accepts a `craft-audit` re-check or re-run, delete your
      marker first so the audit can claim the workspace. Claim it again and re-read the tracker before
      you go on.
@@ -121,14 +123,15 @@ Read `references/fix-protocol.md` before step 1; it holds the method for each st
 
 5. **Execute the approved set**, one surface-batch (findings touching the same files) at a time, in
    this session unless "Delegating a batch" says a subagent is worth it. A rolled-up finding is fixed
-   once, at its canonical owner. Before the first edit, read what the project's test and lint scripts
-   run, then run them to learn what already fails. For each batch:
+   once, at its canonical owner. Before the first edit, read what the project's test, lint and
+   typecheck scripts run, ask first where the rules above say so, then run them to learn what already
+   fails. For each batch:
    1. Change the code (minimal diff, surrounding style, no drive-by refactors) and add one repeatable
       regression test per fix to `craft-testing`'s standard. Only if the owner declined a test runner:
       check by hand, and record in the `Fix-attempt` line that no repeatable test exists and why. A 🔴 fix to
       access control, money or deletion is not verified that way: the line calls the check not repeatable,
       and the remediation review stays `pending` with that reason.
-   2. Run the project's test and lint scripts.
+   2. Run the same scripts.
    3. Commit only this batch's files, if the user said yes. → "Executing a batch"
    4. Record the attempt (step 6).
 
