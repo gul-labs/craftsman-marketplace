@@ -539,7 +539,8 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
 }
 
 // A `merged into <ID>` record counts as closed, so its ID must lead, directly or through other merged
-// records, to one that is not merged itself. Merges cross domains; the same scope is tried first.
+// records, to one that is not merged itself. Merges cross domains; the same scope is tried first. If
+// that one is still open, it carries the higher severity, so that a merge cannot lift a grade.
 function mergeTargetErrors(files) {
   const records = files.flatMap(({ path: filePath, scope }) =>
     readFileSync(filePath, "utf8")
@@ -548,7 +549,7 @@ function mergeTargetErrors(files) {
         const hm = text.match(HEADING_RE);
         if (!hm) return [];
         const into = hm[5].match(/^fixed \(merged into (.+)\)$/)?.[1].trim();
-        return [{ id: `${hm[1]}-${hm[2]}-${hm[3]}`, scope, into, filePath, line: i + 1 }];
+        return [{ id: `${hm[1]}-${hm[2]}-${hm[3]}`, severity: hm[4], status: hm[5], scope, into, filePath, line: i + 1 }];
       }),
   );
   return records.flatMap((start) => {
@@ -564,6 +565,10 @@ function mergeTargetErrors(files) {
       if (found.length === 0) return error(`merged into ${record.into}, which is not a finding under audits/`);
       if (found.length > 1) return error(`merged into ${record.into}, an ID that more than one finding has`);
       record = found[0];
+    }
+    const open = record.status === "open" || record.status === "regressed";
+    if (open && SEVERITY_ORDER.indexOf(start.severity) < SEVERITY_ORDER.indexOf(record.severity)) {
+      return error(`${start.id} is ${start.severity}, merged into ${record.id}, which is open at only ${record.severity}; the record that remains carries the higher severity`);
     }
     return [];
   });

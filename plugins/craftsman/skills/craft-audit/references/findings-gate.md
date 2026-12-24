@@ -46,7 +46,8 @@ For each file, confirm what a search cannot see:
    - every fingerprint has `scope=` equal to the path's scope, slashes kept, and `domain=` equal to
      the folder name;
    - no two headings in a file share an ID, and every `merged into <ID>` leads to a record under
-     `audits/` that is not itself merged.
+     `audits/` that is not itself merged. A merged record is no more severe than an `open` or
+     `regressed` record it leads to, and that record is `unverified-from-repo` only if the merged one was.
 2. **Fields.** Each finding has the five required fields once each, in order. A value may run over
    several lines. The fingerprint has four non-empty parts separated by ` · `, inside backticks.
 3. **Values.** Last-checked is `YYYY-MM-DD · <sha>` (4 to 40 lower-case hex characters) or

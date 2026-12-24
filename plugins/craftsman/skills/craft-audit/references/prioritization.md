@@ -91,7 +91,7 @@ When discovery reads the project as post-Tier-1, treat it as a working system:
 A merge across domains or scopes happens in the tracker only: every finding keeps its ID, fingerprint
 and status in its own file. Only a record retired in favour of another (`rerun.md`, "Merge and split")
 takes the status `fixed (merged into <ID>)`, which is never counted or reported as a fix. The record
-that remains carries the higher severity of the two.
+that remains carries the higher severity of the two, and is not `unverified-from-repo` unless both were.
 Identify findings by fingerprint and scope, not by reading the ID.
 
 **The test for "same defect" across domains: would one change close both?** If each needs its own
