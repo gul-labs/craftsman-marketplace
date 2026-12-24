@@ -61,20 +61,20 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
 ### Changed
 
 - All twelve existing skills are rewritten to be shorter, with tool versions and rules dated
-  December 2026. Size of each whole skill in bytes, before and after (1,461,251 to 1,044,176 in
-  all, 29% less):
+  December 2026. Size of each whole skill in bytes, before and after (1,461,251 to 1,044,797 in
+  all, 28% less):
 
   | Skill | Before | After |
   | --- | --- | --- |
-  | `craft-audit` | 173,486 | 121,906 |
+  | `craft-audit` | 173,486 | 121,999 |
   | `craft-fix` | 34,602 | 30,640 |
-  | `craft-ux` | 255,790 | 137,828 |
-  | `craft-frontend` | 76,269 | 50,159 |
+  | `craft-ux` | 255,790 | 137,944 |
+  | `craft-frontend` | 76,269 | 50,215 |
   | `craft-backend` | 113,130 | 90,271 |
   | `craft-db` | 199,079 | 162,486 |
   | `craft-security` | 92,902 | 94,136 |
   | `craft-infra` | 130,432 | 72,631 |
-  | `craft-observability` | 180,040 | 144,276 |
+  | `craft-observability` | 180,040 | 144,632 |
   | `craft-testing` | 130,399 | 66,236 |
   | `craft-lint` | 24,469 | 31,113 |
   | `craft-ai` | 50,653 | 42,494 |
@@ -249,6 +249,9 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
   pass a table of tokens planted in every URL position against every vendor sink (91 of 178 cells
   failed before), and the two validators pass a mutation test that rewrites the example one
   Markdown-equivalent change at a time (150 rewrites were misread before; the test runs in CI).
+  A worker round on the three test apps after the last of these fixes scored as the round before
+  them did: 77 of 79 planted defects on the largest app, all ten on each of the other two, no false
+  alarm and no defect filed twice in one domain, and all 31 findings files passed the validators.
 
 ### Removed
 
