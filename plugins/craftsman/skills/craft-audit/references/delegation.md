@@ -30,8 +30,8 @@ session runs subagents without stopping for a permission prompt on each call (au
 `.craftsman/` writes already allowed), start every domain's worker in one message: the audit then
 takes as long as its slowest domain, not the sum of the waves. Otherwise run up to 4 at a time,
 security, db and backend first, because more floods the user with prompts. On a stack the skills
-handle unusually (the first worker's file fails the gate on format), fix the brief before starting
-the rest.
+handle unusually (the first worker's file fails the gate on format), put the correction in the message that
+starts each of the rest; the brief file stays as shipped.
 
 Use a worker that can write files. Some harnesses offer search-only subagents, and those cannot save
 their findings.
@@ -90,8 +90,8 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
    message, as calls that run in the background where the session has them. They run at the same
    time and there is one round: a follow-up answer cannot open another. Do not wait for them. Go
    straight on to stages a and b of step 7 (`synthesis.md`) for every file on disk and look for the
-   merge candidates. An answer can only change its own domain's file: when it arrives, run the gate
-   on that file again and add what is new to the pool, without starting over. Write `dedup-map.md`
+   merge candidates. An answer can only change its own domain's `findings.md` and `plan.md`: when it arrives, run
+   the gate on that findings file again and add what is new to the pool, without starting over. Write `dedup-map.md`
    and the tracker when the last answer is in.
 
 **If a worker could not write files,** have it reply with the complete contents of each file in one
