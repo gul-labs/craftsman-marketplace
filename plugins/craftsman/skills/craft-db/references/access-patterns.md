@@ -101,7 +101,8 @@ select c.oid::regclass as object, c.relkind, c.relrowsecurity as rls_on,
        (select string_agg(r || ' ' || op, ', ' order by r, op)
         from unnest(array['anon', 'authenticated']) r,
              unnest(array['select', 'insert', 'update', 'delete']) op
-        where has_table_privilege(r, c.oid, op)) as client_grants
+        where case op when 'delete' then has_table_privilege(r, c.oid, op)
+              else has_any_column_privilege(r, c.oid, op) end) as client_grants  -- one column is enough
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
 order by 1;
@@ -151,7 +152,7 @@ export function findInvoice(db: Db, tenantId: string, id: string) {
 **In an audit,** a missing helper is one structural finding, 🟡 even when every hand-written filter is correct
 today, because the next query that forgets it leaks. Functions that each take the tenant id as a required
 argument, as in the sample, are that helper. The finding is written only when it covers at least one query that is not already a reachable leak reported
-by `craft-security` (by `craft-backend` when no security audit is in the run). A query without the filter through which a user can read or change another tenant's record today is `craft-security`'s alone when it is in the run; one that row-level security or a scoped caller still stops, or that nothing calls yet, stays in this structural finding, which lists those queries; one whose only protection is a permission check in Next.js middleware or Proxy (a matcher or a direct call can miss it) is left out of it: that is `craft-security`'s `authz-check-skippable`, or `craft-backend`'s when no security audit is in the run (a gap inside a policy, grant, view or SQL function stays this skill's), and stays in this finding only when neither skill runs. A query behind a router's own middleware that loads the record and checks its tenant (Express, Hono) has a scoped caller: it stays in this finding. For a query this finding does list, `craft-backend` writes no `authz-check-skippable` finding, wherever the query sits: a query function, a service, inline in a route. In a small app, add
+by `craft-security` (by `craft-backend` when no security audit is in the run). A query without the filter through which a user can read or change another tenant's record today is `craft-security`'s alone when it is in the run; one that row-level security or a scoped caller still stops, or that nothing calls yet, stays in this structural finding, which lists those queries; one whose only protection is a permission check in Next.js middleware or Proxy (a matcher or a direct call can miss it) is left out of it: that is `craft-security`'s `authz-check-skippable`, or `craft-backend`'s when no security audit is in the run (a gap inside a policy, grant, view or SQL function stays this skill's); when neither skill runs, report it here under that same class, still outside this finding. A query behind a router's own middleware that loads the record and checks its tenant (Express, Hono) has a scoped caller: it stays in this finding. For a query this finding does list, `craft-backend` writes no `authz-check-skippable` finding, wherever the query sits: a query function, a service, inline in a route. In a small app, add
 the helper and move the exposed queries first; the rest can follow as files are touched.
 
 **Look where the filter usually goes missing:** background jobs, cron handlers, webhooks, admin

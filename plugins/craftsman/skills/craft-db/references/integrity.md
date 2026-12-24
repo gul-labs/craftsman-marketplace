@@ -260,8 +260,10 @@ CREATE TABLE audit_events (
   changed_fields  TEXT[] NOT NULL DEFAULT '{}', -- names, not values
   request_id      TEXT
 );
-REVOKE ALL ON audit_events FROM app_runtime;          -- default grants may have given it more
+REVOKE ALL ON audit_events FROM PUBLIC, app_runtime;  -- default grants may have given more
 GRANT INSERT, SELECT ON audit_events TO app_runtime;  -- no UPDATE, no DELETE
+-- must be false; true means a role it belongs to still has the right: revoke it there too
+SELECT has_table_privilege('app_runtime', 'audit_events', 'UPDATE, DELETE, TRUNCATE');
 ```
 
 - **Write it in the same transaction as the change,** so neither exists without the other.
@@ -337,4 +339,4 @@ is `craft-backend`.
 | Add, backfill and constrain a large table in one migration | Three stages |
 | Backfill predicate that can match the same row forever | Exclude rows whose result stays NULL |
 | `NOT VALID` with no later `VALIDATE` | Add the validate migration |
-| Audit rows the app can update or delete | `REVOKE UPDATE, DELETE, TRUNCATE` from the app's role; granting INSERT and SELECT removes nothing. A role that owns the table can grant them back to itself, so have another role own it where the log must hold up as evidence |
+| Audit rows the app can update or delete | `REVOKE UPDATE, DELETE, TRUNCATE` from the app's role, `PUBLIC` and any role it belongs to; granting INSERT and SELECT removes nothing. A role that owns the table can grant them back to itself, so have another role own it where the log must hold up as evidence |

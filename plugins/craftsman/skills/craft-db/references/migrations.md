@@ -27,7 +27,7 @@ safe first, and split any change that the running app could not survive.**
    | Tool | Create only | Commit |
    | --- | --- | --- |
    | Drizzle | `drizzle-kit generate` | 0.x: the SQL and `meta/` with `_journal.json`. v1: one folder per migration, no journal |
-   | Prisma | `prisma migrate dev --create-only` | The migration folder |
+   | Prisma | `prisma migrate dev --create-only`, against a local database only: it first applies any older migration still pending there, so read those before you run it | The migration folder |
    | Supabase | `supabase migration new <name>` (by hand) or `supabase db diff -f <name>` | The SQL file |
    | Alembic | `alembic revision --autogenerate -m "<name>"` | The revision file |
 
