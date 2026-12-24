@@ -22,9 +22,10 @@ claude plugin eval . --eval-dir evals/craftsman-routing \
   --ablation none --runs 1 --max-cost-usd 5 --scaffold --no-publish
 ```
 
-`--scaffold` runs `fixture.sh` in the two `craft-fix` cases, which writes a small
-`.craftsman/` workspace into the run's empty directory. The script runs as you, outside
-the sandbox. Without the flag those two cases cannot pass.
+`--scaffold` runs `fixture.sh` in the eight cases tagged `needs-scaffold`: the two `craft-fix`
+cases get a small `.craftsman/` workspace, and six others get a few project files to look at.
+The script runs as you, outside the sandbox. Without the flag the `craft-fix` cases cannot pass
+and the other six often miss.
 
 One case:
 
@@ -55,11 +56,24 @@ twice more:
 | `ai-model-retiring` | 0 |
 | `frontend-connect-api` | 0 |
 
-Both skills that missed three times already name the request in their `description` ("replacing
-a retiring model", "wire up the API"), so no description was changed on this evidence. The
-likelier cause is the empty directory: with no code to look at, Claude answers or asks for the
-code without opening a skill. Giving those cases a small fixture project is the next step
-before reading a miss as a routing fault.
+The misses were the test's fault, not the skills'. A kept trace of `ai-model-retiring` showed
+Claude searching the empty directory for the model call, finding no files and asking for the code,
+which is the right thing to do with nothing to read. Each of the six cases now has a `fixture.sh`
+that writes a few files (a route that calls a model, a page with a hard-coded list, and so on) and
+the tag `needs-scaffold`. With `--scaffold`, three runs each:
+
+| Case | Passed, of 3 runs |
+| --- | --- |
+| `ai-model-retiring` | 3 |
+| `frontend-connect-api` | 3 |
+| `frontend-spinner-forever` | 3 |
+| `lint-next-upgrade` | 3 |
+| `security-leaked-key` | 3 |
+| `ux-phone-sideways-scroll` | 3 |
+
+No `description` was changed. Five of those eighteen runs fired the right skill and then reached
+the four-turn limit, which the graders do not count against them. The other 37 cases were not run
+again: they still start in an empty directory and passed there.
 
 `claude --plugin-dir ./plugins/craftsman plugin eval craftsman@inline` is the CLI's other
 way to load a local plugin, but it reads cases from inside the plugin folder, so it will
@@ -81,5 +95,6 @@ Written to `craftsman-routing/results/<timestamp>/` (`aggregate-result.json`,
 ## Reading a failure
 
 One run is noisy. Re-run a failing case with `--runs 3` before editing a skill's
-`description`. Runs start in an empty directory, so Claude may sometimes answer by asking
-for code without invoking any skill.
+`description`. A case with no `fixture.sh` starts in an empty directory, where Claude may ask
+for the code without invoking any skill: give the case a fixture before reading that as a
+routing fault.
