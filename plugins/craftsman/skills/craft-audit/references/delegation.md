@@ -75,8 +75,9 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
    which you also write in your plan.md. Report nothing else, and no new "Seen outside" lines.
    ```
 
-   A domain whose worker has not started (a later wave) gets its lines, with the same request for one
-   answer per line, in the message that starts it; the shared brief file stays as it is. If the owning domain is N-A, check whether that verdict was
+   Where workers run in waves, a line whose owner has not started yet goes, with the same request for
+   one answer per line, in the message that starts that owner, and is left out of the follow-up; the
+   shared brief file stays as it is. If the owning domain is N-A, check whether that verdict was
    right: if it stands, write the line and the reason under that domain in `applicability.md`; if not,
    the domain gets a worker and the line goes in the message that starts it. Do not write the
    finding yourself. Before the merge, each line is either a finding in the owning domain or has its
