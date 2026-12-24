@@ -176,19 +176,23 @@ the routes and states that show or carry a secret.
 // init sets replaysSessionSampleRate: 0 and replaysOnErrorSampleRate: 1.0, without the integration.
 // NO_REPLAY is your app's own list, like TOKEN_PATH in safe-path.ts: name every route that shows or carries
 // a secret. A route missing here is recorded.
-const NO_REPLAY = /^\/(reset-password|verify-email|invite|sign-in|checkout)/;
-// A sign-in callback, for example. No Replay hook sees the page URL, so add your own parameter names.
-const TOKEN_IN_URL = /[?&#](\w*(token|ticket|secret|signature|password|otp)\w*|code|key|sig)=/i;
+const NO_REPLAY = /\/(reset-password|verify-email|invite|sign-in|checkout)/i; // also after /en or /app
+// A sign-in callback, for example. No Replay hook sees the page URL, so add your own parameter names. Matching
+// too much is the safe side: a landing page with `promo_code=` is not recorded, and PostHog does not start there.
+const TOKEN_IN_URL = /[?&#][^?&#=]*((token|ticket|secret|signature|password|otp|jwt|session)[^&=]*|(code|key|sig)(\]|%5D)?)=/i;
 // Links and labels can hold a token or a name. PostHog's replay then shows no images, and a stylesheet from
-// another origin may be missing. `data-*` attributes, the page title and URLs in inline styles are still recorded: keep
-// secrets out of them.
+// another origin may be missing. `data-*` attributes, the page title and URLs in inline styles are still
+// recorded: keep secrets out of them.
 const HIDDEN_ATTRIBUTES = ['href', 'src', 'srcset', 'srcdoc', 'data', 'action', 'formaction', 'content',
   'title', 'placeholder', 'aria-label', 'alt'];
 let consented = false;
 
 function mustNotRecord(url: string) {
-  const { pathname, href } = new URL(url, location.href);
-  return NO_REPLAY.test(pathname) || safePath(pathname) !== pathname || TOKEN_IN_URL.test(href);
+  const { href, pathname, hash } = new URL(url, location.href);
+  const page = href.split(/[?#]/)[0]; // with any user:password@
+  const hashRoute = hash.replace(/^#!?\/?/, '/').split('?')[0]; // a hash router's path: /#/reset-password/...
+  return [pathname, hashRoute].some((path) => NO_REPLAY.test(path))
+    || [page, hashRoute].some((path) => safePath(path) !== path) || TOKEN_IN_URL.test(href);
 }
 
 export function onAnalyticsConsent() {
@@ -217,10 +221,10 @@ export function syncReplay(nextUrl = location.href) {
     if (posthog.__loaded) posthog.stopSessionRecording();
     return;
   }
-  // PostHog's feature flag request sends the raw URL of the page where init ran, and before_send never sees
-  // it. So init waits for a page that may be recorded.
-  if (!posthog.__loaded) startPostHog(); // next sample
-  posthog.startSessionRecording();
+  // PostHog's feature flag request sends the raw URL and referrer of the page where init ran, and before_send
+  // never sees them. So init waits for a page load where both may be recorded.
+  if (!posthog.__loaded && !mustNotRecord(document.referrer)) startPostHog(); // next sample
+  if (posthog.__loaded) posthog.startSessionRecording();
   if (replay) return replay.startBuffering(); // start() would record every session in full
   Sentry.addIntegration(Sentry.replayIntegration({
     maskAllText: true,

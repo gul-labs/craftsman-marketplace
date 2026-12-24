@@ -229,7 +229,8 @@ try {
 export function safeErr(err: unknown) {
   if (!(err instanceof Error)) return { type: typeof err };
   const fields = { type: err.constructor.name, code: (err as { code?: unknown }).code };
-  return mayQuoteInput(err) ? fields : { ...fields, message: err.message, stack: err.stack };
+  // maskUrls: "Sample: pino-http mapping". "Failed to fetch https://..." repeats the URL, token included.
+  return mayQuoteInput(err) ? fields : { ...fields, message: maskUrls(err.message), stack: maskUrls(err.stack) };
 }
 ```
 
@@ -265,16 +266,18 @@ that segment as here. Map it:
 
 ```ts
 // safe-path.ts. TOKEN_PATH is your app's own list: name every route, webhook paths included, whose path
-// carries a secret. A route missing here is sent as it is.
+// carries a secret. A route missing here is sent as it is, and so is a token in text that is not part of a URL.
 const TOKEN_PATH = /(\/(?:reset-password|verify-email|invite)\/)[^/]+/gi;
 // Backstop only: a JWT, 40 letters and digits in a row (hex in either case), or 40 characters that mix cases,
 // digits, `-` and `_`. Shorter tokens and UUIDs are kept, because they look like ordinary ids.
 const LONG_RANDOM = /\/(?:[\da-zA-Z]{40,}|eyJ[\w-]{17,}|(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,})[^/]*/g;
 // Sentry describes a clicked element as `button[aria-label="Remove Ana"]`: keep the name, drop the text.
 const LABEL = /\[(aria-label|title|alt)="[\s\S]*?"\](?=\[|\]| > |$)/g;
-const URL_IN_TEXT = /(?:https?:\/)?\/[^\s"'<>)\]]+/g; // "Failed to fetch https://..."
-// The query and the fragment go too: some OAuth flows return tokens after the `#`. So does `user:password@`.
-export const safePath = (url = '') => url.split(/[?#]/)[0].replace(/\/\/[^/@\s]+@/g, '//')
+// "Failed to fetch https://...". Up to the next space or double quote: `'`, `)` and `]` are legal inside a URL.
+const URL_IN_TEXT = /(?:https?:\/)?\/[^\s"]*/g;
+// The query and the fragment go too (some OAuth flows return tokens after the `#`), also percent-encoded, and
+// `;name=value`. So does `user:password@`.
+export const safePath = (url = '') => url.split(/[?#;]|%3F|%23/i)[0].replace(/\/\/[^/@\s]+@/g, '//')
   .replace(TOKEN_PATH, '$1[Redacted]').replace(LONG_RANDOM, '/[Redacted]');
 // The same for every URL or path inside an event or a span ("GET /invite/<token>" included).
 export function maskUrls<T>(value: T): T {
