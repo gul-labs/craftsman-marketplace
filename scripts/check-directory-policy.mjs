@@ -101,7 +101,8 @@ function listFiles(pluginDir) {
     ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", pluginDir],
     { cwd: ROOT, encoding: "utf8" },
   );
-  return [...new Set(out.split("\0").filter(Boolean))].filter((p) => existsSync(join(ROOT, p)));
+  // lstat, not existsSync: a symlink whose target is missing must still reach the symlink rejection.
+  return [...new Set(out.split("\0").filter(Boolean))].filter((p) => lstatSync(join(ROOT, p), { throwIfNoEntry: false }));
 }
 
 function isValidUtf8(buf) {

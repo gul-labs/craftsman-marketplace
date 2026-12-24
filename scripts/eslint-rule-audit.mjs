@@ -11,17 +11,27 @@ import { spawnSync } from "node:child_process";
 // resolution will incorrectly report "no-eslint-bin" / missing versions. Always invoke this
 // script with the repo root as argv[2] (or omit argv[2] to use the current working directory,
 // provided you cd to the repo root first).
+//
+// It runs the target repository's own ESLint and loads its config files, which are code running
+// with your permissions. Point it only at a repository you trust.
 
 const args = process.argv.slice(2);
 
+const usageLine = "Usage: node eslint-rule-audit.mjs [repository-root]";
+const trustWarning =
+  "WARNING: this runs the repository's own ESLint and config files, which can do anything you can.\n" +
+  "Run it only on a repository you trust; otherwise read its config files without running them.";
+
 if (args.includes("--help") || args.includes("-h")) {
-  console.log("Usage: node eslint-rule-audit.mjs [repository-root]");
+  console.log(usageLine);
   console.log("Writes a resolved ESLint configuration audit to <repository-root>/.craftsman/lint-audit.");
+  console.log(trustWarning);
   process.exit(0);
 }
 
 if (args.length > 1) {
-  console.error("Usage: node eslint-rule-audit.mjs [repository-root]");
+  console.error(usageLine);
+  console.error(trustWarning);
   process.exit(2);
 }
 
@@ -39,7 +49,33 @@ if (!targetStats.isDirectory()) {
 }
 
 const outDir = path.join(targetRoot, ".craftsman", "lint-audit");
+const outputNames = [
+  "resolved-print-config-results.json",
+  "resolved-print-config-summary.json",
+  "standard-rule-gap-matrix.json",
+  "top-project-gap-summary.json",
+  "standard-rule-gap-matrix.md",
+];
+
+// A link planted in the repository could send the output anywhere, so refuse to write through one.
+for (const outPath of [
+  path.dirname(outDir),
+  outDir,
+  ...outputNames.map((name) => path.join(outDir, name)),
+]) {
+  if (fs.lstatSync(outPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    console.error(`FAIL: refusing to write through a symbolic link: ${outPath}`);
+    process.exit(2);
+  }
+}
 fs.mkdirSync(outDir, { recursive: true });
+
+function writeOutput(name, content) {
+  const { O_WRONLY, O_CREAT, O_TRUNC, O_NOFOLLOW } = fs.constants;
+  fs.writeFileSync(path.join(outDir, name), content, {
+    flag: O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW,
+  });
+}
 
 const skip = new Set([
   "node_modules",
@@ -218,6 +254,19 @@ function findRepresentativeFile(dir) {
   return sourceLike[0] || files[0] || null;
 }
 
+// The `react` and `a11y` presets in craft-lint's standard.md are for React and user-facing UI code;
+// a backend package needs neither, and Vue, Svelte and Astro use their own plugin's rules.
+const uiRulePattern = /^(react|react-hooks|jsx-a11y)\//;
+
+function hasReactUi(dir, pkg) {
+  const deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
+  if (deps.react || deps.next) return true;
+  if (["vue", "nuxt", "svelte", "astro", "solid-js"].some((name) => deps[name])) return false;
+  const nested = packageDirs.filter((other) => other.startsWith(dir + path.sep));
+  const own = (filePath) => !nested.some((other) => filePath.startsWith(other + path.sep));
+  return walk(dir, (filePath, name) => /\.(jsx|tsx)$/.test(name) && own(filePath)).length > 0;
+}
+
 function severity(value) {
   if (value == null) return "missing";
   const raw = Array.isArray(value) ? value[0] : value;
@@ -319,13 +368,15 @@ const rows = results.map((result) => {
       error: result.error,
     };
   }
+  const reactUi = hasReactUi(result.dir, readPackage(result.dir));
+  const applicable = standardRules.filter((rule) => reactUi || !uiRulePattern.test(rule));
   const ruleStatuses = Object.fromEntries(
-    standardRules.map((rule) => [rule, severity(result.rules?.[rule])]),
+    applicable.map((rule) => [rule, severity(result.rules?.[rule])]),
   );
-  const missingRules = standardRules.filter((rule) => ruleStatuses[rule] === "missing");
-  const warningRules = standardRules.filter((rule) => ruleStatuses[rule] === "warn");
-  const offRules = standardRules.filter((rule) => ruleStatuses[rule] === "off");
-  const errorRules = standardRules.filter((rule) => ruleStatuses[rule] === "error");
+  const missingRules = applicable.filter((rule) => ruleStatuses[rule] === "missing");
+  const warningRules = applicable.filter((rule) => ruleStatuses[rule] === "warn");
+  const offRules = applicable.filter((rule) => ruleStatuses[rule] === "off");
+  const errorRules = applicable.filter((rule) => ruleStatuses[rule] === "error");
   return {
     project: result.rel,
     name: result.name,
@@ -341,6 +392,7 @@ const rows = results.map((result) => {
     missingRules,
     warningRules,
     offRules,
+    notApplicableRules: standardRules.filter((rule) => !applicable.includes(rule)),
     error: result.error,
   };
 });
@@ -379,12 +431,12 @@ topProjectSummaries.sort(
   (a, b) => b.bestErrorRules - a.bestErrorRules || a.project.localeCompare(b.project),
 );
 
-fs.writeFileSync(
-  path.join(outDir, "resolved-print-config-results.json"),
+writeOutput(
+  "resolved-print-config-results.json",
   JSON.stringify(results, null, 2),
 );
-fs.writeFileSync(
-  path.join(outDir, "resolved-print-config-summary.json"),
+writeOutput(
+  "resolved-print-config-summary.json",
   JSON.stringify(
     results.map((result) => ({
       project: result.rel,
@@ -400,12 +452,12 @@ fs.writeFileSync(
     2,
   ),
 );
-fs.writeFileSync(
-  path.join(outDir, "standard-rule-gap-matrix.json"),
+writeOutput(
+  "standard-rule-gap-matrix.json",
   JSON.stringify({ standardRules, rows }, null, 2),
 );
-fs.writeFileSync(
-  path.join(outDir, "top-project-gap-summary.json"),
+writeOutput(
+  "top-project-gap-summary.json",
   JSON.stringify(topProjectSummaries, null, 2),
 );
 
@@ -413,6 +465,7 @@ const markdown = [];
 markdown.push("# ESLint Standard Rule Gap Matrix", "");
 markdown.push(
   "Generated from `eslint --print-config` where possible. Failed/no-install projects require fallback config-file inspection.",
+  "React and jsx-a11y rules are left out for packages with no React code. Vue, Svelte and Astro accessibility rules are not checked here.",
   "",
 );
 markdown.push("| Project/package | ESLint | Status | Resolved rules | Standard errors | Warn | Off | Missing | Biggest gaps |");
@@ -427,10 +480,10 @@ for (const row of rows.sort((a, b) => a.project.localeCompare(b.project))) {
       .map((rule) => `\`${rule}\``)
       .join("<br>") || "none";
   markdown.push(
-    `| \`${row.project}\` | ${row.eslintVersion || "none"} | ${row.status} | ${row.ruleCount ?? ""} | ${row.errorRules ?? "—"} / ${standardRules.length} | ${row.warn ?? "—"} | ${row.off ?? "—"} | ${row.missing ?? "—"} | ${gaps} |`,
+    `| \`${row.project}\` | ${row.eslintVersion || "none"} | ${row.status} | ${row.ruleCount ?? ""} | ${row.errorRules ?? "—"} / ${standardRules.length - (row.notApplicableRules?.length ?? 0)} | ${row.warn ?? "—"} | ${row.off ?? "—"} | ${row.missing ?? "—"} | ${gaps} |`,
   );
 }
-fs.writeFileSync(path.join(outDir, "standard-rule-gap-matrix.md"), markdown.join("\n"));
+writeOutput("standard-rule-gap-matrix.md", markdown.join("\n"));
 
 console.log(`Wrote lint audit to ${outDir}`);
 console.log(`Resolved ${rows.filter((row) => row.status === "ok").length}/${rows.length} targets.`);

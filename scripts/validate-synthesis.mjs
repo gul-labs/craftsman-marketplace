@@ -42,6 +42,13 @@ function findingsFiles(workspace) {
   return out;
 }
 
+// Scope and domain come from the path, audits/<scope...>/<domain>/findings.md. Never from an ID:
+// apps/web-admin and apps/web/admin give the same label.
+function pathParts(workspace, file) {
+  const parts = relative(join(workspace, "audits"), file).split(sep);
+  return { scope: parts.slice(0, -2).join("/"), domain: parts.at(-2) };
+}
+
 // Every finding that is still open, with what grading and counting need to know about it.
 function openFindings(file) {
   const lines = readFileSync(file, "utf8").split("\n");
@@ -54,7 +61,11 @@ function openFindings(file) {
     const m = lines[start].match(/^## (\S+) · severity ([🔴🟡🟢]) · status (open|regressed)$/u);
     if (!m) return;
     const end = headings[index + 1] ?? lines.length;
-    const eligible = !lines.slice(start, end).some((line) => line.trim() === "**Confidence:** unverified-from-repo");
+    // Trim the value as validate-findings.mjs does, so extra spaces do not make it eligible.
+    const eligible = !lines.slice(start, end).some((line) => {
+      const [label, value] = line.trim().split("**Confidence:**");
+      return label === "" && value?.trim() === "unverified-from-repo";
+    });
     out.push({ id: m[1], severity: m[2], eligible });
   });
   return out;
@@ -102,12 +113,17 @@ function checkTracker(workspace, distinct) {
     return;
   }
   const tracker = readFileSync(path, "utf8");
+  const applicabilityPath = join(workspace, "applicability.md");
+  // One table per scope in a monorepo, so read each blank-line-separated block on its own.
+  const verdicts = existsSync(applicabilityPath)
+    ? readFileSync(applicabilityPath, "utf8").split(/\n[ \t]*\n/).flatMap(tableRows)
+    : [];
   const byPair = new Map();
   const partialPairs = new Set();
   for (const file of findingsFiles(workspace)) {
-    const parts = relative(join(workspace, "audits"), file).split(sep);
-    const pair = `${parts.slice(0, -2).join("/")} ${parts.at(-2)}`;
-    byPair.set(pair, openFindings(file));
+    const { scope, domain } = pathParts(workspace, file);
+    const pair = `${scope} ${domain}`;
+    byPair.set(pair, openFindings(file).map((finding) => ({ ...finding, scope })));
     if (/^<!-- coverage:/m.test(readFileSync(file, "utf8"))) partialPairs.add(pair);
   }
 
@@ -118,7 +134,15 @@ function checkTracker(workspace, distinct) {
   for (const row of statusRows) {
     const pair = `${row.Scope} ${row.Domain}`;
     seen.add(pair);
-    if (/^N-A/i.test(row.Applies ?? "")) continue;
+    if (/^N-A/i.test(row.Applies ?? "")) {
+      // N-A takes a row out of grading, so it has to agree with applicability.md and the findings.
+      if (!verdicts.some((v) => v.Domain === row.Domain && /^N-A/i.test(v.Verdict ?? ""))) {
+        fail(`master-tracker.md: ${pair} is marked N-A, but applicability.md does not mark ${row.Domain} N-A`);
+      }
+      const hidden = byPair.get(pair)?.length ?? 0;
+      if (hidden > 0) fail(`master-tracker.md: ${pair} is marked N-A, but its findings file has ${hidden} open finding(s)`);
+      continue;
+    }
     const open = byPair.get(pair) ?? null;
     // A findings file with a coverage note was only partly checked: no readiness grade, though
     // what it did find still counts towards the overall one.
@@ -157,19 +181,23 @@ function checkTracker(workspace, distinct) {
   }
 
   const all = [...byPair.values()].flat();
-  const climb = tableRows(sectionOf(tracker, "Climb sequence")).map((row) => row.ID);
+  const climb = tableRows(sectionOf(tracker, "Climb sequence"));
   if (climb.length !== distinct) {
     fail(`master-tracker.md: climb sequence has ${climb.length} row(s), dedup-map.md records ${distinct} distinct eligible defects`);
   }
-  if (new Set(climb).size !== climb.length) fail("master-tracker.md: the climb sequence lists an ID twice");
-  for (const id of climb) {
-    const finding = all.find((f) => f.id === id);
-    if (!finding) fail(`master-tracker.md: climb sequence lists ${id}, which is not an open finding`);
+  // A finding is named by its scope and ID together.
+  const keys = climb.map((row) => `${row.Scope} ${row.ID}`);
+  if (new Set(keys).size !== keys.length) fail("master-tracker.md: the climb sequence lists an ID twice");
+  for (const { Scope: scope, ID: id } of climb) {
+    const finding = all.find((f) => f.id === id && f.scope === scope);
+    if (!finding) fail(`master-tracker.md: climb sequence lists ${id} in scope "${scope ?? ""}", which is not an open finding`);
     else if (!finding.eligible) fail(`master-tracker.md: ${id} is unverified-from-repo and belongs under Human verification required`);
   }
-  const human = tableRows(sectionOf(tracker, "Human verification required")).map((row) => row.ID);
+  const human = tableRows(sectionOf(tracker, "Human verification required"));
   for (const f of all) {
-    if (!f.eligible && !human.includes(f.id)) fail(`master-tracker.md: ${f.id} is missing from Human verification required`);
+    if (!f.eligible && !human.some((row) => row.ID === f.id && row.Scope === f.scope)) {
+      fail(`master-tracker.md: ${f.id} (scope ${f.scope}) is missing from Human verification required`);
+    }
   }
 }
 
@@ -200,7 +228,12 @@ if (!summary) {
   if (semantic > 0) {
     const semanticSection = map.split("## Semantic reconciliation")[1]?.split("## Attestation")[0] ?? "";
     const rows = semanticSection.split("\n").filter((line) => /^\|/.test(line) && !/^\|\s*-/.test(line)).slice(1);
-    if (rows.length < semantic) fail(`dedup-map records ${semantic} semantic candidates but only ${rows.length} decision row(s)`);
+    // A row counts only with all four cells: candidate IDs, evidence, decision, canonical ID or reason.
+    const decided = rows.filter((line) => {
+      const cells = line.trim().replace(/^\||\|$/g, "").split("|");
+      return cells.length >= 4 && cells.slice(0, 4).every((cell) => /[\p{L}\p{N}]/u.test(cell));
+    });
+    if (decided.length < semantic) fail(`dedup-map records ${semantic} semantic candidates but only ${decided.length} complete decision row(s)`);
   }
   checkTracker(workspace, Number(summary[4]));
 }

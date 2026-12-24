@@ -81,6 +81,8 @@ const DEPLOYMENT_STATE_LABEL = "**Deployment-state:**";
 const FIX_ATTEMPT_LABEL = "**Fix-attempt:**";
 const CONFIDENCE_VALUES = new Set(["verified", "inferred", "unverified-from-repo"]);
 const DEPLOYMENT_STATE_RE = /^(active|not-applicable|unverified-from-repo|pending \(.+\))$/;
+// Date, identity, then what changed. Same grammar as check-invariants.mjs; keep the two in step.
+const FIX_ATTEMPT_LINE_RE = /^\*\*Fix-attempt:\*\* \d{4}-\d{2}-\d{2} · (working-tree|[0-9a-f]{7,40}) · .+/;
 
 const FP_RE = /`scope=([^·`]+)\s*·\s*domain=([^·`]+)\s*·\s*class=([^·`]+)\s*·\s*resource=([^`]+)`/;
 const LAST_CHECKED_RE = /^\d{4}-\d{2}-\d{2} · ([0-9a-f]{4,40}|none \(no git\))$/;
@@ -357,6 +359,14 @@ function validateBlock(block, content, lines, scope, domain, errors, addError) {
     ok = false;
   }
 
+  // The optional labels come after Last-checked, never before it.
+  for (const label of [CONFIDENCE_LABEL, DEPLOYMENT_STATE_LABEL, FIX_ATTEMPT_LABEL]) {
+    for (const i of labelPositions(lines, bodyAbsoluteStart, lcLineIdx, label)) {
+      addError(i, `"${label}" must appear after "**Last-checked:**"`);
+      ok = false;
+    }
+  }
+
   // Optional trailing labels: after `**Last-checked:**`, the ONLY labels permitted in the block
   // are `**Confidence:**` (at most one) and `**Fix-attempt:**` (zero or more, repeatable), and
   // every Confidence must precede every Fix-attempt. Any other label line appearing after
@@ -408,9 +418,20 @@ function validateBlock(block, content, lines, scope, domain, errors, addError) {
       if (!DEPLOYMENT_STATE_RE.test(value)) {
         addError(i, `"${DEPLOYMENT_STATE_LABEL}" must be active, not-applicable, unverified-from-repo, or pending (reason)`);
         ok = false;
+      } else if (status === "fixed" && value !== "active" && value !== "not-applicable") {
+        // workspace.md, "Deployment-state": only these two let a finding become `fixed`.
+        addError(i, `status fixed needs "${DEPLOYMENT_STATE_LABEL}" active or not-applicable, found "${value}"`);
+        ok = false;
       }
     } else if (lineStartsWithLabel(line, FIX_ATTEMPT_LABEL)) {
       sawFixAttempt = true;
+      if (!FIX_ATTEMPT_LINE_RE.test(line.trim())) {
+        addError(
+          i,
+          `"${FIX_ATTEMPT_LABEL}" must be "<YYYY-MM-DD> · <working-tree or 7+ hex sha> · <what changed>": ${line.trim()}`,
+        );
+        ok = false;
+      }
     } else {
       addError(
         i,
