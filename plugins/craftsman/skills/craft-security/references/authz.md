@@ -112,8 +112,8 @@ Read `supabase/migrations/*.sql` in order and work out the final state of each t
   that ties the row to the caller. On `update`, a missing `with check` falls back to the `using`
   condition, so it is not a hole by itself, but `with check (true)` lets a user hand rows to someone
   else. Permissive policies for the same command combine with OR, so one loose policy undoes the other
-  permissive ones; a policy created `as restrictive` still applies on top, and where one limits rows
-  to the tenant the loose policy is not a leak.
+  permissive ones; a policy created `as restrictive` still applies on top, to `using` and to `with check` alike, and
+  where one limits rows to the tenant neither a loose policy nor `with check (true)` is a leak.
 - **RLS protects rows, not columns.** If users may update their own `profiles` row and that row holds
   `role`, `plan` or `credits`, they can make themselves admin or upgrade for free. Move those columns
   to a table users can't write, or revoke table-wide `update` and grant it on the safe columns only.
