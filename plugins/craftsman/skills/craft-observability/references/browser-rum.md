@@ -177,17 +177,24 @@ the routes and states that show or carry a secret.
 // NO_REPLAY is your app's own list, like TOKEN_PATH in safe-path.ts: name every route that shows or carries
 // a secret. A route missing here is recorded.
 const NO_REPLAY = /^\/(reset-password|verify-email|invite|sign-in|checkout)/;
-const TOKEN_IN_URL = /[?&#](\w*token\w*|code|key)=/i; // a sign-in callback; no Replay hook sees the page URL
+// A sign-in callback, for example. No Replay hook sees the page URL, so add your own parameter names.
+const TOKEN_IN_URL = /[?&#](\w*(token|ticket|secret|signature|password|otp)\w*|code|key|sig)=/i;
 // Links and labels can hold a token or a name. PostHog's replay then shows no images, and a stylesheet from
-// another origin may be missing.
-const HIDDEN_ATTRIBUTES = ['href', 'src', 'srcset', 'action', 'title', 'placeholder', 'aria-label', 'alt'];
+// another origin may be missing. `data-*` attributes, the page title and URLs in inline styles are still recorded: keep
+// secrets out of them.
+const HIDDEN_ATTRIBUTES = ['href', 'src', 'srcset', 'srcdoc', 'data', 'action', 'formaction', 'content',
+  'title', 'placeholder', 'aria-label', 'alt'];
 let consented = false;
+
+function mustNotRecord(url: string) {
+  const { pathname, href } = new URL(url, location.href);
+  return NO_REPLAY.test(pathname) || safePath(pathname) !== pathname || TOKEN_IN_URL.test(href);
+}
 
 export function onAnalyticsConsent() {
   consented = true;
   Sentry.addIntegration(Sentry.browserTracingIntegration());
-  startPostHog(); // next sample
-  syncReplay();
+  syncReplay(); // starts PostHog too
 }
 
 // Save the "no" first. The reload is what ends tracing, which cannot be removed once added.
@@ -195,21 +202,24 @@ export function onAnalyticsRefusal() {
   if (!consented) return; // nothing was started
   consented = false;
   void Sentry.getReplay()?.stop({ flush: false });
-  posthog.opt_out_capturing();
+  if (posthog.__loaded) posthog.opt_out_capturing();
   location.reload();
 }
 
 // A recording keeps the page and its URL, token included. In a single-page app, call this before every
-// navigation with the next pathname, and again with no argument once the new page has rendered.
-export function syncReplay(nextPath = location.pathname) {
+// navigation with the full next URL (path, query and fragment), and again with no argument once the new page
+// has rendered.
+export function syncReplay(nextUrl = location.href) {
   if (!consented) return;
   const replay = Sentry.getReplay();
-  if ([location.pathname, nextPath].some((p) => NO_REPLAY.test(p) || safePath(p) !== p)
-    || TOKEN_IN_URL.test(location.href)) {
+  if (mustNotRecord(location.href) || mustNotRecord(nextUrl)) {
     void replay?.stop({ flush: false });
-    posthog.stopSessionRecording();
+    if (posthog.__loaded) posthog.stopSessionRecording();
     return;
   }
+  // PostHog's feature flag request sends the raw URL of the page where init ran, and before_send never sees
+  // it. So init waits for a page that may be recorded.
+  if (!posthog.__loaded) startPostHog(); // next sample
   posthog.startSessionRecording();
   if (replay) return replay.startBuffering(); // start() would record every session in full
   Sentry.addIntegration(Sentry.replayIntegration({

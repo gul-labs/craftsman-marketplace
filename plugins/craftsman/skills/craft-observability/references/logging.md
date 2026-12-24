@@ -267,18 +267,20 @@ that segment as here. Map it:
 // safe-path.ts. TOKEN_PATH is your app's own list: name every route, webhook paths included, whose path
 // carries a secret. A route missing here is sent as it is.
 const TOKEN_PATH = /(\/(?:reset-password|verify-email|invite)\/)[^/]+/gi;
-// Backstop only: a JWT, or 40 or more characters that are all hex or mix cases and digits. Shorter tokens and
-// UUIDs are kept, because they look like ordinary ids.
-const LONG_RANDOM = /\/(?:[\da-f]{40,}|eyJ[\w-]{17,}|(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,})[^/]*/g;
+// Backstop only: a JWT, 40 letters and digits in a row (hex in either case), or 40 characters that mix cases,
+// digits, `-` and `_`. Shorter tokens and UUIDs are kept, because they look like ordinary ids.
+const LONG_RANDOM = /\/(?:[\da-zA-Z]{40,}|eyJ[\w-]{17,}|(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,})[^/]*/g;
 // Sentry describes a clicked element as `button[aria-label="Remove Ana"]`: keep the name, drop the text.
 const LABEL = /\[(aria-label|title|alt)="[\s\S]*?"\](?=\[|\]| > |$)/g;
-// The query and the fragment go too: some OAuth flows return tokens after the `#`.
-export const safePath = (url = '') => url.split(/[?#]/)[0]
+const URL_IN_TEXT = /(?:https?:\/)?\/[^\s"'<>)\]]+/g; // "Failed to fetch https://..."
+// The query and the fragment go too: some OAuth flows return tokens after the `#`. So does `user:password@`.
+export const safePath = (url = '') => url.split(/[?#]/)[0].replace(/\/\/[^/@\s]+@/g, '//')
   .replace(TOKEN_PATH, '$1[Redacted]').replace(LONG_RANDOM, '/[Redacted]');
 // The same for every URL or path inside an event or a span ("GET /invite/<token>" included).
 export function maskUrls<T>(value: T): T {
   if (typeof value === 'string') {
-    return (/^([A-Z]+ )?(https?:\/)?\//.test(value) ? safePath(value) : value.replace(LABEL, '[$1]')) as T;
+    if (/^([A-Z]+ )?(https?:\/)?\//.test(value)) return safePath(value) as T;
+    return value.replace(LABEL, '[$1]').replace(URL_IN_TEXT, (url) => safePath(url)) as T;
   }
   if (Array.isArray(value)) return value.map((v) => maskUrls(v)) as T;
   if (Object.prototype.toString.call(value) !== '[object Object]') return value;

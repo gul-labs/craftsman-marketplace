@@ -184,6 +184,13 @@ export function scrubEvent(event: ErrorEvent, hint: EventHint): ErrorEvent | nul
     }
   }
   event.transaction = maskUrls(event.transaction); // "GET /reset-password/<token>"
+  event.message = maskUrls(event.message);
+  for (const ex of event.exception?.values ?? []) {
+    ex.value = maskUrls(ex.value); // "Failed to fetch https://..."
+    // An inline script's file name is the page URL. debug_meta repeats the names, and the two must match.
+    for (const frame of ex.stacktrace?.frames ?? []) frame.filename = maskUrls(frame.filename);
+  }
+  event.debug_meta = maskUrls(event.debug_meta);
   if (event.user) event.user = { id: event.user.id };
   if (event.extra) event.extra = redact(event.extra) as typeof event.extra;
   // A database error anywhere in the chain blanks every message in it, wrappers included, since a
