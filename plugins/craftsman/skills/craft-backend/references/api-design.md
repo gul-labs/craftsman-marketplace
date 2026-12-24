@@ -89,7 +89,9 @@ export async function updateInvoice(ctx: RequestContext, id: string, input: { no
   `{ data, meta }` for a collection, `{ error }` for a failure.
 - Return named fields, not the database row. A new column such as a password hash or an internal note
   otherwise becomes public on the day it is added. In an audit, report a whole row only when it holds a
-  column the caller should not see: a secret, an internal note, another person's private details.
+  column the caller should not see: a secret, an internal note, another person's private details. Judge it for the
+  caller the route is meant for: a row that reaches another tenant because the query is not scoped is the
+  leak `craft-security` reports (yours when it is not in the run), not a second finding of this class.
 
 ## Collections need a maximum
 
