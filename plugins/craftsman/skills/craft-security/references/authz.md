@@ -115,9 +115,11 @@ Read `supabase/migrations/*.sql` in order and work out the final state of each t
   permissive ones; a policy created `as restrictive` still applies on top, to `using` and to `with check` alike, and
   where one limits rows to the tenant neither a loose policy nor `with check (true)` is a leak. A restrictive
   policy binds only the commands and roles it names (members of those roles included): one written `to
-  authenticated` does nothing for `anon`, and one for `select` does not limit an `insert` that returns
-  nothing. Postgres does apply `select` policies to an `update` or `delete` that reads the row (a `where`
-  clause or `returning`), so a restrictive `select` policy that limits rows to the tenant covers those. A loose policy that
+  authenticated` does nothing for `anon`. Which commands a policy reaches is wider than its name: Postgres
+  also applies `select` policies to a write that reads the row (a `where` clause, `returning`, an upsert).
+  So before you report a write as reachable past a restrictive policy, or dismiss one because of it, check
+  the statement against the "Policies applied by command type" table in the Postgres `create policy` page;
+  where the repo does not settle it, the finding is `unverified-from-repo`. A loose policy that
   also lets `anon` in (no `to` clause, `to public` or `to anon`) is then still the leak, where `anon` holds a
   grant on the table.
 - **RLS protects rows, not columns.** If users may update their own `profiles` row and that row holds
