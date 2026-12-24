@@ -44,7 +44,7 @@ SAM or CDK files, `supabase/functions/`, `fly.toml`, a `Dockerfile` or a Compose
 | Runtime | Examples | Metrics | Tracing |
 | --- | --- | --- | --- |
 | **Function** | AWS Lambda, Vercel Functions, Netlify Functions | Platform charts, then log-based metrics, then OTLP push | Sentry, or OTLP (HTTP by preference) with a flush |
-| **Worker or edge** | Cloudflare Workers, Vercel Edge, Supabase Edge Functions | Platform charts, log-based metrics | Platform tracing, or `@sentry/cloudflare` |
+| **Worker or edge** | Cloudflare Workers, Vercel Edge, Supabase Edge Functions | Platform charts, log-based metrics | Platform tracing, or the Sentry SDK for that runtime (`@sentry/cloudflare`; `@sentry/nextjs` on Vercel Edge; `@sentry/deno` on Supabase) |
 | **Long-lived server** | Railway, Render, Fly.io, a VPS, Docker, Kubernetes | Prometheus client scraped by Grafana Alloy or Prometheus | OTLP to a collector or backend |
 | **Hybrid** | Next.js on Vercel with a separate worker | Decide per process; do not share a client | One backend, `traceparent` across the boundary |
 

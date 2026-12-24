@@ -40,6 +40,7 @@ import { PinoInstrumentation } from '@opentelemetry/instrumentation-pino';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
 import { config } from './config'; // validated env module, with no logger import inside
+import { safePath } from './safe-path'; // logging.md, "Sample: pino-http mapping"
 
 const sdk = new NodeSDK({
   resource: resourceFromAttributes({
@@ -49,21 +50,28 @@ const sdk = new NodeSDK({
   // No url: the exporter reads OTEL_EXPORTER_OTLP_ENDPOINT itself and adds /v1/traces.
   traceExporter: new OTLPTraceExporter(),
   instrumentations: [
-    new HttpInstrumentation(),   // incoming requests; without it no span is active and logs have no id
+    // Incoming requests; without it no span is active and logs have no id. By default the span keeps the raw
+    // path and query, reset tokens included. Versions with the older names use `http.url` and `http.target`.
+    new HttpInstrumentation({
+      startIncomingSpanHook: (req) => ({ 'url.path': safePath(req.url), 'url.query': '' }),
+    }),
     new UndiciInstrumentation(), // outgoing fetch, including the traceparent header
     new PinoInstrumentation(),
   ],
 });
 sdk.start();
-process.on('SIGTERM', () => { void sdk.shutdown(); }); // sends the last batch; join your drain logic
+// Sends the last batch. Await it at the end of the server's own SIGTERM drain, not in a listener here: a
+// listener turns off Node's default exit, so the process would keep running without telemetry.
+export const shutdownTelemetry = () => sdk.shutdown();
 ```
 
 ## The endpoint trap
 
-**The endpoint trap.** `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL. Given as `url:`, it is used as the
-full path, so spans are posted to `/` instead of `/v1/traces` and vanish without an error in the app. It
-often works on a laptop, where the hardcoded fallback has the full path. Either leave `url` out, or give
-it the complete traces URL.
+**The endpoint trap.** `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL. Given as `url:` to an
+OTLP/HTTP exporter, it is used as the full path, so spans are posted to `/` instead of `/v1/traces` and
+vanish without an error in the app. (A gRPC exporter does take the base URL.) It
+often works on a laptop, where the hardcoded fallback has the full path. Either leave `url` out, or give it
+the complete traces URL.
 
 ---
 
@@ -212,7 +220,7 @@ Log on the change of state, or rate-limit the line, because a probe runs every f
 
 | Pattern | Fix |
 | --- | --- |
-| `url: ...OTEL_EXPORTER_OTLP_ENDPOINT` on a traces exporter | Remove `url`, or give the full `/v1/traces` URL |
+| `url: ...OTEL_EXPORTER_OTLP_ENDPOINT` on an OTLP/HTTP traces exporter | Remove `url`, or give the full `/v1/traces` URL |
 | Only the logger instrumentation is registered | Add HTTP and Undici, or no span is ever active |
 | ES module app started with `--import` only | Add the loader hook |
 | SDK started after the logger or framework import | Preload it |

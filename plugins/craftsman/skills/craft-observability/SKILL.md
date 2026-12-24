@@ -43,7 +43,7 @@ tool from a later stage is not a finding.
 | **Steady traffic and a team** | The above, plus RED dashboards as code, SLO burn-rate alerts with runbooks, tracing across services, escalation | |
 
 Build in this order: errors, uptime and heartbeats, logs, metrics and dashboards, SLOs. Before calling a service
-production-ready, prove the loop once by breaking something on purpose (`references/operational-readiness.md`).
+production-ready, break something on purpose once (`references/operational-readiness.md`).
 
 ## Standing opinions
 
@@ -56,14 +56,14 @@ Apply these unless the user decides otherwise.
 - **Alert on symptoms.** Exceptions are a few early-warning causes: a disk filling, a certificate or domain
   expiring, a hard quota running out.
 - **Failures are visible.** A caught error is recovered from with a `warn`, reported and told to the caller, or
-  rethrown, and a dependency that is down shows up somewhere a person looks.
+  rethrown, and a dependency that is down shows up where a person looks.
 - **Telemetry carries ids, not people.** No payloads, prompts or email addresses in logs, spans, events or replays. Scripts
   and CLIs too: their output is also stored.
 - **Config comes from the validated env module** (`craft-infra` → `config.md`). Samples here follow it.
 
 ## When building rather than auditing
 
-State what exists, propose the smallest set that reaches the current stage, wire it into the repo's logger, env
+State what exists, propose the smallest set for the current stage, wire it into the repo's logger, env
 module and CI, then watch it work: trigger a test error, stop a heartbeat, fire one real alert. Ask before anything that
 costs money or creates an account. In an audit, change nothing in the project and skip these steps.
 
@@ -151,7 +151,7 @@ Reading rule: open a reference only for an item that applies. Read its opening (
   `references/sentry.md § Release and environment, § Sampling, § Sourcemaps`
 - [ ] Expected business failures (declined card, rejected upload) are counted but stay out of the error tracker, and
   system failures reach it with the transaction id. Flag either mix-up (`misclassified-failures`). N-A with no
-  server-side business logic (not access rules or triggers) →
+  server-side business logic (not access rules, or triggers that move no money or paid access) →
   `references/operational-readiness.md § Instrument the lifecycle`
 
 **Would anyone notice**

@@ -223,12 +223,13 @@ try {
   throw err;
 }
 
-// The logger's `err` serializer. isDatabaseError is yours: test the class name of the error and of every
-// `cause` under it, as `chainNames` and `DB_ERROR` do in sentry.md, "Sample: scrubEvent".
+// The logger's `err` serializer. mayQuoteInput is yours: test the class name of the error and of every `cause`
+// under it, as `chainNames` and `DB_ERROR` do in sentry.md, "Sample: scrubEvent". Add to that list each provider
+// whose messages repeat what was sent (an SMTP rejection names the recipient).
 export function safeErr(err: unknown) {
   if (!(err instanceof Error)) return { type: typeof err };
   const fields = { type: err.constructor.name, code: (err as { code?: unknown }).code };
-  return isDatabaseError(err) ? fields : { ...fields, message: err.message, stack: err.stack };
+  return mayQuoteInput(err) ? fields : { ...fields, message: err.message, stack: err.stack };
 }
 ```
 
@@ -244,7 +245,7 @@ message or holding it as `cause`), the message can hold bound values too: log it
   apart, that is the finding.
 - **Log an error once.** Either the catch site or the global handler owns it.
 - **Stacks and messages.** Where Sentry holds the stack, the log line does not need it in production.
-  Some provider and database messages include the submitted values, so check before logging them.
+  Some provider and database messages include the submitted values: list those classes in `mayQuoteInput`.
 - Never send `err.stack` to the client (`craft-backend` → `error-contract.md`).
 
 ---
@@ -263,11 +264,11 @@ that segment as here. Map it:
 ## Sample: pino-http mapping
 
 ```ts
-// pino-http 11, using the base logger from "Redaction"
-// List every route of this app whose path carries a token.
+// safe-path.ts: list every route of this app whose path carries a token
 const TOKEN_PATH = /(\/(?:reset-password|verify-email|invite)\/)[^/]+/gi;
 export const safePath = (url = '') => url.split('?')[0].replace(TOKEN_PATH, '$1[Redacted]');
 
+// pino-http 11, using the base logger from "Redaction"
 app.use(pinoHttp({
   logger, // no redact option here: it would replace the base list
   wrapSerializers: false, // otherwise pino-http puts Pino's own `err` serializer back over safeErr

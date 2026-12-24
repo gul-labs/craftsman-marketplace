@@ -151,9 +151,9 @@ malformed-request `400` is your outage or your bug wearing a client-error code
 (`logging.md § Structured error logging` has the same warning). This is the typed-outcome
 discipline `craft-backend` → `error-contract.md` applies at the API boundary, applied here to
 background work. If the schema can't currently tell the two apart, that's a finding in itself —
-a `failure_reason` or `failure_class` column is the fix. On a hosted backend, access rules, triggers
-and a small single-call function are not server-side business logic: with nothing else on the server,
-this check is N-A.
+a `failure_reason` or `failure_class` column is the fix. On a hosted backend, access rules are
+not server-side business logic, nor is a trigger or small single-call function that moves no money and
+grants no paid access: with nothing else on the server, this check is N-A.
 
 **Stage-level detail only where a stage can fail independently.** If the report step can fail while
 the analysis step succeeded, the report step needs its own success/failure signal. Otherwise a

@@ -49,8 +49,8 @@ Sentry.init({
   dataCollection: {                // v11: leaving this out collects almost everything
     userInfo: false,
     cookies: false,
-    httpHeaders: {                 // client IPs also arrive in forwarding headers
-      request: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] },
+    httpHeaders: {                 // forwarding headers carry client IPs; Referer repeats the URL
+      request: { deny: ['forwarded', '-ip', 'remote-', 'via', '-user', 'referer', 'url', 'uri'] },
       response: true,
     },
     httpBodies: [],
@@ -103,7 +103,7 @@ Collection settings are the first line. Hooks catch what your own code attaches.
 
 An ORM or database driver error can carry the query's bound values, or the stored row a failed constraint quotes (emails, tokens), in its message and
 fields (`logging.md § Redaction` says how to judge what one can carry), so sending the raw error with such a value still in it is `sensitive-data-to-third-party` (a record id alone is not one): report the name, code and ids. A hook that blanks the message and drops those fields before the event leaves, as the sample scrubber does, clears it. The
-samples in this file capture `err` as thrown, and the sample scrubber drops console breadcrumbs from every error event (`beforeSend` never sees a v10 transaction: drop console breadcrumbs in `beforeBreadcrumb` as well where tracing is on), and blanks every exception message and drops `extra` and the errors' own contexts of an event whose thrown error, or a cause under it (it follows the chain for 50 errors, so raise that where yours nest deeper), is one of
+samples in this file capture `err` as thrown, and the sample scrubber drops console breadcrumbs from every error event (`beforeSend` never sees a v10 transaction: drop console breadcrumbs in `beforeBreadcrumb` as well where tracing is on), and blanks every exception message and drops `extra` and the errors' own contexts of an event whose thrown error, or a cause under it (past 50 errors in a chain it assumes there is one), is one of
 the classes its `DB_ERROR` list names: where a database call can throw inside a captured path, report a new error that carries only
 the name, code and ids. If callers need the original thrown on, the SDK's own handlers may capture
 it too, linked causes included, so also in `beforeSend`, for any event whose exception chain holds an ORM or driver error, replace each exception
@@ -119,7 +119,7 @@ holds the request's headers and body in its own fields (Axios: `err.config`). Th
 | --- | --- | --- |
 | `beforeSend` | Errors and messages | All majors |
 | `beforeSendTransaction` | Transactions | **v10 and earlier only.** v11 streams spans and never calls it, unless `traceLifecycle: 'static'` is set |
-| `beforeSendSpan` | Each span | v11 passes `name` and `attributes` (before: `description` and `data`). `span.is_segment` marks the root span. It cannot drop a span; use `ignoreSpans` |
+| `beforeSendSpan` | Each span | v11 passes `name` and `attributes` (before: `description` and `data`). `span.is_segment` marks the root span. URL attributes such as `url.full` keep the path whatever is collected, so mask tokens there (`safePath`). It cannot drop a span; use `ignoreSpans` |
 | `beforeBreadcrumb` | Breadcrumbs | URLs, clicked text and console output |
 | `beforeSendLog` | Sentry logs | Only if Sentry logs are used |
 
@@ -156,9 +156,10 @@ function chainNames(thrown: unknown): string[] {
       name?: unknown; constructor?: { name?: string }; cause?: unknown; errors?: unknown;
     };
     names.push(String(name), constructor?.name ?? '');
-    queue.push(cause);
+    if (cause) queue.push(cause);
     if (Array.isArray(errors)) queue.push(...errors);
   }
+  if (queue.length > 0) names.push('DatabaseError'); // too many to check: treat it as one
   return names;
 }
 
@@ -176,6 +177,10 @@ export function scrubEvent(event: ErrorEvent, hint: EventHint): ErrorEvent | nul
     delete event.request.query_string;
     delete event.request.data; // often an unparsed string, so key-based redaction misses it
     event.request.url = event.request.url && safePath(event.request.url); // no query, token segments masked
+    for (const h of Object.keys(event.request.headers ?? {})) {
+      // Referer and proxy headers repeat the URL, token included.
+      if (SENSITIVE.test(h) || /referer|ur[il]/i.test(h)) delete event.request.headers?.[h];
+    }
   }
   if (event.user) event.user = { id: event.user.id };
   if (event.extra) event.extra = redact(event.extra) as typeof event.extra;
@@ -373,7 +378,7 @@ To verify either one, log a line and capture an error inside one request, and co
 | --- | --- |
 | v11 with no `dataCollection` | Set it on purpose; unset collects IPs, cookies, bodies and prompts |
 | v10 or earlier with `sendDefaultPii: true` and no stated reason | Remove it |
-| Scrubbing only in `beforeSendTransaction` on v11 | Move it to `beforeSendSpan`; the old hook never runs |
+| Scrubbing only in `beforeSendTransaction` on v11 | Move it to `beforeSendSpan`; the old hook runs only with `traceLifecycle: 'static'` |
 | `setUser` with an email, name or IP | `setUser({ id })` |
 | `Sentry.init` in one runtime of several, or twice in one | One per process, in every process |
 | Next.js 15+ with no `onRequestError` | Export it from `instrumentation.ts` |

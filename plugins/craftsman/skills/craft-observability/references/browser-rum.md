@@ -248,9 +248,9 @@ onLCP(report); onINP(report); onCLS(report);
 ```
 
 As a target, use the metric's own definition: "75% of page loads have LCP of 2.5 s or less, over 28
-days." Alert on the share of loads above the threshold. That is a ratio, so the burn-rate windows in
-`slo-alerts.md` apply to it. A p75 value on its own has no burn rate. With little traffic, look at it
-monthly instead of alerting.
+days." Alert on that share directly: over 25% of a week's loads above the threshold. The burn-rate pages in
+`slo-alerts.md` do not fit, because a 25% budget burns at most 4 times too fast and they start at 6. With
+little traffic, look at it monthly instead of alerting.
 
 ---
 
