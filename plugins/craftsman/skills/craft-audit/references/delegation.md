@@ -62,20 +62,30 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
 
 1. Confirm the files exist, and run the findings gate on them (`findings-gate.md`).
 2. Update that pair's row in the tracker.
-3. Take each "Seen outside this domain" line to the domain that owns it: into the message that starts
-   its worker if it has not started (the shared brief file stays as it is), or back to it with the file and line if it finished without the finding. Do not write the
-   finding yourself. If that domain is N-A, check whether that verdict was right. Before synthesis, each
-   routed line is either a finding in the owning domain or has its reason for not being one written in
-   that domain's `plan.md`.
-4. Compliance's accessibility item reads `craft-ux`'s findings, which do not exist while both run. When
-   both have returned, send compliance that one item with the path of the ux findings file. Do not wait
-   idle for the answer: gate the other files, update their tracker rows and route their lines meanwhile,
-   then gate the compliance file once it answers, before the merge.
+3. Do not check "Seen outside this domain" lines yourself: the domain that owns a line answers for it.
+   When the last worker of the wave has returned, group the lines by owning domain and send each
+   owning worker its lines in one follow-up:
+
+   ```
+   Other audits saw these in your domain: <the lines, each with file, line and consequence>.
+   For each, reply with one line: the ID of the finding in your file that already covers it; or add it
+   as a finding (same format, next number) and name the new ID; or the reason it is not a finding,
+   which you also write in your plan.md. Report nothing else, and no new "Seen outside" lines.
+   ```
+
+   A domain whose worker has not started (a later wave) gets its lines in the message that starts it;
+   the shared brief file stays as it is. If the owning domain is N-A, check whether that verdict was
+   right. Do not write the finding yourself. Before the merge, each line is either a finding in the
+   owning domain or has its reason written in that domain's `plan.md`.
+4. Compliance's accessibility item reads `craft-ux`'s findings, which do not exist while both run. In
+   the same round, send compliance that one item with the path of the ux findings file.
 5. Send the follow-ups of items 3 and 4, and any correction from the discovery review, together, in one
-   message, when the last worker of the wave has returned: they run at the same time, so the round costs one worker's answer, not one per line. An
-   answer starts a second round only if it names a new line for another domain. Do not wait idle for
-   the answers: run the gate on the files no follow-up touches and pool their findings for step 7
-   meanwhile, then gate and add each answered file before the merge.
+   message, as calls that run in the background where the session has them. They run at the same
+   time and there is one round: a follow-up answer cannot open another. Do not wait for them. Go
+   straight on to stages a and b of step 7 (`synthesis.md`) for every file on disk and look for the
+   merge candidates. An answer can only change its own domain's file: when it arrives, run the gate
+   on that file again and add what is new to the pool, without starting over. Write `dedup-map.md`
+   and the tracker when the last answer is in.
 
 **If a worker could not write files,** have it reply with the complete contents of each file in one
 fenced block, save that text exactly, and run the gate. If the text arrives damaged (`&gt;` for `>`,

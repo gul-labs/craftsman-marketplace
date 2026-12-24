@@ -140,8 +140,9 @@ approving workers twice.
   from filling this conversation.
 - As each audit returns, update its tracker row: findings count, last run,
   grade. The tracker should never lag behind what is on disk.
-- If an audit reports something "seen outside this domain", check that the owning domain's audit
-  covers it. If that audit has already run without it, send it back with the file and line.
+- What an audit reports as "seen outside this domain" goes to the domain that owns it. In a delegated
+  run that domain's worker answers for each line, in one round, while you start the merge
+  (`references/delegation.md`); inline, check it when you run that domain.
 
 **7. Validate, merge and rank.** → `references/synthesis.md`
 
