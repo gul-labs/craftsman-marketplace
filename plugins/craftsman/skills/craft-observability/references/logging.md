@@ -265,32 +265,35 @@ that segment as here. Map it:
 ## Sample: pino-http mapping
 
 ```ts
-// safe-path.ts. Removed from every URL and path: the token after a route in TOKEN_PATH, the whole query and
-// fragment, `user:password@` with its host, and long random segments. What cannot be read safely (an encoded
-// slash, letter, digit or `@`) is dropped to the end of the path, not parsed.
-// Not removed: a short token on a route that is not listed, a secret in text that is not a URL, a password with a
-// raw `/` in it. The dependable control is not to log or record a route that carries a secret.
+// safe-path.ts. Removed from every URL and path, relative ones (`invite/<token>`) included: the token after
+// a route in TOKEN_PATH, the whole query and fragment, `user:password@` with its host, and long random segments.
+// What cannot be read safely (an encoded slash, letter, digit or `@`) is dropped to the end of the path, not parsed.
+// Not removed: a short token on a route that is not listed, a password with a raw `/` in it, a secret in text that
+// is not a URL (in text, a word counts as a URL when it has a slash, a query or `#name=`). The dependable control
+// is not to log or record a route that carries a secret.
 // TOKEN_PATH is your app's own list: name every route, webhook paths included, whose path carries a secret.
-const TOKEN_PATH = /(\/(?:reset-password|verify-email|invite)\/)[^/]+/gi;
+const TOKEN_PATH = /((?:^|[^\w-])(?:reset-password|verify-email|invite)\/)[^/]+/gi;
 // Backstop only: a JWT, 40 letters and digits in a row (hex in either case), or 40 characters that mix cases,
 // digits, `-` and `_`. Shorter tokens and UUIDs are kept, because they look like ordinary ids.
-const LONG_RANDOM = /\/(?:[\da-zA-Z]{40,}|eyJ[\w-]{17,}|(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,})[^/]*/g;
+// So is a long value right after `=` (`url=<token>/edit` in text): it is more often a click id.
+const LONG_RANDOM = /(^|[/('<[])(?:[\da-zA-Z]{40,}|eyJ[\w-]{17,}|(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,})[^/]*/g;
 // `//user:password@`, also when a proxy has merged the two slashes.
 const CREDENTIALS = /\/(?:\/|[^/:]*:)[^/]+(?:@|%(?:25)*40).*/is;
 // Percent-encoded once or more. `%5Bslug%5D` and `%40modal` in a Next.js file name are kept.
 const ENCODED = /(^|\/)(?:[^/]*%(?:25)*(?:2F|5C|3\d|[46][1-9A-F]|[57][\dA])|[^/]+%(?:25)*40).*/is;
 // Sentry describes a clicked element as `button[aria-label="Remove Ana"]`: keep the name, drop the text.
 const LABEL = /\[(aria-label|title|alt)="[\s\S]*?"\](?=\[|\]| > |$)/g;
-// "Failed to fetch https://...". Up to the next space or double quote: `'`, `)` and `]` are legal inside a URL.
-const URL_IN_TEXT = /(?:https?:\/)?\/[^\s"]*/g;
+// "Failed to fetch https://...". A word ends at a space or double quote: `'`, `)` and `]` are legal inside a URL.
+const WORD = /[^\s"]+/g;
+const IS_URL = /\/|%(?:25)*(?:2F|3F|23)|[?#;][^?#;=]*=/i;
 // Credentials first, while the URL is whole: a password can hold any of the characters split on.
 export const safePath = (url = '') => url.replace(CREDENTIALS, '/[Redacted]').split(/[?#;]|%(?:25)*(?:3F|23)/i)[0]
-  .replace(ENCODED, '$1[Redacted]').replace(TOKEN_PATH, '$1[Redacted]').replace(LONG_RANDOM, '/[Redacted]');
+  .replace(ENCODED, '$1[Redacted]').replace(TOKEN_PATH, '$1[Redacted]').replace(LONG_RANDOM, '$1[Redacted]');
 // The same for every URL or path inside an event or a span ("GET /invite/<token>" included).
 export function maskUrls<T>(value: T): T {
   if (typeof value === 'string') {
     if (/^([A-Z]+ )?(https?:\/)?\//.test(value)) return safePath(value) as T;
-    return value.replace(LABEL, '[$1]').replace(URL_IN_TEXT, (url) => safePath(url)) as T;
+    return value.replace(LABEL, '[$1]').replace(WORD, (word) => (IS_URL.test(word) ? safePath(word) : word)) as T;
   }
   if (Array.isArray(value)) return value.map((v) => maskUrls(v)) as T;
   if (Object.prototype.toString.call(value) !== '[object Object]') return value;

@@ -176,10 +176,10 @@ the routes and states that show or carry a secret.
 // init sets replaysSessionSampleRate: 0 and replaysOnErrorSampleRate: 1.0, without the integration.
 // Not recorded: a page whose URL, or any URL inside it, has a route in NO_REPLAY, a name in TOKEN_IN_URL,
 // `user:password@`, a long random segment, or text that cannot be decoded.
-// Still recorded: a short token on a route or under a parameter name that is not listed, `data-*` attributes, the
-// page title, URLs in inline styles. The dependable control is NO_REPLAY: name every route that shows or carries
-// a secret.
-const NO_REPLAY = /\/(reset-password|verify-email|invite|sign-in|checkout)/i; // also after /en or /app
+// Still recorded: a short token on a route or under a parameter name that is not listed, a screen named only in a
+// parameter (`?view=checkout`), `data-*` attributes, the page title, URLs in inline styles. The dependable
+// control is NO_REPLAY: name every route that shows or carries a secret.
+const NO_REPLAY = /(^|[^\w=-])(reset-password|verify-email|invite|sign-in|checkout)/i; // also /en/invite, #invite
 // A sign-in callback, for example. No Replay hook sees the page URL, so add your own parameter names. Matching
 // too much is the safe side: a landing page with `promo_code=` is not recorded, and PostHog does not start there.
 const TOKEN_IN_URL = /[?&#;][^?&#;=]*((token|ticket|secret|signature|password|otp|jwt|session)[^&=]*|(code|key|sig)\]?)=/i;
@@ -197,11 +197,10 @@ function mustNotRecord(url: string) {
     before = text;
     try { text = decodeURIComponent(text.replace(/%(?![\da-f]{2})/gi, '%25')); } catch { return true; }
   }
-  // Every piece can be a route or a URL of its own: #!/invite/..., ?next=invite/..., ?u=https://...
-  return TOKEN_IN_URL.test(text) || text.split(/[?#!&=;]/).some((piece) => {
-    const path = piece.includes('/') ? `/${piece}` : piece;
-    return NO_REPLAY.test(path) || safePath(path) !== path;
-  });
+  // Every piece can be a route or a URL of its own: #invite, #!/invite/..., ?next=invite/..., ?u=https://...
+  // A value without a slash stays with its name: a long click id (`gclid=`) is not a token.
+  return TOKEN_IN_URL.test(text) || text.split(/[?#!&;]|=(?=[^?#!&;]*\/)/).some((piece) =>
+    NO_REPLAY.test(piece) || safePath(`/${piece}`) !== `/${piece}`);
 }
 
 export function onAnalyticsConsent() {
