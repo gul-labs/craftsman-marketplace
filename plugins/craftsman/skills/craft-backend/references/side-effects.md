@@ -255,6 +255,9 @@ RETURNING amount, payment_attempt, payment_intent_id;
 -- attach: a slow request from an earlier attempt gets no row
 UPDATE orders SET payment_intent_id = $4
 WHERE id = $1 AND account_id = $2 AND payment_attempt = $3 AND status = 'payment_pending' RETURNING id;
+-- reopen after a refusal that created no intent (orders.reopenUnstarted)
+UPDATE orders SET status = 'unpaid', payment_attempt = payment_attempt + 1
+WHERE id = $1 AND account_id = $2 AND payment_attempt = $3 AND payment_intent_id IS NULL AND status = 'payment_pending' RETURNING id;
 -- reopen, only after the intent is cancelled
 UPDATE orders SET status = 'unpaid', payment_intent_id = NULL, payment_attempt = payment_attempt + 1
 WHERE id = $1 AND account_id = $2 AND payment_intent_id = $3 AND status = 'payment_pending' RETURNING id;
@@ -270,7 +273,13 @@ const intent = claim.payment_intent_id
   : await stripe.paymentIntents.create(
       { amount: claim.amount, currency: "usd", metadata: { orderId } },
       { idempotencyKey: `order:${accountId}:${orderId}:${claim.payment_attempt}` }, // new after a reopen
-    ); // let it throw
+    ).catch(async (err) => {
+      // Stripe refused the request itself (an amount below its minimum): no intent exists, so free the order,
+      // or it stays payment_pending with no way back. Any other failure may have created one: keep the claim.
+      if (err instanceof Stripe.errors.StripeInvalidRequestError)
+        await orders.reopenUnstarted(orderId, accountId, claim.payment_attempt);
+      throw err;
+    });
 if (intent.amount !== claim.amount) { // some code broke the invariant: never "fix" the intent here
   logger.error({ orderId, intentId: intent.id }, "payment.amount.mismatch"); // alert on this
   throw new AppError(ErrorCode.CONFLICT, "This order cannot be paid right now", 409);

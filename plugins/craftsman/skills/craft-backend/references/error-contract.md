@@ -18,6 +18,7 @@ server crash, and an unhandled exception shows strangers your file paths and tab
 - [Status codes](#status-codes)
 - [Mapping exceptions to responses](#mapping-exceptions-to-responses)
 - [Where the handler is registered](#where-the-handler-is-registered)
+- [The framework's own refusals](#the-frameworks-own-refusals)
 - [What must not reach the client](#what-must-not-reach-the-client)
 - [Quick-reject checklist](#quick-reject-checklist)
 
@@ -169,12 +170,68 @@ for formatting a response.
 
 | Framework | Where |
 | --- | --- |
-| Express 5 | `(err, req, res, next)` middleware after all routes. `express.json()` and multer fail before the handler runs, so turn their errors into an `AppError` here first: `err.type` `entity.parse.failed` is 400, `entity.too.large` 413; a `MulterError` is 400, or 413 for `LIMIT_FILE_SIZE` |
+| Express 5 | `(err, req, res, next)` middleware after all routes. `express.json()` and multer fail before the handler runs: wrap them so that their refusals arrive as an `AppError` ([sample](#the-frameworks-own-refusals)) |
 | Express 4 | The same, but it does not forward errors from `async` handlers: the request hangs or the process exits. Wrap each handler with `.catch(next)` or upgrade. A handler that catches and calls `next(err)`, or an installed patch such as `express-async-errors`, is fine |
-| Fastify · Hono · NestJS | `setErrorHandler` · `app.onError` · a global `ExceptionFilter` |
+| Fastify · Hono · NestJS | `setErrorHandler` · `app.onError` · a global `ExceptionFilter`. Fastify's and Hono's own 400 and 413 become 500 unless the handler recognises them ([sample](#the-frameworks-own-refusals)) |
 | FastAPI | `@app.exception_handler(AppError)` |
 | Next.js route handlers | No global hook exists. Wrap each export: `export const POST = withErrors(async (req) => …)`. `error.tsx` covers rendering only. `redirect()` and `notFound()` work by throwing, so the wrapper must let those errors through |
 | Next.js Server Actions | Return expected failures as values, `{ ok: false, error }`, as the Next.js docs advise, so the form can show them (`auth.md` has the shape) |
+
+## The framework's own refusals
+
+Malformed JSON, a body over the limit and a bad upload are refused before your handler runs, with the
+framework's own error. A mapper that knows only `AppError` answers them with 500. Keep their 4xx, but
+not by passing through every error that carries a 4xx status: a provider SDK's 401 or 429 is your
+failure, and stays a 500. Recognise the framework's errors where they are raised (all tested: Express
+5.3, multer 2.5, Fastify 5.12 and 4.29, Hono 5 and 4).
+
+```ts
+// Express 5: wrap the parser. Everything it passes on with a 4xx is a refused body, a corrupt gzip one included.
+const json = express.json();
+app.use((req, res, next) => json(req, res, (err?: any) =>
+  next(err?.status >= 400 && err.status < 500
+    ? new AppError(ErrorCode.VALIDATION_FAILED, "Request body refused", err.status) : err)));
+
+// multer 2: a cut-off or malformed form arrives as a plain Error, so it is recognised by busboy's message.
+// A fileFilter's AppError and a storage failure go through unchanged.
+const BAD_MULTIPART = /^(Multipart: Boundary not found|Malformed (content type|part header|urlencoded form)|Unexpected end of (form|file)|Unsupported content type|Missing Content-Type|Request (aborted|closed))/;
+const single = upload.single("file");
+app.post("/upload", (req, res, next) => single(req, res, (err?: any) => {
+  if (err instanceof multer.MulterError)
+    return next(new AppError(ErrorCode.VALIDATION_FAILED, "Upload refused", err.code === "LIMIT_FILE_SIZE" ? 413 : 400));
+  next(err && !(err instanceof AppError) && BAD_MULTIPART.test(err.message)
+    ? new AppError(ErrorCode.VALIDATION_FAILED, "Malformed upload", 400) : err);
+}), handler);
+```
+
+```ts
+// Fastify 5 (the test also holds on 4.29)
+app.setErrorHandler((err, _req, reply) => {
+  let e: unknown = err;
+  const { code, statusCode = 0 } = err as { code?: unknown; statusCode?: number };
+  const framework = (typeof code === "string" && code.startsWith("FST_")) || // FST_ERR_…, and @fastify/multipart's FST_REQ_…
+    (err instanceof SyntaxError && statusCode === 400); // Fastify 4's JSON parser sets no code
+  if (framework && statusCode >= 400 && statusCode < 500)
+    e = new AppError(ErrorCode.VALIDATION_FAILED, "Request refused", statusCode);
+  const r = handleError(e);
+  return reply.status(r.status).send(r.body);
+});
+// @fastify/rate-limit's 429 carries no code: give it one of yours, or the mapper answers 500.
+// errorResponseBuilder: (_req, ctx) => new AppError(ErrorCode.RATE_LIMITED, "Too many requests", ctx.statusCode)
+
+// Hono. Read JSON with readJson(c.req.raw) (validation.md) or validator("json"): a bare c.req.json() throws a
+// SyntaxError with no status on malformed JSON, which nothing here can tell from a bug.
+app.onError((err, c) => {
+  let e: unknown = err;
+  if (err instanceof HTTPException && err.status < 500) {
+    e = new AppError(ErrorCode.VALIDATION_FAILED, "Request refused", err.status);
+    const challenge = err.res?.headers.get("www-authenticate");
+    if (challenge) c.header("www-authenticate", challenge);
+  }
+  const r = handleError(e);
+  return c.json(r.body, r.status as ContentfulStatusCode);
+});
+```
 
 ## What must not reach the client
 

@@ -341,8 +341,9 @@ app.use(pinoHttp({
 // the logger and its redaction, and the request line says only "failed with status code 500".
 app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
   // A body parser's own refusals (malformed JSON 400, too large 413, an unsupported charset 415) stay what they
-  // are: body-parser names them in `type`. Any other error with a status, a provider's 401 or 429 included, is
-  // your failure: it gets the 500 and the report.
+  // are: body-parser names them in `type`. A corrupt compressed body has a 400 and no `type`: wrap the parser
+  // as `craft-backend` → `error-contract.md` shows, and that one keeps its 400 too. Any other error with a
+  // status, a provider's 401 or 429 included, is your failure: it gets the 500 and the report.
   const parserRefusal = /^(entity|parameters|charset|encoding|request|querystring)\./.test(err.type ?? '');
   const clientError = !res.headersSent && parserRefusal && !!err.status && err.status >= 400 && err.status < 500;
   const status = clientError ? err.status! : 500;
