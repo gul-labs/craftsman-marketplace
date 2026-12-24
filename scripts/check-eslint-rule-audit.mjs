@@ -88,6 +88,61 @@ try {
     "a file ESLint prints nothing for is reported as not linted, not as a parse failure",
   );
 
+  // A stand-in ESLint whose rules depend on the file's extension and on --config and --flag.
+  const scoped = join(testRoot, "scoped");
+  const scopedFiles = {
+    "package.json": "{}",
+    "gate/lint.mjs": "",
+    "node_modules/eslint/package.json": '{"version":"9.0.0","bin":{"eslint":"cli.js"}}',
+    "node_modules/eslint/cli.js": `
+      const args = process.argv.slice(2);
+      const file = args.at(-1);
+      const rules = file.endsWith(".tsx") ? { "@eslint-react/jsx-no-leaked-render": "error" } : { eqeqeq: 2 };
+      if (args.includes("--config") && args.includes("one") && args.includes("two")) rules.curly = 2;
+      console.log(JSON.stringify({ rules }));`,
+    "ui/package.json": '{"dependencies":{"react":"19"}}',
+    "ui/src/api.ts": "",
+    "ui/src/page.tsx": "",
+    "js/package.json": "{}",
+    "js/src/index.js": "",
+  };
+  for (const [rel, content] of Object.entries(scopedFiles)) {
+    mkdirSync(dirname(join(scoped, rel)), { recursive: true });
+    writeFileSync(join(scoped, rel), content);
+  }
+  const matrixFile = join(scoped, ".craftsman", "lint-audit", "standard-rule-gap-matrix.json");
+  const audit = (...extra) => {
+    const result = spawnSync(process.execPath, [helper, scoped, ...extra], { encoding: "utf8" });
+    const rows = result.status === 0 ? JSON.parse(readFileSync(matrixFile, "utf8")).rows : [];
+    return { ...result, rows: new Map(rows.map((row) => [row.project, row])) };
+  };
+
+  const plain = audit();
+  const ui = plain.rows.get("ui");
+  check(
+    ui?.samples.map((sample) => sample.file).join() === [join("src", "page.tsx"), join("src", "api.ts")].join(),
+    "one file is sampled for each kind present",
+  );
+  check(ui?.errorRules === 2, "a rule set for either kind of file counts");
+  check(
+    ui?.aliasMatches[0]?.alias === "@eslint-react/jsx-no-leaked-render" &&
+      !ui.missingRules.includes("react/jsx-no-leaked-render"),
+    "a rule under a replacement plugin prefix is matched and named",
+  );
+  check(
+    plain.rows.get("js")?.missingRules.every((rule) => !rule.startsWith("@typescript-eslint/")),
+    "typed rules are left out for a package with no TypeScript",
+  );
+  check(plain.stdout.includes("run from the package folder with no --config"), "the default run is stated");
+
+  const optioned = audit("--cwd", "gate", "--config", "lint.mjs", "--flag", "one", "--flag", "two");
+  check(
+    optioned.rows.get("js")?.errorRules === 2 && optioned.stdout.includes("--flag `two`"),
+    "--cwd, --config and --flag are passed to ESLint and reported",
+  );
+  check(audit("--cwd", "nope").status === 2, "a missing --cwd is refused");
+  check(audit("--config", "nope.mjs").status === 2, "a missing --config is refused");
+
   // The script's rule list and the skill reference must name the same rules in the same order.
   const reference = readFileSync(
     join(ROOT, "plugins/craftsman/skills/craft-lint/references/resolved-rule-extraction.md"),

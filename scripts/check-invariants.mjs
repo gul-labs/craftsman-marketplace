@@ -665,7 +665,7 @@ function validateFindingsContent(rel, content, scope, domain) {
       errors.push(`heading does not match canonical grammar: ${block.heading}`);
       continue;
     }
-    const [, scopeLabel, domainCode] = hm;
+    const [, scopeLabel, domainCode, , , status] = hm;
     if (domainCode !== expectedCode) {
       errors.push(
         `heading DOMAINCODE ${domainCode} does not match path domain ${domain} (expected ${expectedCode}): ${block.heading}`
@@ -763,6 +763,11 @@ function validateFindingsContent(rel, content, scope, domain) {
       const confidenceIdx = confidenceLines.length === 1 ? firstLabelIndex(fullBlock, CONFIDENCE_LABEL) : -1;
       if (dsIdx < lcIdx || (confidenceIdx !== -1 && dsIdx < confidenceIdx) || !DEPLOYMENT_STATE_RE.test(dsValue)) {
         errors.push(`Deployment-state must follow Confidence (when present) and be active, not-applicable, unverified-from-repo, or pending (reason) in ${block.heading}`);
+        continue;
+      }
+      // Same rule as validate-findings.mjs; "fixed (merged into …)" is a different status.
+      if (status === "fixed" && dsValue !== "active" && dsValue !== "not-applicable") {
+        errors.push(`status fixed needs Deployment-state active or not-applicable, found "${dsValue}" in ${block.heading}`);
         continue;
       }
     }
@@ -956,6 +961,17 @@ function checkFindingsGrammarRegressions() {
     {
       name: "pending deployment state after Last-checked is valid",
       content: `# Backend Findings — root\n\n## root-BE-001 · severity 🔴 · status open\n${body}\n**Deployment-state:** pending (migration not applied)\n**Fix-attempt:** 2026-06-25 · b2c9d1e · added migration\n`,
+      mustFail: false,
+      expectValidated: 1,
+    },
+    {
+      name: "fixed with a pending deployment state must fail",
+      content: `# Backend Findings — root\n\n## root-BE-001 · severity 🔴 · status fixed\n${body}\n**Deployment-state:** pending (migration not applied)\n`,
+      mustFail: true,
+    },
+    {
+      name: "fixed with an active deployment state is valid",
+      content: `# Backend Findings — root\n\n## root-BE-001 · severity 🔴 · status fixed\n${body}\n**Deployment-state:** active\n`,
       mustFail: false,
       expectValidated: 1,
     },

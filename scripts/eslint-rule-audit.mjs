@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { parseArgs } from "node:util";
 
 // NOTE: This script assumes it is run against the REPOSITORY ROOT (where the git root /
 // top-level node_modules lives), not an individual workspace package. findUpPackageVersion()
@@ -17,25 +18,51 @@ import { spawnSync } from "node:child_process";
 
 const args = process.argv.slice(2);
 
-const usageLine = "Usage: node eslint-rule-audit.mjs [repository-root]";
+const usageLine =
+  "Usage: node eslint-rule-audit.mjs [repository-root] [--cwd <dir>] [--config <file>] [--flag <name>]...";
+const optionHelp = [
+  "Without options, ESLint is run from each package folder with no --config or --flag.",
+  "Copy the lint command's folder and options with --cwd, --config and --flag (repeatable). They apply",
+  "to every package found and are listed in the report. A relative --cwd is read from the repository",
+  "root; a relative --config from --cwd, or from the repository root when there is no --cwd.",
+].join("\n");
 const trustWarning =
   "WARNING: this runs the repository's own ESLint and config files, which can do anything you can.\n" +
   "Run it only on a repository you trust; otherwise read its config files without running them.";
 
 if (args.includes("--help") || args.includes("-h")) {
   console.log(usageLine);
+  console.log(optionHelp);
   console.log("Writes a resolved ESLint configuration audit to <repository-root>/.craftsman/lint-audit.");
   console.log(trustWarning);
   process.exit(0);
 }
 
-if (args.length > 1) {
+function usageError(message) {
+  if (message) console.error(`FAIL: ${message}`);
   console.error(usageLine);
   console.error(trustWarning);
   process.exit(2);
 }
 
-const targetRoot = path.resolve(args[0] || process.cwd());
+let parsedArgs;
+try {
+  parsedArgs = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      cwd: { type: "string" },
+      config: { type: "string" },
+      flag: { type: "string", multiple: true },
+    },
+  });
+} catch (error) {
+  usageError(error.message);
+}
+const { values: options, positionals } = parsedArgs;
+if (positionals.length > 1) usageError();
+
+const targetRoot = path.resolve(positionals[0] || process.cwd());
 let targetStats;
 try {
   targetStats = fs.statSync(targetRoot);
@@ -47,6 +74,38 @@ if (!targetStats.isDirectory()) {
   console.error(`FAIL: repository root is not a directory: ${targetRoot}`);
   process.exit(2);
 }
+
+function statOrNull(filePath) {
+  try {
+    return fs.statSync(filePath);
+  } catch {
+    return null;
+  }
+}
+
+const lintCwd = options.cwd === undefined ? null : path.resolve(targetRoot, options.cwd);
+if (lintCwd && !statOrNull(lintCwd)?.isDirectory()) {
+  usageError(`--cwd is not an existing directory: ${lintCwd}`);
+}
+const lintConfig =
+  options.config === undefined ? null : path.resolve(lintCwd || targetRoot, options.config);
+if (lintConfig && !statOrNull(lintConfig)?.isFile()) {
+  usageError(`--config is not an existing file: ${lintConfig}`);
+}
+const lintFlags = options.flag || [];
+const eslintOptions = [
+  ...(lintConfig ? ["--config", lintConfig] : []),
+  ...lintFlags.flatMap((flag) => ["--flag", flag]),
+];
+const shown = (filePath) => path.relative(targetRoot, filePath) || ".";
+const runDescription =
+  lintCwd || eslintOptions.length
+    ? `ESLint was run from ${lintCwd ? `\`${shown(lintCwd)}\`` : "the package folder"} with ${
+        lintConfig ? `--config \`${shown(lintConfig)}\`` : "no --config"
+      } and ${
+        lintFlags.length ? lintFlags.map((flag) => `--flag \`${flag}\``).join(" ") : "no --flag"
+      }; these options apply to every package listed.`
+    : "ESLint was run from the package folder with no --config; repeat with the lint command's folder and options if the gate runs elsewhere.";
 
 const outDir = path.join(targetRoot, ".craftsman", "lint-audit");
 const outputNames = [
@@ -239,31 +298,66 @@ function hasLintScript(dir) {
   );
 }
 
-function findRepresentativeFile(dir) {
-  const files = walk(
+function findSourceFiles(dir) {
+  return walk(
     dir,
     (_filePath, name) =>
       /\.(tsx|ts|mts|cts|jsx|js|mjs|cjs|vue|svelte|astro)$/.test(name) &&
       !/\.d\.[mc]?ts$/.test(name) &&
       !/eslint|prettier|postcss|tailwind|next\.config|vite\.config/i.test(name),
   );
+}
+
+// ESLint config is often scoped by extension, so one file is sampled for each kind present.
+const sampleKinds = [/\.(tsx|jsx)$/, /\.(ts|mts|cts|js|mjs|cjs)$/, /\.vue$/, /\.svelte$/, /\.astro$/];
+
+function findRepresentativeFiles(dir) {
+  const files = findSourceFiles(dir);
   const sourceDirs = new Set(["src", "app", "apps", "packages", "lib", "server", "worker"]);
   const sourceLike = files.filter((filePath) =>
     relativeSegments(filePath).some((segment) => sourceDirs.has(segment)),
   );
-  return sourceLike[0] || files[0] || null;
+  return sampleKinds.flatMap((kind) => {
+    let ofKind = sourceLike.filter((filePath) => kind.test(filePath));
+    if (ofKind.length === 0) ofKind = files.filter((filePath) => kind.test(filePath));
+    // Typed rules are usually scoped to TypeScript, so it goes before JavaScript.
+    const chosen = ofKind.find((filePath) => /\.([mc]?ts|tsx)$/.test(filePath)) || ofKind[0];
+    return chosen ? [chosen] : [];
+  });
 }
 
 // The `react` and `a11y` presets in craft-lint's standard.md are for React and user-facing UI code;
 // a backend package needs neither, and Vue, Svelte and Astro use their own plugin's rules.
 const uiRulePattern = /^(react|react-hooks|jsx-a11y)\//;
 
+// A package's own files are those outside any package nested in it.
+function ownFileTest(dir) {
+  const nested = packageDirs.filter((other) => other.startsWith(dir + path.sep));
+  return (filePath) => !nested.some((other) => filePath.startsWith(other + path.sep));
+}
+
+// `typescript-typechecked` is for TypeScript source. Astro frontmatter is TypeScript by default.
+const typedRulePattern = /^@typescript-eslint\//;
+
+function hasTypeScript(dir) {
+  return findSourceFiles(dir)
+    .filter(ownFileTest(dir))
+    .some((filePath) => {
+      if (/\.([mc]?ts|tsx|astro)$/.test(filePath)) return true;
+      if (!/\.(vue|svelte)$/.test(filePath)) return false;
+      try {
+        return /<script[^>]*\blang=["']tsx?["']/.test(fs.readFileSync(filePath, "utf8"));
+      } catch {
+        return false;
+      }
+    });
+}
+
 function hasReactUi(dir, pkg) {
   const deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
   if (deps.react || deps.next) return true;
   if (["vue", "nuxt", "svelte", "astro", "solid-js"].some((name) => deps[name])) return false;
-  const nested = packageDirs.filter((other) => other.startsWith(dir + path.sep));
-  const own = (filePath) => !nested.some((other) => filePath.startsWith(other + path.sep));
+  const own = ownFileTest(dir);
   return walk(dir, (filePath, name) => /\.(jsx|tsx)$/.test(name) && own(filePath)).length > 0;
 }
 
@@ -276,6 +370,76 @@ function severity(value) {
   return String(raw);
 }
 
+// Replacement plugins that keep a rule's name under another prefix. A rule they name differently is
+// not mapped.
+const pluginAliases = [
+  ["react/", "@eslint-react/"],
+  ["jsx-a11y/", "jsx-a11y-x/"],
+  ["import/", "import-x/"],
+];
+
+function aliasNames(rule) {
+  return pluginAliases.flatMap(([first, second]) => {
+    if (rule.startsWith(first)) return [second + rule.slice(first.length)];
+    if (rule.startsWith(second)) return [first + rule.slice(second.length)];
+    return [];
+  });
+}
+
+const severityRank = { missing: 0, off: 1, warn: 2, error: 3 };
+const stronger = (a, b) => (severityRank[severity(a)] || 0) > (severityRank[severity(b)] || 0);
+
+// Each rule keeps the strongest setting any sampled file resolved to.
+function mergeRules(ruleSets) {
+  const merged = {};
+  for (const rules of ruleSets) {
+    for (const [rule, value] of Object.entries(rules)) {
+      if (!(rule in merged) || stronger(value, merged[rule])) merged[rule] = value;
+    }
+  }
+  return merged;
+}
+
+function printConfig(eslintEntry, file, cwd) {
+  const sample = { status: "not-run", ruleCount: null, rules: {}, plugins: [], error: null };
+  const printed = spawnSync(
+    process.execPath,
+    [eslintEntry, ...eslintOptions, "--print-config", file],
+    { cwd, encoding: "utf8", timeout: 30000, maxBuffer: 20 * 1024 * 1024 },
+  );
+
+  if (printed.status !== 0 || printed.error) {
+    sample.status = "print-config-failed";
+    sample.error = printed.error
+      ? String(printed.error)
+      : (printed.stderr || printed.stdout || "").slice(0, 4000);
+    if (printed.signal) {
+      sample.error = `${sample.error} (terminated by signal: ${printed.signal})`;
+    }
+    sample.error = sample.error.slice(0, 4000);
+    return sample;
+  }
+
+  // ESLint exits 0 and prints "undefined" for a file that is ignored or matched by no config block.
+  if (["", "undefined"].includes(printed.stdout.trim())) {
+    sample.status = "not-linted";
+    sample.error = "ESLint printed no configuration: the file is ignored or no config block matches it.";
+    return sample;
+  }
+
+  try {
+    const config = JSON.parse(printed.stdout);
+    sample.status = "ok";
+    sample.rules = config.rules || {};
+    sample.ruleCount = Object.keys(sample.rules).length;
+    sample.plugins = config.plugins || [];
+  } catch (error) {
+    sample.status = "json-parse-failed";
+    sample.error = String(error).slice(0, 1000);
+  }
+  return sample;
+}
+
 const packageDirs = findPackageDirs();
 const targets = packageDirs.filter(
   (dir) => hasLocalConfig(dir) || hasLintScript(dir) || findUpPackageVersion(dir, "eslint"),
@@ -284,7 +448,7 @@ const targets = packageDirs.filter(
 const results = [];
 for (const dir of targets) {
   const pkg = readPackage(dir);
-  const representative = findRepresentativeFile(dir);
+  const representatives = findRepresentativeFiles(dir);
   const eslintEntry = findEslintEntry(dir);
   const result = {
     dir,
@@ -294,59 +458,41 @@ for (const dir of targets) {
     tseslintVersion:
       findUpPackageVersion(dir, "typescript-eslint") ||
       findUpPackageVersion(dir, "@typescript-eslint/eslint-plugin"),
-    representative: representative ? path.relative(dir, representative) : null,
+    representative: representatives.length ? path.relative(dir, representatives[0]) : null,
+    samples: [],
     status: "not-run",
     ruleCount: null,
     rules: {},
     error: null,
   };
 
-  if (!eslintEntry || !representative) {
+  if (!eslintEntry || representatives.length === 0) {
     result.status = !eslintEntry ? "no-eslint-bin" : "no-representative-file";
     results.push(result);
     continue;
   }
 
-  const printed = spawnSync(process.execPath, [eslintEntry, "--print-config", representative], {
-    cwd: dir,
-    encoding: "utf8",
-    timeout: 30000,
-    maxBuffer: 20 * 1024 * 1024,
-  });
+  result.samples = representatives.map((file) => ({
+    file: path.relative(dir, file),
+    ...printConfig(eslintEntry, file, lintCwd || dir),
+  }));
 
-  if (printed.status !== 0 || printed.error) {
-    result.status = "print-config-failed";
-    result.error = printed.error
-      ? String(printed.error)
-      : (printed.stderr || printed.stdout || "").slice(0, 4000);
-    if (printed.signal) {
-      result.error = `${result.error} (terminated by signal: ${printed.signal})`;
-    }
-    result.error = result.error.slice(0, 4000);
-    results.push(result);
-    continue;
-  }
-
-  // ESLint exits 0 and prints "undefined" for a file that is ignored or matched by no config block.
-  if (["", "undefined"].includes(printed.stdout.trim())) {
-    result.status = "not-linted";
-    result.error = "ESLint printed no configuration: the file is ignored or no config block matches it.";
-    results.push(result);
-    continue;
-  }
-
-  try {
-    const config = JSON.parse(printed.stdout);
+  const resolved = result.samples.filter((sample) => sample.status === "ok");
+  if (resolved.length > 0) {
     result.status = "ok";
-    result.rules = config.rules || {};
+    result.rules = mergeRules(resolved.map((sample) => sample.rules));
     result.ruleCount = Object.keys(result.rules).length;
-    result.plugins = config.plugins || [];
-  } catch (error) {
-    result.status = "json-parse-failed";
-    result.error = String(error).slice(0, 1000);
+    result.plugins = [...new Set(resolved.flatMap((sample) => sample.plugins))];
+  } else {
+    // A config that fails to load says more than a file that is not linted.
+    const worst = result.samples.find((sample) => sample.status !== "not-linted") || result.samples[0];
+    result.status = worst.status;
+    result.error = worst.error;
   }
   results.push(result);
 }
+
+const sampleList = (result) => result.samples.map(({ file, status }) => ({ file, status }));
 
 const rows = results.map((result) => {
   if (result.status !== "ok") {
@@ -357,6 +503,7 @@ const rows = results.map((result) => {
       eslintVersion: result.eslintVersion,
       tseslintVersion: result.tseslintVersion,
       representative: result.representative,
+      samples: sampleList(result),
       ruleCount: result.ruleCount,
       errorRules: null,
       warn: null,
@@ -369,9 +516,25 @@ const rows = results.map((result) => {
     };
   }
   const reactUi = hasReactUi(result.dir, readPackage(result.dir));
-  const applicable = standardRules.filter((rule) => reactUi || !uiRulePattern.test(rule));
+  const typeScript = hasTypeScript(result.dir);
+  const applicable = standardRules.filter(
+    (rule) =>
+      (reactUi || !uiRulePattern.test(rule)) && (typeScript || !typedRulePattern.test(rule)),
+  );
+  const aliasMatches = [];
   const ruleStatuses = Object.fromEntries(
-    applicable.map((rule) => [rule, severity(result.rules?.[rule])]),
+    applicable.map((rule) => {
+      let value = result.rules[rule];
+      let matched = null;
+      for (const alias of aliasNames(rule)) {
+        if (stronger(result.rules[alias], value)) {
+          value = result.rules[alias];
+          matched = alias;
+        }
+      }
+      if (matched) aliasMatches.push({ rule, alias: matched, level: severity(value) });
+      return [rule, severity(value)];
+    }),
   );
   const missingRules = applicable.filter((rule) => ruleStatuses[rule] === "missing");
   const warningRules = applicable.filter((rule) => ruleStatuses[rule] === "warn");
@@ -384,6 +547,10 @@ const rows = results.map((result) => {
     eslintVersion: result.eslintVersion,
     tseslintVersion: result.tseslintVersion,
     representative: result.representative,
+    samples: sampleList(result),
+    aliasMatches,
+    reactUi,
+    typeScript,
     ruleCount: result.ruleCount,
     errorRules: errorRules.length,
     warn: warningRules.length,
@@ -445,6 +612,7 @@ writeOutput(
       eslintVersion: result.eslintVersion,
       tseslintVersion: result.tseslintVersion,
       representative: result.representative,
+      samples: sampleList(result),
       ruleCount: result.ruleCount,
       error: result.error?.split("\n").slice(0, 3).join(" "),
     })),
@@ -454,7 +622,19 @@ writeOutput(
 );
 writeOutput(
   "standard-rule-gap-matrix.json",
-  JSON.stringify({ standardRules, rows }, null, 2),
+  JSON.stringify(
+    {
+      options: {
+        cwd: lintCwd && shown(lintCwd),
+        config: lintConfig && shown(lintConfig),
+        flags: lintFlags,
+      },
+      standardRules,
+      rows,
+    },
+    null,
+    2,
+  ),
 );
 writeOutput(
   "top-project-gap-summary.json",
@@ -466,6 +646,10 @@ markdown.push("# ESLint Standard Rule Gap Matrix", "");
 markdown.push(
   "Generated from `eslint --print-config` where possible. Failed/no-install projects require fallback config-file inspection.",
   "React and jsx-a11y rules are left out for packages with no React code. Vue, Svelte and Astro accessibility rules are not checked here.",
+  "@typescript-eslint rules are left out for packages with no TypeScript source.",
+  "One file is sampled for each kind present (.tsx/.jsx, .ts/.js, .vue, .svelte, .astro). A rule counts at the strongest level it has for any sampled file, so it may be weaker or absent for another.",
+  "",
+  runDescription,
   "",
 );
 markdown.push("| Project/package | ESLint | Status | Resolved rules | Standard errors | Warn | Off | Missing | Biggest gaps |");
@@ -483,7 +667,30 @@ for (const row of rows.sort((a, b) => a.project.localeCompare(b.project))) {
     `| \`${row.project}\` | ${row.eslintVersion || "none"} | ${row.status} | ${row.ruleCount ?? ""} | ${row.errorRules ?? "—"} / ${standardRules.length - (row.notApplicableRules?.length ?? 0)} | ${row.warn ?? "—"} | ${row.off ?? "—"} | ${row.missing ?? "—"} | ${gaps} |`,
   );
 }
+markdown.push("", "## Sample files and notes", "");
+for (const row of rows) {
+  const notes = [];
+  notes.push(
+    row.samples.length
+      ? `sampled ${row.samples.map((sample) => `\`${sample.file}\` (${sample.status})`).join(", ")}`
+      : "no file sampled",
+  );
+  if (row.status === "ok" && row.samples.some((sample) => sample.status !== "ok")) {
+    notes.push("rules set only for a file that is not ok may read as missing");
+  }
+  if (row.aliasMatches?.length) {
+    notes.push(
+      `matched through a replacement plugin: ${row.aliasMatches
+        .map(({ rule, alias, level }) => `\`${rule}\` as \`${alias}\` (${level})`)
+        .join(", ")}`,
+    );
+  }
+  if (row.reactUi === false) notes.push("React and jsx-a11y rules left out (no React code)");
+  if (row.typeScript === false) notes.push("@typescript-eslint rules left out (no TypeScript source)");
+  markdown.push(`- \`${row.project}\`: ${notes.join("; ")}.`);
+}
 writeOutput("standard-rule-gap-matrix.md", markdown.join("\n"));
 
+console.log(runDescription);
 console.log(`Wrote lint audit to ${outDir}`);
 console.log(`Resolved ${rows.filter((row) => row.status === "ok").length}/${rows.length} targets.`);
