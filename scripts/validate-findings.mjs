@@ -11,7 +11,9 @@
 // This script is read-only: it never rewrites, normalizes, or repairs a findings.md file.
 //
 // Limit: it does not detect content deliberately packed inside another field's free text, where a
-// reader would see it as part of that field.
+// reader would see it as part of that field. Nor a label spelled with look-alike characters, split by
+// words, or written through a renderer feature this script does not model. And a finding whose
+// Deployment-state is left out altogether cannot be told from one that never needed it.
 //
 // Checks implemented (all six from the spec):
 //   1. Every finding heading matches the canonical `## ` heading grammar (severity + status,
@@ -300,10 +302,21 @@ const LABEL_AT_START = new RegExp(
 );
 const BARE_LABEL_WORD = new RegExp(`^[^\\p{L}]*(?:${GRADING_WORDS})[^\\p{L}]*$`, "iu");
 
+// What a reader sees of a line: links and images as their text (every reference form too), and no
+// footnote marks, strike-through marks, escaping backslashes or task boxes.
+function asShown(line) {
+  let text = line.replace(/^\[[ xX]\]\s+/, "").replace(/\[\^[^\]]*\]/g, "");
+  for (let before = ""; before !== text; ) {
+    before = text;
+    text = text.replace(/!?\[([^[\]]*)\](?:\((?:[^()]|\([^()]*\))*\)|\[[^[\]]*\])?/g, "$1");
+  }
+  return text.replace(/~~/g, "").replace(/\\(?=[!-/:-@[-`{-~])/g, "");
+}
+
 // Whether a line holds a label other than the one it starts with, written as the format writes it.
 function hasStrayLabel(line) {
   const own = CANONICAL_LABELS.find((label) => lineStartsWithLabel(line, label));
-  const rest = own ? line.trimStart().slice(own.length) : unwrapMarkdownContainers(line);
+  const rest = asShown(own ? line.trimStart().slice(own.length) : unwrapMarkdownContainers(line));
   const quiet = rest.replace(/`[^`]*`/g, "``");
   if (!own && LABEL_AT_START.test(quiet)) return true;
   // Code that names a label and says more is a quotation. A word or a value alone in code still reads.
@@ -311,6 +324,17 @@ function hasStrayLabel(line) {
     new RegExp(GRADING_WORDS, "i").test(inside) && !BARE_LABEL_WORD.test(inside) ? "``" : inside,
   );
   return LABEL_ANYWHERE.some((shape) => shape.test(quiet)) || LABEL_WITH_VALUE.test(read);
+}
+
+// Whether a line of a comment holds a label, however written, or a finding heading.
+function holdsRecord(line) {
+  const shown = unwrapMarkdownContainers(line);
+  return (
+    CANONICAL_LABELS.some((label) => shown.startsWith(label)) ||
+    hasStrayLabel(line) ||
+    /· *severity\b/i.test(shown) ||
+    (/^#{1,6}\s/.test(shown) && FINDING_SHAPED_RE.test(shown))
+  );
 }
 
 // Above the first finding a file holds its title, its stamp, comments, and at most "None found".
@@ -557,8 +581,7 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
 
   // Taking a comment out must not be how a finding or a field leaves the record.
   for (const found of raw.matchAll(CODE_OR_COMMENT)) {
-    if (!found[0].startsWith("<!--")) continue;
-    if (/· *severity\b/i.test(found[0]) || CANONICAL_LABELS.some((label) => found[0].includes(label))) {
+    if (found[0].startsWith("<!--") && found[0].replace(/^<!--|-->$/g, "").split("\n").some(holdsRecord)) {
       addError(lineNumberAt(raw, found.index) - 1, "a comment holds a finding or a label, which no reader sees");
     }
   }

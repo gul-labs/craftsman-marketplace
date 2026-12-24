@@ -8,6 +8,9 @@
 //
 // Limit: it does not detect content deliberately packed inside another field's free text, where a
 // reader would see it as part of that field (a sentence in a Purpose cell that describes another app).
+// Nor a scope, section name or readiness claim spelled with look-alike characters or written through a
+// renderer feature this script does not model. And a finding whose Deployment-state is left out
+// altogether cannot be told from one that never needed it.
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -375,7 +378,7 @@ function checkTracker(workspace, map, distinct) {
       // Only the dash of the template separates. ":" or " - " would leave open what the entry names.
       const scope = line.match(/^\s*[-*+]\s+[`*]*([^\s`*:,]+)[`*]*(?:\s*[—–]|\s*$)/)?.[1];
       if (!scope) fail(`discovery.md: this line under ## Scopes is not "- <scope> — …": ${line.trim()}`);
-      if (/\s(?:[-*+]|\d+[.)])\s+[`*]*[\w./-]+[`*]*(?:\s*[—–:]|\s+-\s)/.test(line.trimStart().slice(1))) {
+      if (/\s(?:[-*+]|\d+[.)])\s+[`*]*[\w./-]+[`*]*(?:\s*[—–:]|\s+-\s)/.test(rendered(line.trimStart().slice(1)))) {
         fail(`discovery.md: two scope entries on one line: ${line.trim()}`);
       }
       return scope ?? [];
