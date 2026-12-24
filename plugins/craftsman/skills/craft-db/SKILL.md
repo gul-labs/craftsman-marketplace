@@ -31,7 +31,7 @@ in steps the running app survives.** Extend what exists; never ask for a rewrite
 
 ## Where the rules live, by stack
 
-These references assume PostgreSQL. Adjust like this (verified 2026-12; check the vendor's page):
+These references assume PostgreSQL. Differences (verified 2026-12; check the vendor's page):
 
 | Stack | What changes |
 | --- | --- |
@@ -45,12 +45,14 @@ These references assume PostgreSQL. Adjust like this (verified 2026-12; check th
 ## Working method
 
 1. Propose the smallest change that reaches the goal, and say why the types and constraints fit.
-2. Generate the migration with the repo's own tool, read the SQL, and apply it to a local database.
+2. Generate the migration with the repo's own tool after reading the config it loads, read the SQL, and
+   apply it locally.
 3. Query through the repo's scoping helper, or through RLS where the client queries directly.
-4. Verify: inspect the resulting schema, and run EXPLAIN on any query that is hot or hits a large table.
+4. Verify: inspect the schema, and run EXPLAIN on any hot query or large table.
 
-Ask before running a migration, backfill, delete or `EXPLAIN ANALYZE` on a shared or production database:
-they change or load real data.
+Ask before running a migration, backfill, delete or `EXPLAIN ANALYZE` on a shared or production database.
+If the user says the code, or a change under review (a contributor's PR or branch), is not
+theirs, ask before running anything from it, config files included.
 
 ## Scope boundaries
 
@@ -70,7 +72,7 @@ backups, and retention and consent records as mechanisms.
 
 ## Reference index
 
-Read only the files that your task or your applicable checklist items point to.
+Read only the files your task or applicable checklist items point to.
 
 - `references/access-patterns.md`: who can reach the database, tenant scoping, RLS, pagination, N+1
 - `references/schema.md`: column types, nullability, naming, soft delete, enums, money, keys
@@ -109,14 +111,13 @@ Emit findings in the craft-audit `workspace.md` → "Canonical findings.md emiss
 Then, in order: `**What breaks (plain language):**` · `**Technical:**` · `**Fix:**` ·
 `**Fingerprint:**` · `**Last-checked:**` · optional `**Confidence:**` (`verified`, `inferred` or
 `unverified-from-repo`; absent means `verified`) · then optional `**Deployment-state:**` when the fix
-only counts once it is live · then optional `**Fix-attempt:**`, written by whoever fixes it (craft-fix or a person), never by an audit. Number NNN
+only counts once it is live · then optional `**Fix-attempt:**`, written by the fixer, never by an audit. Number NNN
 per scope, and take `class` and `resource` names from that file. No `###` headings, no
 severity or status bullets.
 
-- **One finding per defect.** The same defect in many places is one finding: the first five
-  locations and a count.
+- **One finding per defect,** however many places: the first five and a count.
 - **No database access?** Judge from migrations and query code and mark the finding `inferred`, or
-  record the item as skipped. Never report a measurement you did not take.
+  list it as skipped. Never report a measurement you did not take.
 - **Outside this domain:** name it with file, line and consequence under "Seen outside this domain" in
   your reply, not in `findings.md`, unless an item below says to write it when the owner is not in the run.
 - **What to report:** a finding needs a consequence for a user or the owner at the project's current
@@ -179,7 +180,7 @@ severity or status bullets.
   users into orders, invoices or audit rows (`non-atomic-write`, `destructive-cascade`) →
   `references/integrity.md § Integrity rules`
 - [ ] **Migrations.** Every schema change has a committed file from the repo's tool, or hand-written
-  SQL in the same folder; risky changes have a rollback plan. Where ORM schema code and hand-written SQL both exist, compare the two: a constraint in one only is `schema-drift`, unless the ORM cannot express it. Do not flag missing down files where
+  SQL in the same folder; risky changes have a rollback plan. Where ORM schema code and hand-written SQL both exist, compare: a constraint in one only is `schema-drift`, unless the ORM cannot express it. Do not flag missing down files where
   the tool creates none (`schema-not-in-migrations`, `migration-fails-on-data`, `no-rollback-plan`)
   → `references/migrations.md § Migration files`
 - [ ] **Staged changes.** Live-table renames, type changes, drops, NOT NULL and index builds are
@@ -208,8 +209,8 @@ severity or status bullets.
   `migration-on-pooler`) → `references/connection-pooling.md
   § Pool sizing, § Connection targets: runtime vs direct, § Connection leak detection, § Quick-reject checklist`
 
-**Only for a project that adopted the profile** (discovery point 4). For any other project, record this
-group as one N-A line and emit nothing from it. Read `references/postgres-standard.md` first. Slugs, in
+**Only for a project that adopted the profile** (discovery point 4). Otherwise record this
+group as one N-A line and emit nothing. Read `references/postgres-standard.md` first. Slugs, in
 item order: `connection-budget`, `banned-driver`, `unsafe-pool-setup`, `unguarded-db-target`,
 `missing-db-timeout`, `unsafe-transaction-helper`, `unsafe-migration-path`, `unsafe-test-target`,
 `unsafe-health-check`.

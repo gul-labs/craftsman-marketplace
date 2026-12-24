@@ -22,7 +22,9 @@ safe first, and split any change that the running app could not survive.**
 
 ### Generate, review, apply
 
-1. **Generate** a file with the repo's own tool, without applying it. Commit everything it writes.
+1. **Generate** a file with the repo's own tool, without applying it. Read the config it loads first: that
+   is code it runs (Alembic's `env.py`, `drizzle.config.ts`), so ask before running it where the user says
+   the code, or a change under review, is not theirs. Commit everything it writes.
 
    | Tool | Create only | Commit |
    | --- | --- | --- |

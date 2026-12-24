@@ -262,8 +262,11 @@ CREATE TABLE audit_events (
 );
 REVOKE ALL ON audit_events FROM PUBLIC, app_runtime;  -- default grants may have given more
 GRANT INSERT, SELECT ON audit_events TO app_runtime;  -- no UPDATE, no DELETE
--- must be false; true means a role it belongs to still has the right: revoke it there too
-SELECT has_table_privilege('app_runtime', 'audit_events', 'UPDATE, DELETE, TRUNCATE');
+-- must return no rows; each row is a role the app is, or can switch to, that can still change the log
+SELECT rolname FROM pg_roles
+WHERE  pg_has_role('app_runtime', oid, 'MEMBER')
+  AND (has_table_privilege(oid, 'audit_events', 'UPDATE, DELETE, TRUNCATE')
+    OR has_any_column_privilege(oid, 'audit_events', 'UPDATE'));
 ```
 
 - **Write it in the same transaction as the change,** so neither exists without the other.
