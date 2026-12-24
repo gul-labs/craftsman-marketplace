@@ -209,7 +209,7 @@ severity or status bullets in the body.
   submit, or typed text lost on navigating away with no warning or draft, the latter only for long text
   or many fields (an editor, a multi-step form), as a short server-rendered form needs none
   (`form-input-lost`; a dialog that closes in place, with no navigation, and discards its input is `craft-ux`'s);
-  server errors the user never sees, logged or not (`form-error-swallowed`); validation
+  server errors detected but never shown, logged or not (`form-error-swallowed`); validation
   scattered in handler `if`s or a hand-written type drifting from the schema, errors on first
   keystroke (`form-validation-broken`); a form that writes a record with no check in the browser, whose blank or junk values the server also stores
   (`form-validation-broken` for the form side; the missing server check is `craft-backend`'s
