@@ -148,6 +148,9 @@ Two traps:
   cookies and passwords then appear in clear text. Keep one list, on the base logger.
 - **Paths match an exact depth.** `*.password` covers `user.password`, but not a top-level `password` or
   `a.b.password`.
+- **The base logger has no `req` or `res` serializer.** `logger.info({ req })` outside `pino-http` writes
+  the raw objects, and their `rawHeaders` and `_header` hold the authorization and cookie headers where no
+  path above reaches (tested on pino 10.4). Log the fields you need, never the request or response object.
 
 **Log injection.** A JSON logger escapes newlines, so untrusted text in a field cannot forge a line.
 Text joined by hand into a line can. Give untrusted values as fields.
@@ -238,8 +241,9 @@ export function safeErr(err: unknown) {
 
 Pino's own `err` serializer also copies every other field of the error. An HTTP client's error can hold the
 request there: Axios keeps the headers and body in `err.config`, too deep for the `redact` paths above. So
-give the logger the error object (`logger.error(err.message)` loses type, code and stack) and let the
-serializer write named fields only. For an ORM or driver error, or an error that wraps one (copying its
+give the logger the error object and an event name, `logger.error({ err }, 'order.failed')`, and let the
+serializer write named fields only. `logger.error(err.message)` loses type, code and stack, and with no
+event name Pino copies the raw `err.message` into `msg` (tested on pino 10.4). For an ORM or driver error, or an error that wraps one (copying its
 message or holding it as `cause`), the message can hold bound values too: log its name, code and ids.
 
 - **`isExpectedOutcome` matches a named list of codes** (`card_declined`, your validation error class).
@@ -270,17 +274,18 @@ that segment as here. Map it:
 // safe-path.ts. Removed from every URL and path, relative ones (`invite/<token>`) included: the token after
 // a route in TOKEN_PATH, the whole query and fragment, `user:password@` with its host, and long random segments.
 // What cannot be read safely (an encoded slash, letter, digit or `@`) is dropped to the end of the path, not parsed.
-// Not removed: a short token on a route that is not listed, a password with a raw `/` in it, a secret in text that
-// is not a URL. In text, a word counts as a URL when it has one of these: a slash; `?`, `#` or `;` and later an `=`;
+// Not removed: a short token on a route that is not listed, a password with a raw `/` in it, an email address
+// written raw in a path (`/users/ana@example.com`), a secret in text that is not a URL. In text, a word counts as a URL when it has one of these: a slash; `?`, `#` or `;` and later an `=`;
 // `?` directly before a letter, digit, `_`, `-` or `%`; `#` directly before 8 or more of those, a digit among them
 // (`button#save` and `#12` are kept); an encoded `/`, `?` or `#`.
 // The dependable control is not to log or record a route that carries a secret.
 // TOKEN_PATH is your app's own list: name every route, webhook paths included, whose path carries a secret.
 const TOKEN_PATH = /((?:^|[^\w-])(?:reset-password|verify-email|invite)\/)[^/]+/gi;
 // Backstop only: a JWT, 40 letters and digits in a row (hex in either case), or 40 characters that mix cases,
-// digits, `-` and `_`. Shorter tokens and UUIDs are kept, because they look like ordinary ids.
+// digits, `-` and `_`; at the start of a segment or after `_`, `-` or `.` in it (`key_<token>`, `file-<hash>.png`).
+// Shorter tokens and UUIDs are kept, because they look like ordinary ids.
 // So is a long value right after `=` (`url=<token>/edit` in text): it is more often a click id.
-const LONG_RANDOM = /(^|[/('<[])(?:[\da-zA-Z]{40,}|eyJ[\w-]{17,}|(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,})[^/]*/g;
+const LONG_RANDOM = /(^|[/('<[_.-])(?:[\da-zA-Z]{40,}|eyJ[\w-]{17,}|(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,})[^/]*/g;
 // `//user:password@`, also when a proxy has merged the two slashes.
 const CREDENTIALS = /\/(?:\/|[^/:]*:)[^/]+(?:@|%(?:25)*40).*/is;
 // Percent-encoded once or more. `%5Bslug%5D` and `%40modal` in a Next.js file name are kept.
@@ -320,13 +325,22 @@ app.use(pinoHttp({
     req: (req) => ({ id: req.id, method: req.method, path: safePath(req.originalUrl ?? req.url) }),
     res: (res) => ({ statusCode: res.statusCode }),
   },
-  customProps: (req) => ({ userId: (req as AuthedRequest).user?.id }),
+  customProps: (req) => ({ userId: (req as AuthedRequest).user?.id }), // AuthedRequest: your request type with `user`
   // Drop only successful health checks. autoLogging.ignore runs before the status is known.
   customLogLevel: (req, res, err) => {
     if (err || res.statusCode >= 500) return 'error';
-    return req.url?.split('?')[0] === '/health' && res.statusCode >= 200 && res.statusCode < 300 ? 'silent' : 'info';
+    const path = ((req as { originalUrl?: string }).originalUrl ?? req.url)?.split('?')[0]; // req.url loses a router's mount path
+    return req.method === 'GET' && path === '/health' && res.statusCode >= 200 && res.statusCode < 300 ? 'silent' : 'info';
   },
 }));
+
+// After the routes (Express). Without it Express prints err.stack to stderr, past the logger and its redaction,
+// and the request line says only "failed with status code 500".
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  res.err = err; // pino-http puts it through safeErr on the request line: this error's one log line
+  if (res.headersSent) return void res.destroy(); // a response already begun cannot become a 500
+  res.status(500).json({ error: 'internal_error' });
+});
 ```
 
 Nested `req` and `res` objects are fine. What matters is that status, duration, path and an id can be
