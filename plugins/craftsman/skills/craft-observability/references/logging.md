@@ -281,8 +281,9 @@ that segment as here. Map it:
 // The dependable control is not to log or record a route that carries a secret.
 // TOKEN_PATH is your app's own list: name every route, webhook paths included, whose path carries a secret.
 const TOKEN_PATH = /((?:^|[^\w-])(?:reset-password|verify-email|invite)\/)[^/]+/gi;
-// Backstop only: a JWT, 40 letters and digits in a row (hex in either case), or 40 characters that mix cases,
-// digits, `-` and `_`; at the start of a segment or after `_`, `-` or `.` in it (`key_<token>`, `file-<hash>.png`).
+// Backstop only. A JWT, or 40 letters and digits in a row (hex in either case): at the start of a segment or
+// after `_`, `-` or `.` in it (`key_<token>`, `file-<hash>.png`). 40 characters that mix cases, digits, `-` and
+// `_`: at the start of a segment or after a `.`; after anything else in the segment (`Report%20<token>`) it is kept.
 // Shorter tokens and UUIDs are kept, because they look like ordinary ids.
 // So is a long value right after `=` (`url=<token>/edit` in text): it is more often a click id.
 // Two branches, so that the look-aheads run once per segment: run at every `-` they are slow on a long hostile path.
@@ -338,10 +339,11 @@ app.use(pinoHttp({
 // The last handler (Express), after the ones that answer expected errors: validation, a refused upload, a
 // declined card (`craft-backend` → `error-contract.md`). Without it Express prints err.stack to stderr, past
 // the logger and its redaction, and the request line says only "failed with status code 500".
-app.use((err: Error & { status?: number; expose?: boolean }, _req: Request, res: Response, _next: NextFunction) => {
-  // A body parser's own refusals (malformed JSON 400, too large 413) stay what they are: `http-errors` marks
-  // them `expose`. A provider's 401 or 429 has a status too, and is your failure: it gets the 500 and the report.
-  const clientError = !res.headersSent && err.expose === true && !!err.status && err.status >= 400 && err.status < 500;
+app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
+  // A body parser's own refusals (malformed JSON 400, too large 413) stay what they are: it gives them a `type`
+  // that starts `entity.`. Any other error with a status, a provider's 401 or 429 included, is your failure:
+  // it gets the 500 and the report.
+  const clientError = !res.headersSent && !!err.type?.startsWith('entity.') && !!err.status && err.status >= 400 && err.status < 500;
   const status = clientError ? err.status! : 500;
   if (status === 500) res.err = err; // pino-http puts it through safeErr on the request line: its one log line
   if (res.headersSent) return void res.destroy(); // a response already begun cannot change its status
