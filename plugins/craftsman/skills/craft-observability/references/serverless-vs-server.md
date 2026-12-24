@@ -89,8 +89,9 @@ export const meterProvider = new MeterProvider({
   cannot run it.
 - **Check which temporality the backend takes.** Functions naturally produce deltas
   (`OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=delta`), and Datadog-style backends accept them.
-  Prometheus and Mimir store cumulative data, so deltas need a collector that converts them first.
-  Without it, counters can be missing or wrong while the app reports no error.
+  Prometheus and Mimir are built for cumulative data and take deltas only through experimental server
+  settings, so convert them in a collector or send cumulative.
+  Otherwise counters can be missing or wrong while the app reports no error.
 
 ---
 
@@ -100,7 +101,8 @@ export const meterProvider = new MeterProvider({
   network call. `metricScope` flushes when the handler ends; a logger from `createMetricsLogger()` needs
   `await metrics.flush()` before the return, or its metrics are lost.
 - **Vercel:** duration, errors and cold starts are in the dashboard; `@vercel/otel` forwards spans.
-- **Datadog, New Relic, Dynatrace:** their Lambda extension outlives the handler, which solves flushing.
+- **Datadog, New Relic:** their Lambda extension outlives the handler, which solves flushing. Not
+  confirmed for Dynatrace: read its page.
 
 If one is already wired, extend it. Do not add a second system.
 
@@ -195,7 +197,7 @@ Undici instrumentations do both. Use one trace backend for both ends, or the two
 | Registry or counter created per request | Module scope |
 | User id, email or raw URL as a label | A bounded label |
 | Telemetry not flushed before return, or flushed without `await` or `waitUntil` | Flush with a limit |
-| Delta metrics sent straight to Prometheus or Mimir | Convert in a collector, or send cumulative |
+| Delta metrics sent straight to Prometheus or Mimir, with no delta-ingestion setting on the server | Convert in a collector, or send cumulative |
 | gRPC exporter on Cloudflare Workers or the Next.js Edge runtime | OTLP over HTTP |
 | Worker without `observability` in its config | Enable it |
 | `/metrics` reachable from the internet | Internal port or a secret |

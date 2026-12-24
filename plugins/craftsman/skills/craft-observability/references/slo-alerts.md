@@ -164,7 +164,8 @@ Not every alert deserves a page. Route by the urgency of budget consumption:
 **One paging alert per symptom.** Two alerts for one cause wake a person twice and tell them nothing new.
 Page only for "users are hurting now and this will not fix itself in minutes".
 
-Opsgenie is closed to new customers and shuts down on 2027-04-05 (verified 2026-12). Do not recommend
+Opsgenie is closed to new customers and shuts down in 2027. Atlassian's own pages give two dates,
+2027-04-05 and 2027-12-15 (both read 2026-12): plan for the earlier. Do not recommend
 it, and flag a project that depends on it.
 
 ---
