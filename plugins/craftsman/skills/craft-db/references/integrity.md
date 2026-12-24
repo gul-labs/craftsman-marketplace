@@ -263,9 +263,12 @@ CREATE TABLE audit_events (
 REVOKE ALL ON audit_events FROM PUBLIC, app_runtime;  -- default grants may have given more
 GRANT INSERT, SELECT ON audit_events TO app_runtime;  -- no UPDATE, no DELETE
 -- must return no rows; each row is a role the app is, or can switch to, that can still change the log
+-- or owns the table (an owner can grant the rights back to itself, or drop the table)
+-- (the schema's owner can drop the table too, and this query does not look for it)
 SELECT rolname FROM pg_roles
 WHERE  pg_has_role('app_runtime', oid, 'MEMBER')
-  AND (has_table_privilege(oid, 'audit_events', 'UPDATE, DELETE, TRUNCATE')
+  AND (oid = (SELECT relowner FROM pg_class WHERE oid = 'audit_events'::regclass)
+    OR has_table_privilege(oid, 'audit_events', 'UPDATE, DELETE, TRUNCATE')
     OR has_any_column_privilege(oid, 'audit_events', 'UPDATE'));
 ```
 
