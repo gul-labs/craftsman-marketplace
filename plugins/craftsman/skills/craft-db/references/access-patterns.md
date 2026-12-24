@@ -172,7 +172,7 @@ RLS is a second layer that catches the query that skipped the helper.
 - **Superusers and `BYPASSRLS` roles skip policies even with `FORCE`.** Check `rolsuper` and
   `rolbypassrls` in `pg_roles` for the app's role.
 - **Set the tenant inside the transaction,** with `select set_config('app.tenant_id', $1, true)`. A plain
-  `SET` behind a transaction pooler reaches the next customer on that connection.
+  `SET` behind a transaction pooler can reach the next customer on that connection.
 
 ```sql
 CREATE POLICY tenant_isolation ON invoices

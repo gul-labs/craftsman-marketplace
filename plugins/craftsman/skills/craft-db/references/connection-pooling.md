@@ -104,8 +104,9 @@ as both error handlers are attached. For adopters it is required.
 **postgres.js 3.4.x** has these problems, reproduced on that version:
 
 - **Pipelining.** It writes several queries to one socket when the pool is busy. Behind Supavisor in
-  transaction mode this was seen to hang bursts of requests while single requests worked. Supavisor
-  before 2.10 needs `max_pipeline: 1`.
+  transaction mode this was seen to hang bursts of requests while single requests worked. `max_pipeline: 1`
+  does not turn it off on 3.4.x: a second query is still sent before the first is answered (run on 3.4.7),
+  and Supabase says its transaction mode does not support pipelining. Move to `pg`, or upgrade.
 - **`max_pipeline: 0` breaks every transaction.** Do not use it as the fix.
 - **A connection lost inside `sql.begin` disables its pool slot.** With `max: 1`, the pool serves nothing
   until the process restarts. No timeout setting prevents it.
@@ -124,7 +125,7 @@ concurrent traffic through it. Fix by upgrading and testing with T7, or by movin
 ## Connection targets: runtime vs direct
 
 **Any project:** app traffic and migrations need different endpoints when a transaction pooler is in use.
-Prisma up to v6 calls the second one `directUrl`. Prisma 7 removed it: the CLI migrates with
+Prisma up to v6 calls the second one `directUrl`. Prisma 7 removed it (8 was not checked): the CLI migrates with
 `datasource.url` in `prisma.config.ts`, so the direct URL goes there and the app gives the pooled one to
 its driver adapter (verified 2026-12). Other tools use a second variable.
 
@@ -504,6 +505,9 @@ be silently *dropped*. Verified 2026-12; check your pooler's page.
 | `pg_advisory_lock` | Does not work | `pg_advisory_xact_lock` |
 | Temporary tables | Unsafe | A real table with cleanup, or session mode |
 | Several queries in flight on one socket | Unsupported on Supabase's shared pooler; test elsewhere | node-postgres defaults |
+
+On RDS Proxy, SQL `PREPARE`, `pg_advisory_lock` and temporary tables pin the session instead: the client
+keeps one backend until it disconnects, so pooling stops for it.
 
 ---
 

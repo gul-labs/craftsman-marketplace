@@ -29,7 +29,8 @@ safe first, and split any change that the running app could not survive.**
    | Tool | Create only | Commit |
    | --- | --- | --- |
    | Drizzle | `drizzle-kit generate` | 0.x: the SQL and `meta/` with `_journal.json`. v1: one folder per migration, no journal |
-   | Prisma | `prisma migrate dev --create-only`, against a local database only: it first applies any older migration still pending there, so read those before you run it | The migration folder |
+   | Prisma 7 and older | `prisma migrate dev --create-only`, against a local database only: it first applies any older migration still pending there, so read those before you run it | The migration folder |
+   | Prisma 8 | `prisma migration plan` writes the migration and `prisma db migrate` applies it; the 7 commands exit with an error. Read from its upgrade guide (2026-12), not run here | The `migration.ts` folder |
    | Supabase | `supabase migration new <name>` (by hand) or `supabase db diff -f <name>` | The SQL file |
    | Alembic | `alembic revision --autogenerate -m "<name>"` | The revision file |
 
@@ -47,7 +48,7 @@ safe first, and split any change that the running app could not survive.**
 
 ### Push and schema-sync modes
 
-`drizzle-kit push`, `prisma db push`, TypeORM `synchronize: true` and similar commands change the live
+`drizzle-kit push`, `prisma db push` (`prisma db update` on Prisma 8), TypeORM `synchronize: true` and similar commands change the live
 database to match the code. No file means nobody read the change, and nothing records it. Unreviewed
 push is only for a local, disposable database that one person uses. Any shared database, a preview or staging one
 included, gets reviewed migrations: a guessed drop or rename breaks other people's work. A prototype

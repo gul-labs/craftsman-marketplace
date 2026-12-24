@@ -164,8 +164,9 @@ Run T7 on the old driver too, if you can. Watching it fail there is the evidence
 
 For postgres.js 3.4.x. These reduce exposure; none fixes the defects.
 
-- Keep `prepare: false` behind a pooler that does not support prepared statements, and `max_pipeline: 1`
-  behind Supavisor older than 2.10.
+- Keep `prepare: false` behind a pooler that does not support prepared statements. `max_pipeline: 1`
+  only narrows pipelining on 3.4.x (one query still goes out behind the first), so it is not a fix
+  behind Supavisor.
 - Don't set `max_pipeline: 0` unless the transaction path is also fixed (every `begin` breaks otherwise). If a repo already has it with a local driver patch, keep the patch pinned to the exact driver version with a test proving it applied, until the move.
 - Reduce concurrent queries on one shared client in hot paths. Fewer overlapping queries means fewer pipelined writes.
 - As a last-resort guard against a slot wedged by connection loss, recreate the client after N consecutive client-side timeouts.

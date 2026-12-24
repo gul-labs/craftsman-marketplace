@@ -21,13 +21,13 @@ in steps the running app survives.** Extend what exists; never ask for a rewrite
 
 1. **Who can reach the database?** Look for `createClient(` from `@supabase/supabase-js`, or another
    data API client, in browser or mobile code. If the client app queries tables itself, row-level
-   security (RLS) is the access control. If only a server does, the server's queries are.
+   security (RLS) is the access control. If only a server does, its queries are.
 2. **Tool and dialect.** `package.json`, `pyproject.toml`, `Gemfile` or `go.mod` for the ORM and
    driver; `supabase/`, `drizzle/`, `prisma/`, `alembic/` or `db/migrate/` for migrations.
-3. **Conventions.** Naming, timestamps, soft-delete column, primary keys, and the row-owner column. In a consumer app the tenant is the user: read "tenant" below as "tenant or owning user".
-4. **Adoption.** The project has adopted the Craftsman Postgres profile only if its `CLAUDE.md`,
+3. **Conventions.** Naming, timestamps, soft-delete column, primary keys, the row-owner column. In a consumer app the tenant is the user: "tenant" below means "tenant or owning user".
+4. **Adoption.** The project adopted the Craftsman Postgres profile only if its `CLAUDE.md`,
    `AGENTS.md`, a decision record or a runbook names `postgres-standard.md` or the profile. Using
-   Drizzle or `pg` is not adoption.
+   Drizzle or `pg` is not.
 
 ## Where the rules live, by stack
 
@@ -36,23 +36,23 @@ These references assume PostgreSQL. Differences (verified 2026-12; check the ven
 | Stack | What changes |
 | --- | --- |
 | **Supabase** | Schema, policies and functions are in `supabase/migrations/`. Dashboard changes are not in the repo: mark them `unverified-from-repo`. `supabase-js` has no multi-statement transactions; atomic writes go in a Postgres function called with `.rpc()` |
-| **Firebase, Convex** | SQL, migration and pooling items are N-A. Backups, retention, atomic writes and declared indexes (`firestore.indexes.json`, the Convex schema) still apply. Access rules (`firestore.rules`, Convex function checks) go to `craft-security` |
+| **Firestore, Convex** | SQL, migration and pooling items are N-A (Firebase SQL Connect is Postgres: they apply). Backups, retention, atomic writes and declared indexes (`firestore.indexes.json`, the Convex schema) still apply. Access rules (`firestore.rules`, Convex function checks) go to `craft-security` |
 | **PlanetScale (MySQL)** | `prisma db push` to a branch plus a reviewed deploy request is the vendor workflow: reviewed. Foreign keys are off unless enabled: with `relationMode = "prisma"`, require an index on every relation column and an orphan check |
 | **MySQL** | Each DDL statement commits by itself, so a failed migration stays half-applied. No partial indexes. CHECK is enforced from 8.0.16 |
-| **SQLite, Turso** | Foreign keys are ignored unless each connection turns them on. No exact decimal type: store money as integer cents. Type and key changes rebuild the table |
+| **SQLite, Turso** | Foreign keys are ignored unless each connection turns them on. No exact decimal type: store money as integer cents. Type and key changes rebuild the table (Turso's `ALTER COLUMN` does it in place, old rows unchecked) |
 | **Postgres versions** | 15 to 19 are supported; 14 and older get no security fixes |
 
 ## Working method
 
-1. Propose the smallest change that reaches the goal, and say why the types and constraints fit.
+1. Propose the smallest change that reaches the goal; say why the types and constraints fit.
 2. Generate the migration with the repo's own tool after reading the config it loads, read the SQL, and
    apply it locally.
 3. Query through the repo's scoping helper, or through RLS where the client queries directly.
-4. Verify: inspect the schema, and run EXPLAIN on any hot query or large table.
+4. Verify: inspect the schema; run EXPLAIN on any hot query or large table.
 
 Ask before running a migration, backfill, delete or `EXPLAIN ANALYZE` on a shared or production database.
 If the user says the code, or a change under review (a contributor's PR or branch), is not
-theirs, ask before running anything from it, config files included.
+theirs, ask before running anything from it, config files too.
 
 ## Scope boundaries
 
@@ -61,8 +61,8 @@ backups, and retention and consent records as mechanisms.
 
 - **Access control → `craft-security`, emitted once there.** RLS, grant, view, function and bucket gaps
   that expose data are SEC's; craft-db emits policy performance and migration defects. An unscoped query
-  exposing another tenant's rows today is SEC's alone when craft-security runs. SQL fixes are craft-db work.
-- **Deletion and export requests,** and what a deleted account leaves behind → `craft-security`
+  exposing another tenant's rows is SEC's alone when craft-security runs. SQL fixes are craft-db work.
+- **Deletion and export requests,** what a deleted account leaves behind → `craft-security`
   `data-rights.md`.
 - **Personal data in logs** → `craft-observability`.
 - **Applying migrations in a release, platform limits** → `craft-infra`. **Test strategy** →
@@ -72,29 +72,29 @@ backups, and retention and consent records as mechanisms.
 
 ## Reference index
 
-Read only the files your task or applicable checklist items point to.
+Read only the files your task or checklist items point to.
 
 - `references/access-patterns.md`: who can reach the database, tenant scoping, RLS, pagination, N+1
 - `references/schema.md`: column types, nullability, naming, soft delete, enums, money, keys
 - `references/integrity.md`: constraints, on-delete, atomic writes, staged backfills, backups, audit log, retention, consent records
 - `references/migrations.md`: generate and review, safe apply, locks, expand-contract renames
-- `references/indexing.md`: EXPLAIN, column order, partial and GIN indexes, removing indexes safely
+- `references/indexing.md`: EXPLAIN, column order, partial and GIN indexes, removing indexes
 - `references/connection-pooling.md`: pool size, poolers and drivers, TLS, timeouts, the transaction helper
 - `references/seeding-and-testing.md`: idempotent seeds, test isolation, test-database safety, suites T1–T8
-- `references/postgres-standard.md`: the Craftsman Postgres profile; read it only for a project that adopted it
-- `references/driver-migration.md`: moving postgres.js to node-postgres; read it only when that move is decided
+- `references/postgres-standard.md`: the Craftsman Postgres profile; only for a project that adopted it
+- `references/driver-migration.md`: moving postgres.js to node-postgres; only when that move is decided
 
 ## Severity in this domain
 
-- 🔴 Data is lost or wrong, or the app is down: float money, a duplicate payment event that is applied
+- 🔴 Data is lost or wrong, or the app is down: float money, a duplicate payment event applied
   twice, a cascade that erases orders or audit rows, a migration that drops live data or locks a busy
   table for minutes, real user data known to have no backup, a deleted user's personal data still shown
   to others.
-- 🟡 Users are slowed or the team is exposed, nothing lost today: N+1 on a list page, a missing
+- 🟡 Users are slowed or the team is exposed, nothing lost: N+1 on a list page, a missing
   foreign key or index on a growing table, no shared tenant-scope helper, schema or policy changes with
   no migration file, a pool that can run out, a migration that fails on a populated table (🔴 when the
   deploy runs it unattended and can leave the schema half applied).
-- 🟢 Hygiene: naming, redundant indexes, constraint names, personal data used as a key, a rare
+- 🟢 Hygiene: naming, redundant indexes, constraint names, personal data as a key, a rare
   concurrency orphan.
 
 ## Audit checklist (for craft-audit)
