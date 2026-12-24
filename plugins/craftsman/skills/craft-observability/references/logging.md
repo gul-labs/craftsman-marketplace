@@ -285,7 +285,8 @@ const TOKEN_PATH = /((?:^|[^\w-])(?:reset-password|verify-email|invite)\/)[^/]+/
 // digits, `-` and `_`; at the start of a segment or after `_`, `-` or `.` in it (`key_<token>`, `file-<hash>.png`).
 // Shorter tokens and UUIDs are kept, because they look like ordinary ids.
 // So is a long value right after `=` (`url=<token>/edit` in text): it is more often a click id.
-const LONG_RANDOM = /(^|[/('<[_.-])(?:[\da-zA-Z]{40,}|eyJ[\w-]{17,}|(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,})[^/]*/g;
+// Two branches, so that the look-aheads run once per segment: run at every `-` they are slow on a long hostile path.
+const LONG_RANDOM = /(^|[/('<[])(?=[\w-]*[a-z])(?=[\w-]*[A-Z])(?=[\w-]*\d)[\w-]{40,}[^/]*|(^|[/('<[_.-])(?:[\da-zA-Z]{40,}|eyJ[\w-]{17,})[^/]*/g;
 // `//user:password@`, also when a proxy has merged the two slashes.
 const CREDENTIALS = /\/(?:\/|[^/:]*:)[^/]+(?:@|%(?:25)*40).*/is;
 // Percent-encoded once or more. `%5Bslug%5D` and `%40modal` in a Next.js file name are kept.
@@ -297,7 +298,7 @@ const WORD = /[^\s"]+/g;
 const IS_URL = /\/|%(?:25)*(?:2F|3F|23)|[?#;][^?#;=]*=|\?[\w%-]|#(?=[\w%-]*\d)[\w%-]{8}/i;
 // Credentials first, while the URL is whole: a password can hold any of the characters split on.
 export const safePath = (url = '') => url.replace(CREDENTIALS, '/[Redacted]').split(/[?#;]|%(?:25)*(?:3F|23)/i)[0]
-  .replace(ENCODED, '$1[Redacted]').replace(TOKEN_PATH, '$1[Redacted]').replace(LONG_RANDOM, '$1[Redacted]');
+  .replace(ENCODED, '$1[Redacted]').replace(TOKEN_PATH, '$1[Redacted]').replace(LONG_RANDOM, '$1$2[Redacted]');
 // The same for every URL or path inside an event or a span ("GET /invite/<token>" included).
 export function maskUrls<T>(value: T): T {
   if (typeof value === 'string') {
@@ -328,18 +329,21 @@ app.use(pinoHttp({
   customProps: (req) => ({ userId: (req as AuthedRequest).user?.id }), // AuthedRequest: your request type with `user`
   // Drop only successful health checks. autoLogging.ignore runs before the status is known.
   customLogLevel: (req, res, err) => {
-    if (err || res.statusCode >= 500) return 'error';
+    if (err || res.err || res.statusCode >= 500) return 'error';
     const path = ((req as { originalUrl?: string }).originalUrl ?? req.url)?.split('?')[0]; // req.url loses a router's mount path
     return req.method === 'GET' && path === '/health' && res.statusCode >= 200 && res.statusCode < 300 ? 'silent' : 'info';
   },
 }));
 
-// After the routes (Express). Without it Express prints err.stack to stderr, past the logger and its redaction,
-// and the request line says only "failed with status code 500".
-app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-  res.err = err; // pino-http puts it through safeErr on the request line: this error's one log line
-  if (res.headersSent) return void res.destroy(); // a response already begun cannot become a 500
-  res.status(500).json({ error: 'internal_error' });
+// The last handler (Express), after the ones that answer expected errors: validation, a refused upload, a
+// declined card (`craft-backend` → `error-contract.md`). Without it Express prints err.stack to stderr, past
+// the logger and its redaction, and the request line says only "failed with status code 500".
+app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
+  // A body parser's own refusals (malformed JSON 400, too large 413) stay what they are.
+  const status = !res.headersSent && err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) res.err = err; // pino-http puts it through safeErr on the request line: its one log line
+  if (res.headersSent) return void res.destroy(); // a response already begun cannot change its status
+  res.status(status).json({ error: status === 500 ? 'internal_error' : 'bad_request' });
 });
 ```
 
