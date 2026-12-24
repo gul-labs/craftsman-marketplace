@@ -23,10 +23,11 @@ a successful injection: limit what the model can reach, do and send.
 
 - Read only the references that your applicable checklist items point to.
 - Reading and searching need no approval, nor does running the project's own test, lint and typecheck
-  scripts after reading what they run. If the user says the code is not theirs, ask before running
-  anything from it, config files included. Ask before a script that resets data, deploys or calls a paid
-  or external service, and before changing a provider account setting, making model calls that cost
-  money, or sending test attacks to a deployed app, because those touch money or real users.
+  scripts after reading what they run. If the user says the code, or a change under review (a
+  contributor's pull request or branch), is not theirs, ask before running anything from it, config
+  files included. Ask before a script that resets data, deploys or calls a paid or external service, and
+  before changing a provider account setting, making model calls that cost money, or sending test attacks
+  to a deployed app, because those touch money or real users.
 - Do not open `.env` files or write a key's value anywhere. Names of variables are enough.
 
 ## Discover first

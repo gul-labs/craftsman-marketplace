@@ -37,9 +37,16 @@ findings and the tracker. Change nothing until the user has confirmed that run i
 replace its marker with your own; two runs do not write at once.
 
 This skill claims the workspace too, so that an audit does not start under it. Give the marker a session
-label unique to this run. Read it back after writing it, before each refresh and before deleting it. If
-the label is not yours, another run has taken over (for example while this one waited for approval):
-stop, write nothing more to `.craftsman/`, leave that marker alone and tell the user.
+label unique to this run, and claim it with a create that fails if the file is already there:
+
+```
+(set -C; printf '%s\n' 'craft-fix <date> <time> <label> <step>' > .craftsman/.run-in-progress)
+```
+
+If the create fails, another run holds the workspace, even if you saw no marker a moment ago: ask before
+taking over, and replace the marker only after the user's yes. Read it before each refresh and before
+deleting it. If the label is not yours, another run has taken over (for example while this one waited
+for approval): stop, write nothing more to `.craftsman/`, leave that marker alone and tell the user.
 
 When the user accepts a `craft-audit` re-check or re-run partway through, delete your marker first,
 because the audit claims the workspace itself. Afterwards claim it again and re-read the tracker, which
@@ -240,9 +247,10 @@ lib/billing/**            reason: billing math, human-approved changes only
 **Baseline.** Before the first edit, run the project's own test, lint and typecheck scripts after
 reading what they run, and note what already fails, so an old failure is neither blamed on the fix nor
 allowed to hide one. Ask before a script or generator that resets data, deploys, or reaches a real
-database or a paid or external service. If the user says the code is not theirs, ask before running
-anything from it, config files included. If a script cannot run (missing tool, unavailable service),
-record that and carry on; installing something to make it run needs approval.
+database or a paid or external service. If the user says the code, or a change under review (a
+contributor's pull request or branch), is not theirs, ask before running anything from it, config files
+included. If a script cannot run (missing tool, unavailable service), record that and carry on;
+installing something to make it run needs approval.
 
 **Order.** Each step depends on the one before:
 
@@ -306,7 +314,9 @@ The brief carries:
    cause a reformat.
 6. **Restrictions:** minimal diff, surrounding style, no drive-by refactors; no commit or push, new
    dependency, migration against a real database, data deletion, production change, or writing in
-   `.craftsman/`.
+   `.craftsman/`. Read what a script runs before running it; report, do not run, one that resets data,
+   deploys, or reaches a real database or a paid or external service. If the code is not the user's, say
+   so and name what they approved running; the subagent runs nothing else from it.
 7. **Done and report:** files changed, test added and its result, anything unresolved, and any serious
    problem seen outside the scope (file and line). It re-checks only the fingerprint it was given.
 

@@ -32,8 +32,8 @@ confirm. It changes the user's code, so approval comes before the first edit.
 **No approval needed:** reading, searching, re-verifying a fingerprint, running the project's
 own test, lint and typecheck scripts after reading what they run, and writing inside `.craftsman/`.
 Ask before a script or generator that resets data, deploys, or reaches a real database or a paid or
-external service. If the user says the code is not theirs, ask before running anything from it, config
-files included.
+external service. If the user says the code, or a change under review (a contributor's pull request or
+branch), is not theirs, ask before running anything from it, config files included.
 
 **Never set a finding to `fixed`, and never edit `Last-checked`.** Only a `craft-audit` re-run that
 looks again and reviews the diff does that, because the session that wrote a fix is a poor judge of
@@ -60,10 +60,12 @@ Read `references/fix-protocol.md` before step 1; it holds the method for each st
      Say what the marker holds (untouched for over an hour is probably a leftover) and continue only
      after the user confirms that run is abandoned. → `craft-audit` → `references/workspace.md`
      § Concurrency marker
-   - **Claim the workspace.** Write your own marker (`craft-fix`, date, time, a session label unique to
-     this run, current step) before the first write to `.craftsman/`, and refresh it at each step. Read
-     it back after writing it, and again before you refresh or delete it: if the label is not yours,
-     another run has taken over, so stop and tell the user.
+   - **Claim the workspace** before the first write to `.craftsman/`, with a create that fails if the
+     marker is already there (the label is unique to this run):
+     `(set -C; printf '%s\n' 'craft-fix <date> <time> <label> <step>' > .craftsman/.run-in-progress)`.
+     If it fails, another run holds the workspace: ask, as above, and replace the marker only after the
+     user's yes. Refresh it at each step. Read it before you refresh or delete it: if the label is not
+     yours, another run has taken over, so stop and tell the user.
    - **Handing over mid-run.** When the user accepts a `craft-audit` re-check or re-run, delete your
      marker first so the audit can claim the workspace. Claim it again and re-read the tracker before
      you go on.
