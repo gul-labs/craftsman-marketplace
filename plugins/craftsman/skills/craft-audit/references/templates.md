@@ -136,7 +136,8 @@ A `partial` row names both the sections that run and the ones skipped.
 ## `dedup-map.md`
 
 Written in step 7, before the tracker is filled in. It shows that duplicates were looked for by
-matching names **and** by comparing what the findings cite.
+matching names **and** by comparing what the findings cite. Where two scopes give the same ID prefix
+(`apps/web-admin` and `apps/web/admin`), write the scope beside the ID in its row.
 
 ```markdown
 # Deduplication Map

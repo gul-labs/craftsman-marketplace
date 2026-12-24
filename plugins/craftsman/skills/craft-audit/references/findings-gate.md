@@ -45,7 +45,8 @@ For each file, confirm what a search cannot see:
    - every heading uses that domain's code, and starts with the scope with each `/` turned into `-`;
    - every fingerprint has `scope=` equal to the path's scope, slashes kept, and `domain=` equal to
      the folder name;
-   - no two headings in a file share an ID.
+   - no two headings in a file share an ID, and every `merged into <ID>` leads to a record under
+     `audits/` that is not itself merged.
 2. **Fields.** Each finding has the five required fields once each, in order. A value may run over
    several lines. The fingerprint has four non-empty parts separated by ` · `, inside backticks.
 3. **Values.** Last-checked is `YYYY-MM-DD · <sha>` (4 to 40 lower-case hex characters) or

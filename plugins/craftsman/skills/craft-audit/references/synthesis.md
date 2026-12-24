@@ -70,7 +70,7 @@ disagrees with the findings is the most damaging mistake this audit can make.
 
 1. Each row of the Audit status table shows the grade that the rules in `templates.md` give for that
    `findings.md`, and its counts match the file. A row reads N-A only if `applicability.md` says so and
-   its file has no open finding.
+   its file has no open finding; an `N-A (archived)` row (`rerun.md`) needs no `applicability.md` row.
 2. Every applicable (scope, domain) without a `findings.md` reads ❔ Unaudited, and one whose file has
    a `<!-- coverage: ... -->` line reads ❔ Incomplete.
 3. The overall grade is the worst one in the table, in the order 🔴, 🟡, ❔, ⚪, 🟢, counting the open
