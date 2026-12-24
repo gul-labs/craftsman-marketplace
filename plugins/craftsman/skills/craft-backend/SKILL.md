@@ -40,7 +40,7 @@ has, add no second style.
 When building, follow that order and the project's layout, then try the endpoint (ask first if
 the user says the code, or a change under review, is not theirs, config files included): valid, invalid,
 no session, another tenant's data, and the same request twice. If it deletes, charges, sends or calls a paid
-or outside service, use a local database and stubbed providers, or ask first.
+or outside service, use a throwaway local database and stubbed providers, or ask first.
 
 An endpoint added, changed or reviewed also needs `craft-security` → `references/authz.md`
 (authorization) and `craft-db` → `references/access-patterns.md` (tenant scoping) applied. That

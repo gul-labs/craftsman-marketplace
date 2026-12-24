@@ -202,8 +202,10 @@ A due date prompts a check. It says nothing about whether the fix held.
 - **Renamed resource, same defect.** When a new sighting matches an earlier finding in scope, domain
   and class but not in resource, see whether the old resource still exists. If it was renamed or moved,
   keep the ID, update `resource`, and note "resource renamed `<old>` to `<new>`" in Technical.
-- **Merge and split.** If two findings turn out to be one, keep the lower ID and mark the other
-  `fixed (merged into <ID>)`. If one turns out to be two, the original keeps its ID and the new part
+- **Merge and split.** If two findings turn out to be one, keep the one the merge rule in
+  `prioritization.md` allows (at least as severe, and `unverified-from-repo` only if the other is too),
+  the lower ID where both qualify, and mark the other `fixed (merged into <ID>)`. Where neither
+  qualifies, keep both. If one turns out to be two, the original keeps its ID and the new part
   gets the next number.
 - **A domain now applies that did not before,** or a pair has a plan but no findings file: treat it as
   a first run and report it as "first audited", not as new defects.

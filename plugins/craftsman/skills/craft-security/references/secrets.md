@@ -62,8 +62,10 @@ stays in old builds after you change it.
 - **A secret behind a public prefix that no client code reads,** now or in the git history, may not have
   leaked: Next.js fills in only the references it finds. Where a build exists, have a script search its
   client files for the whole value and print only yes or no; different keys can start the same way. If the
-  value holds anything but letters, digits, `-`, `_` and `.`, a bundler may escape it: search for its longest
-  run of those instead, and treat a yes as `inferred`. No: 🟡, rename it before a client file uses it, with
+  value holds anything but letters, digits, `-`, `_` and `.`, a bundler may escape it: search instead for the
+  longest such run of its secret part (in a connection URL the password, never the host). A yes there only
+  points at a place: compare the whole value after undoing the file's escapes before calling it leaked, and
+  until then report it as `inferred`. No: 🟡, rename it before a client file uses it, with
   no emergency rotation. Yes on the whole value: it has leaked. With no build to search,
   report 🟡 as `inferred` and name that search as the check. Two frameworks also send public values while the
   app runs, so there make the same yes-or-no check on what the running app sends: SvelteKit at

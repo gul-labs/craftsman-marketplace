@@ -140,7 +140,9 @@ A `partial` row names both the sections that run and the ones skipped.
 Written in step 7, before the tracker is filled in. It shows that duplicates were looked for by
 matching names **and** by comparing what the findings cite. Where two scopes give the same ID prefix
 (`apps/web-admin` and `apps/web/admin`), write the ID as `<ID> (<scope>)` in its row. Only IDs in the IDs cell, or named by the
-decision, are merged. A Decision cell reads `roll up`, `roll up under <ID>` or `keep separate (<reason>)`.
+decision, are merged. A Decision cell under
+Exact-key groups reads `roll up under <ID>` or `keep separate (<reason>)`; under Semantic reconciliation
+it reads `roll up` or `keep separate`, with the ID or the reason in the last column.
 
 ```markdown
 # Deduplication Map
