@@ -242,7 +242,13 @@ banned"; 14 of the 15 starter palettes sat within a few percent of white.
   reset token in a URL to the vendor, an infrastructure workflow that gave pull-request code cloud
   credentials, a token gate and a test loop that could pass after a failure, and an age check that let
   a missing birth date through. The skills now ask before running anything from code the user says
-  is not theirs.
+  is not theirs. Later passes were limited to what the previous fixes had changed, and several of
+  their findings were defects in those fixes. Three sample families kept failing review by one missed
+  case at a time, and each now has a test that runs the sample instead: the payment example freezes an
+  order's amount once payment starts (36 cases on Postgres with stub providers), the masking samples
+  pass a table of tokens planted in every URL position against every vendor sink (91 of 178 cells
+  failed before), and the two validators pass a mutation test that rewrites the example one
+  Markdown-equivalent change at a time (150 rewrites were misread before; the test runs in CI).
 
 ### Removed
 
