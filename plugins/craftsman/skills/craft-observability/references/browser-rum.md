@@ -45,7 +45,10 @@ Sentry.init({
   environment: clientConfig.appEnv,
   release: clientConfig.release,
   tracesSampleRate: 0.1,
-  // Errors only at load. Tracing and Web Vitals are RUM: onAnalyticsConsent below adds them.
+  // Errors only at load. Tracing and Web Vitals are RUM: onAnalyticsConsent below adds them. The session
+  // ping (a session id and the user agent on every page load, for crash-free rates) is removed for the same reason.
+  integrations: (defaults) => defaults.filter((integration) => integration.name !== 'BrowserSession'),
+  replaysSessionSampleRate: 0, replaysOnErrorSampleRate: 1.0, // read when replay is added, after consent
   // Sends sentry-trace and baggage to matching URLs only. A plain OpenTelemetry backend needs
   // propagateTraceparent: true as well, and CORS that allows the traceparent header.
   tracePropagationTargets: [apiTarget],
@@ -56,7 +59,7 @@ Sentry.init({
 ```
 
 Replay is left out on purpose. It is a separate decision, below. Where the project has no consent banner,
-`browserTracingIntegration()` can go in `integrations` here.
+`integrations` can return `[...defaults, Sentry.browserTracingIntegration()]` instead.
 
 OpenTelemetry's own browser instrumentation is marked "experimental and mostly unspecified" in its
 docs (verified 2026-12), so do not propose it as the default for a web app.
@@ -101,7 +104,8 @@ export const onRequestError = Sentry.captureRequestError;
 ```ts
 // instrumentation-client.ts: same init options as "React init", plus this one, because @sentry/nextjs
 // turns browser tracing on by default:
-//   integrations: (defaults) => defaults.filter((i) => i.name !== 'BrowserTracing'),
+//   integrations: (defaults) => defaults.filter((i) => i.name !== 'BrowserTracing' && i.name !== 'BrowserSession'),
+// in place of the `integrations` line there.
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
 ```
 
@@ -176,9 +180,11 @@ the routes and states that show or carry a secret.
 // init sets replaysSessionSampleRate: 0 and replaysOnErrorSampleRate: 1.0, without the integration.
 // Not recorded: a page whose URL, or any URL inside it, has a route in NO_REPLAY, a name in TOKEN_IN_URL,
 // `user:password@`, a long random segment, or text that cannot be decoded.
-// Still recorded: a short token on a route or under a parameter name that is not listed, a screen named only in a
-// parameter (`?view=checkout`), `data-*` attributes, the page title, URLs in inline styles. The dependable
-// control is NO_REPLAY: name every route that shows or carries a secret.
+// Still recorded: a short token on a route that is not listed, any token under a parameter name that is not
+// listed, a screen named only in a parameter (`?view=checkout`), `data-*`, `id`, `class` and `name` attributes,
+// stylesheet text, some URLs in inline styles, the value of `<input type="reset">`. The dependable control is
+// NO_REPLAY: name every route that shows a secret. A route whose URL carries one goes in TOKEN_PATH
+// (`safe-path.ts`) as well, because the next page's recording names the page it came from.
 const NO_REPLAY = /(^|[^\w=-])(reset-password|verify-email|invite|sign-in|checkout)/i; // also /en/invite, #invite
 // A sign-in callback, for example. No Replay hook sees the page URL, so add your own parameter names. Matching
 // too much is the safe side: a landing page with `promo_code=` is not recorded, and PostHog does not start there.
@@ -186,7 +192,7 @@ const TOKEN_IN_URL = /[?&#;][^?&#;=]*((token|ticket|secret|signature|password|ot
 // Links and labels can hold a token or a name. PostHog's replay then shows no images, and a stylesheet from
 // another origin may be missing.
 const HIDDEN_ATTRIBUTES = ['href', 'src', 'srcset', 'srcdoc', 'data', 'action', 'formaction', 'content',
-  'title', 'placeholder', 'aria-label', 'alt'];
+  'title', 'placeholder', 'aria-label', 'alt', 'aria-description', 'aria-valuetext', 'download', 'label', 'value'];
 let consented = false;
 
 function mustNotRecord(url: string) {
@@ -209,12 +215,15 @@ export function onAnalyticsConsent() {
   syncReplay(); // starts PostHog too
 }
 
-// Save the "no" first. The reload is what ends tracing, which cannot be removed once added.
+// Save the "no" first. The reload is what ends tracing, which cannot be removed once added. Switching the
+// client off first keeps the page-load trace from leaving as the page unloads (Sentry.close() would send it).
 export function onAnalyticsRefusal() {
   if (!consented) return; // nothing was started
   consented = false;
   void Sentry.getReplay()?.stop({ flush: false });
   if (posthog.__loaded) posthog.opt_out_capturing();
+  const client = Sentry.getClient();
+  if (client) client.getOptions().enabled = false;
   location.reload();
 }
 
@@ -234,6 +243,10 @@ export function syncReplay(nextUrl = location.href) {
   if (!posthog.__loaded && !mustNotRecord(document.referrer)) startPostHog(); // next sample
   if (posthog.__loaded) posthog.startSessionRecording();
   if (replay) return replay.startBuffering(); // start() would record every session in full
+  // beforeSend never sees a replay event, and its Referer header holds the last page's URL, token included.
+  // Without `hint` every replay is dropped.
+  Sentry.addEventProcessor((event, hint) =>
+    (event.type === 'replay_event' ? scrubEvent(event as Sentry.ErrorEvent, hint) : event));
   Sentry.addIntegration(Sentry.replayIntegration({
     maskAllText: true,
     maskAllInputs: true,
