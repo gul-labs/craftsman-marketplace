@@ -49,6 +49,8 @@ function pathParts(workspace, file) {
   return { scope: parts.slice(0, -2).join("/"), domain: parts.at(-2) };
 }
 
+const FINDING_HEADING = /^## \S+ · severity (?:🔴|🟡|🟢) · status (?:open|fixed|regressed|wontfix \(.*\S.*\)|fixed \(merged into .*\S.*\))$/u;
+
 // Every finding that is still open, with what grading and counting need to know about it.
 function openFindings(file) {
   const lines = readFileSync(file, "utf8").split("\n");
@@ -89,22 +91,60 @@ function gradeOf(open) {
   return "🟢";
 }
 
+// Every parser below reads one shape of Markdown. Another shape must fail, never be passed over.
 function sectionOf(text, heading) {
-  const start = text.split("\n").findIndex((line) => line.startsWith(`## ${heading}`));
-  if (start === -1) return null;
-  const rest = text.split("\n").slice(start + 1);
+  const lines = text.split("\n");
+  const starts = lines.flatMap((line, i) => (line.startsWith(`## ${heading}`) ? [i] : []));
+  if (starts.length === 0) return null;
+  if (starts.length > 1) fail(`more than one "## ${heading}" section: only one is read`);
+  const rest = lines.slice(starts[0] + 1);
   const end = rest.findIndex((line) => line.startsWith("## "));
   return (end === -1 ? rest : rest.slice(0, end)).join("\n");
 }
 
-// Table rows of a section, as { <header>: <cell> } objects.
-function tableRows(section) {
-  const lines = (section ?? "").split("\n").filter((line) => /^\s*\|/.test(line));
-  const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
-  if (lines.length < 2) return [];
-  const header = cells(lines[0]);
-  return lines.slice(2).map((line) => Object.fromEntries(cells(line).map((cell, i) => [header[i] ?? `col${i}`, cell])));
+// A workspace file as a reader sees it, without HTML comments.
+function readRecord(workspace, name) {
+  const path = join(workspace, name);
+  if (!existsSync(path)) return "";
+  const text = readFileSync(path, "utf8").replace(/<!--[\s\S]*?-->/g, "");
+  for (const line of text.split("\n")) {
+    // A quoted, listed or pipeless table row would be passed over.
+    if (!/^\s*\|/.test(line) && line.replace(/`[^`]*`|\\\|/g, "").split("|").length > 2) {
+      fail(`${name}: this table row does not start with "|": ${line.trim()}`);
+    }
+  }
+  return text;
 }
+
+// The tables of a text, each as the heading above it and its rows as { <header>: <cell> } objects.
+function tablesIn(text, where) {
+  const cells = (line) => line.trim().replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|/).map((cell) => cell.trim());
+  const tables = [];
+  let heading = "";
+  let block = [];
+  for (const line of [...(text ?? "").split("\n"), ""]) {
+    if (/^\s*\|/.test(line)) {
+      block.push(line);
+      continue;
+    }
+    if (block.length > 0) {
+      const [first, separator = "", ...rest] = block;
+      const header = cells(first);
+      if (!/^\|?[\s:|-]*-[\s:|-]*$/.test(separator.trim())) fail(`${where}: a table has no "| --- |" row under its header: ${first.trim()}`);
+      const rows = rest.map((row) => {
+        const values = cells(row);
+        if (values.length !== header.length) fail(`${where}: this row has ${values.length} cell(s), its header ${header.length}: ${row.trim()}`);
+        return Object.fromEntries(values.map((cell, i) => [header[i] ?? `col${i}`, cell]));
+      });
+      tables.push({ heading, header, rows });
+      block = [];
+    }
+    heading = line.match(/^ {0,3}#{2,}\s+(.*)/)?.[1] ?? heading;
+  }
+  return tables;
+}
+
+const tableRows = (section, where) => tablesIn(section, where).flatMap((table) => table.rows);
 
 // Markdown emphasis around a cell does not change what it says.
 const plain = (cell) => (cell ?? "").replace(/[`*]/g, "").trim();
@@ -124,19 +164,11 @@ function tableScope(heading, scopes, onlyTable) {
 
 // The Domain / Verdict rows of applicability.md, each with its scope (a Scope column wins).
 function verdictRows(text, scopes) {
-  const tables = [];
-  let heading = "";
-  let block = [];
-  for (const line of [...text.split("\n"), ""]) {
-    if (/^\s*\|/.test(line)) {
-      block.push(line);
-      continue;
-    }
-    const rows = tableRows(block.join("\n"));
-    if (rows.some((row) => "Domain" in row && "Verdict" in row)) tables.push({ heading, rows });
-    block = [];
-    heading = line.match(/^#{2,}\s+(.*)/)?.[1] ?? heading;
-  }
+  const tables = tablesIn(text, "applicability.md").filter(({ header }) => {
+    const known = header.includes("Domain") && header.includes("Verdict");
+    if (!known) fail(`applicability.md: a table without Domain and Verdict columns: ${header.join(" | ")}`);
+    return known;
+  });
   return tables.flatMap(({ heading, rows }) => {
     const scope = tableScope(heading, scopes, tables.length === 1);
     return rows
@@ -152,26 +184,40 @@ const DOMAINS = ["ux", "frontend", "backend", "db", "security", "infra", "observ
 const NAMED_ID = String.raw`([A-Za-z0-9][A-Za-z0-9-]*-[A-Z]+-\d{3})(?!\d)(?:\s*\(([^()]*)\))?`;
 
 // The rows of dedup-map.md that merge findings, each as the IDs it merges and the scopes written beside
-// them. Only the ID cells and the ID a decision names count: prose may cite a finding it does not merge.
+// them. The Decision column alone says whether a row merges. Only the ID cells and the ID a decision
+// names are members: prose may cite a finding it does not merge.
 function rollUpRows(map) {
-  const tables = map.split("\n").map((line) => (/^\s*\|/.test(line) ? line : "")).join("\n").split(/\n{2,}/);
-  return tables.flatMap((table) => tableRows(table.trim())).flatMap((row) => {
-    const cells = Object.entries(row).map(([header, cell]) => [plain(header), plain(cell)]);
-    const rolledUp = cells.some(([, cell]) => /^\W*roll(ed)?[ -]up\b/i.test(cell));
-    if (!rolledUp || cells.some(([header, cell]) => /decision/i.test(header) && /^\W*keep separate/i.test(cell))) return [];
-    const named = new Map();
-    for (const [header, cell] of cells) {
-      let found = [];
-      if (/\bIDs\b/i.test(header)) found = [...cell.matchAll(new RegExp(NAMED_ID, "g"))];
-      else if (/decision|canonical/i.test(header)) {
-        found = [cell.match(new RegExp(`^(?:roll(?:ed)?[ -]up under )?${NAMED_ID}`, "i"))].filter(Boolean);
-      }
-      for (const [, id, beside] of found) {
-        if (!named.has(id)) named.set(id, new Set());
-        if (beside !== undefined) named.get(id).add(beside.trim());
-      }
+  const rollUp = new RegExp(`^roll(?:ed)?[ -]up(?: under ${NAMED_ID})?\\.?$`, "i");
+  return tablesIn(map, "dedup-map.md").flatMap(({ header, rows }) => {
+    const decisionColumn = header.find((name) => /^decision$/i.test(plain(name)));
+    if (!decisionColumn) {
+      fail(`dedup-map.md: a table has no Decision column: ${header.join(" | ")}`);
+      return [];
     }
-    return [named];
+    return rows.flatMap((row) => {
+      const decision = plain(row[decisionColumn]);
+      // A placeholder row, with nothing in it to decide.
+      if (!Object.values(row).some((cell) => /[\p{L}\p{N}]/u.test(cell))) return [];
+      if (/^keep separate\b/i.test(decision)) return [];
+      if (!rollUp.test(decision)) {
+        fail(`dedup-map.md: the Decision "${decision}" is not "roll up", "roll up under <ID>" or "keep separate"`);
+        return [];
+      }
+      const named = new Map();
+      for (const [name, value] of Object.entries(row)) {
+        const [column, cell] = [plain(name), plain(value)];
+        let found = [];
+        if (/\bIDs\b/i.test(column)) found = [...cell.matchAll(new RegExp(NAMED_ID, "g"))];
+        else if (/decision|canonical/i.test(column)) {
+          found = [cell.match(new RegExp(`^(?:roll(?:ed)?[ -]up under )?${NAMED_ID}`, "i"))].filter(Boolean);
+        }
+        for (const [, id, beside] of found) {
+          if (!named.has(id)) named.set(id, new Set());
+          if (beside !== undefined) named.get(id).add(beside.trim());
+        }
+      }
+      return [named];
+    });
   });
 }
 
@@ -203,12 +249,11 @@ function checkNothingDropped(map, findings, climb, scopes) {
 }
 
 function checkTracker(workspace, map, distinct) {
-  const path = join(workspace, "master-tracker.md");
-  if (!existsSync(path)) {
+  if (!existsSync(join(workspace, "master-tracker.md"))) {
     fail("missing master-tracker.md");
     return;
   }
-  const tracker = readFileSync(path, "utf8");
+  const tracker = readRecord(workspace, "master-tracker.md");
   const byPair = new Map();
   const scopes = new Set();
   const partialPairs = new Set();
@@ -217,24 +262,30 @@ function checkTracker(workspace, map, distinct) {
     const pair = `${scope} ${domain}`;
     scopes.add(scope);
     byPair.set(pair, openFindings(file).map((finding) => ({ ...finding, scope })));
+    // A heading openFindings cannot read would count as no finding.
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+      if (line.startsWith("## ") && !FINDING_HEADING.test(line)) fail(`audits/${scope}/${domain}: unrecognized finding heading: ${line.trim()}`);
+    }
     // rerun.md keeps the older form with one more word, `<!-- pass coverage: -->`, valid.
     if (/^[\s>*+-]*<!--\s*(?:[\w-]+\s+)?coverage:/im.test(readFileSync(file, "utf8"))) partialPairs.add(pair);
   }
 
-  const statusRows = tableRows(sectionOf(tracker, "Audit status"));
+  const statusRows = tableRows(sectionOf(tracker, "Audit status"), "master-tracker.md");
   if (statusRows.length === 0) fail("master-tracker.md has no Audit status table");
 
   // A scope is known from the tracker, the findings folders, or the Scopes list in discovery.md.
   for (const row of statusRows) if (row.Scope) scopes.add(row.Scope);
-  const discoveryPath = join(workspace, "discovery.md");
-  const discovery = existsSync(discoveryPath) ? readFileSync(discoveryPath, "utf8") : "";
-  const discovered = (sectionOf(discovery, "Scopes") ?? "")
+  const discovered = (sectionOf(readRecord(workspace, "discovery.md"), "Scopes") ?? "")
     .split("\n")
-    .flatMap((line) => line.match(/^[-*+]\s+[`*]*([^\s`*:]+)/)?.[1] ?? []);
+    .filter((line) => line.trim())
+    .flatMap((line) => {
+      const scope = line.match(/^\s*[-*+]\s+[`*]*([^\s`*:,]+)[`*]*(?:\s*(?:—|–|:)|\s+-\s|\s*$)/)?.[1];
+      if (!scope) fail(`discovery.md: this line under ## Scopes is not "- <scope> — …": ${line.trim()}`);
+      return scope ?? [];
+    });
   if (discovered.length === 0) fail("discovery.md is missing or lists no scope under ## Scopes");
   for (const scope of discovered) scopes.add(scope);
-  const applicabilityPath = join(workspace, "applicability.md");
-  const verdicts = existsSync(applicabilityPath) ? verdictRows(readFileSync(applicabilityPath, "utf8"), [...scopes]) : [];
+  const verdicts = verdictRows(readRecord(workspace, "applicability.md"), [...scopes]);
   if (verdicts.length === 0) fail("applicability.md is missing or has no Domain / Verdict table");
   if (verdicts.some((v) => v.scope === null)) {
     fail("applicability.md: a table cannot be tied to one scope; put each under a `## <scope>` heading");
@@ -253,7 +304,8 @@ function checkTracker(workspace, map, distinct) {
   }
   // Every surface that applies has a row, so that one nobody audited still reads Unaudited.
   for (const v of verdicts) {
-    if (!/^(applies|partial|n-a)\b/i.test(v.verdict)) {
+    if (!DOMAINS.includes(v.domain)) fail(`applicability.md: "${v.domain}" is not a domain`);
+    if (!/^(applies|partial|n-a)(\s*\(.*\))?$/i.test(v.verdict)) {
       fail(`applicability.md: the ${v.domain} verdict is "${v.verdict}", not applies, partial or N-A`);
       continue;
     }
@@ -276,6 +328,9 @@ function checkTracker(workspace, map, distinct) {
   for (const row of statusRows) {
     const pair = `${row.Scope} ${row.Domain}`;
     seen.add(pair);
+    if (!/^(yes|partial|n-a( \(archived\))?)$/i.test(plain(row.Applies))) {
+      fail(`master-tracker.md: ${pair} has Applies "${row.Applies ?? ""}", not yes, partial, N-A or N-A (archived)`);
+    }
     if (/^N-A/i.test(row.Applies ?? "")) {
       // N-A takes a row out of grading, so it has to agree with applicability.md and the findings.
       // Only this scope's verdict counts. A deleted scope has no table left: rerun.md marks it archived.
@@ -323,14 +378,16 @@ function checkTracker(workspace, map, distinct) {
   }
 
   const overall = GRADES.find((grade) => grades.includes(grade.name));
-  const headline = tracker.match(/\*\*Overall readiness: ([^*]+)\*\*/)?.[1].trim();
+  const headlines = [...tracker.matchAll(/\*\*Overall readiness: ([^*]+)\*\*/g)];
+  if (headlines.length > 1) fail("master-tracker.md has more than one **Overall readiness: ...** line");
+  const headline = headlines[0]?.[1].trim();
   if (!headline) fail("master-tracker.md has no **Overall readiness: ...** line");
   else if (overall && headline !== `${overall.mark} ${overall.name}`) {
     fail(`master-tracker.md: overall readiness is "${headline}", but the worst surface is ${overall.mark} ${overall.name}`);
   }
 
   const all = [...byPair.values()].flat();
-  const climb = tableRows(sectionOf(tracker, "Climb sequence"));
+  const climb = tableRows(sectionOf(tracker, "Climb sequence"), "master-tracker.md");
   if (climb.length !== distinct) {
     fail(`master-tracker.md: climb sequence has ${climb.length} row(s), dedup-map.md records ${distinct} distinct eligible defects`);
   }
@@ -343,7 +400,7 @@ function checkTracker(workspace, map, distinct) {
     else if (!finding.eligible) fail(`master-tracker.md: ${id} is unverified-from-repo and belongs under Human verification required`);
   }
   checkNothingDropped(map, all, climb, scopes);
-  const human = tableRows(sectionOf(tracker, "Human verification required"));
+  const human = tableRows(sectionOf(tracker, "Human verification required"), "master-tracker.md");
   for (const f of all) {
     if (!f.eligible && !human.some((row) => row.ID === f.id && row.Scope === f.scope)) {
       fail(`master-tracker.md: ${f.id} (scope ${f.scope}) is missing from Human verification required`);
@@ -361,7 +418,8 @@ if (!existsSync(mapPath)) {
   process.exit(process.exitCode ?? 0);
 }
 
-const map = readFileSync(mapPath, "utf8");
+const map = readRecord(workspace, "dedup-map.md");
+if (map.split("Raw eligible findings:").length > 2) fail("dedup-map.md has more than one summary line");
 const summary = map.match(/Raw eligible findings:\s*(\d+)\s*·\s*Exact-key groups:\s*(\d+)\s*·\s*Semantic candidates reviewed:\s*(\d+)\s*·\s*Distinct eligible defects:\s*(\d+)/);
 if (!summary) {
   fail("dedup-map.md is missing the required raw/exact/semantic/distinct summary line");

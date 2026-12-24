@@ -108,7 +108,9 @@ auth, and authorization on each resource>
 ## `applicability.md`
 
 One row per craft domain. In a monorepo, repeat the table for each scope, under a `## <scope>` heading
-that spells the scope as its folder under `audits/` does.
+that spells the scope as its folder under `audits/` does. A Verdict cell holds one of `applies`,
+`partial` or `N-A` and nothing else. In `discovery.md`, the Scopes section holds only
+`- <scope> — …` lines, one per scope.
 
 ```markdown
 # Applicability
@@ -138,7 +140,7 @@ A `partial` row names both the sections that run and the ones skipped.
 Written in step 7, before the tracker is filled in. It shows that duplicates were looked for by
 matching names **and** by comparing what the findings cite. Where two scopes give the same ID prefix
 (`apps/web-admin` and `apps/web/admin`), write the ID as `<ID> (<scope>)` in its row. Only IDs in the IDs cell, or named by the
-decision, are merged.
+decision, are merged. A Decision cell reads `roll up`, `roll up under <ID>` or `keep separate (<reason>)`.
 
 ```markdown
 # Deduplication Map

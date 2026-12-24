@@ -240,6 +240,25 @@ function splitFindingBlocks(lines) {
 // prose like "this will require a **Fix:** eventually" from being misread as a label line.
 const LABEL_LINE_RE = /^\*\*[^*\n]+:\*\*/;
 
+// A label written any other way (listed, quoted, not bold, another emphasis or case) is read by nothing
+// below, so the field or the whole finding it belongs to would be passed over.
+const LABEL_LOOKALIKE_RE =
+  /^(?:(?:\*\*|__|\*|_)(?:what breaks[^:*_]*|technical|fix|fingerprint|last[- ]checked|confidence|deployment[- ]state|fix[- ]attempt|severity|status)\s*(?:\*\*|__|\*|_)?\s*:|(?:What breaks(?: \(plain language\))?|Fingerprint|Last[- ]checked|Confidence|Deployment[- ]state|Fix[- ]attempt)\s*:)/i;
+const CANONICAL_LABELS = [...REQUIRED_LABELS, CONFIDENCE_LABEL, DEPLOYMENT_STATE_LABEL, FIX_ATTEMPT_LABEL];
+
+function isLabelLookalike(line) {
+  if (CANONICAL_LABELS.some((label) => lineStartsWithLabel(line, label))) return false;
+  return LABEL_LOOKALIKE_RE.test(unwrapMarkdownContainers(line));
+}
+
+// Above the first finding a file holds its title, its stamp, comments, and at most "None found".
+function preambleErrors(lines, end) {
+  const text = lines.slice(0, end).join("\n").replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ""));
+  return text.split("\n").flatMap((line, i) =>
+    /^(\s*|# .*|> Generated: .*|\s*(?:none found|no findings)\.?\s*)$/i.test(line) ? [] : [i],
+  );
+}
+
 function isLabelLine(line) {
   return LABEL_LINE_RE.test(line.replace(/^\s+/, ""));
 }
@@ -482,11 +501,12 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
   const blocks = splitFindingBlocks(lines);
 
   // A finding that lost its heading belongs to no block, and nothing below would see it.
-  for (let i = 0; i < (blocks[0]?.headingLineIdx ?? lines.length); i++) {
-    if (REQUIRED_LABELS.some((label) => lineStartsWithLabel(lines[i], label))) {
-      addError(i, `finding label before the first "## " finding heading: ${lines[i].trim()}`);
-    }
+  for (const i of preambleErrors(lines, blocks[0]?.headingLineIdx ?? lines.length)) {
+    addError(i, `unrecognized text before the first "## " finding heading: ${lines[i].trim()}`);
   }
+  lines.forEach((line, i) => {
+    if (isLabelLookalike(line)) addError(i, `not a label as the format writes it: ${line.trim()}`);
+  });
 
   // check 5: header stamp, on every file (staleness on a re-run is measured from it)
   const stamp = content.match(HEADER_STAMP_RE);
