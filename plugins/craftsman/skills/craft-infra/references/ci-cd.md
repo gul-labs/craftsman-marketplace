@@ -184,7 +184,8 @@ which leave nothing to review or roll back. Extend the mechanism the repo alread
 
 ```yaml
 # GitHub Actions + Fly.io. The build job ran after the gates and pushed this tag
-# (fly deploy --build-only --push --image-label sha-<commit>). SHAs verified 2026-12.
+# (flyctl deploy --build-only --push --image-label sha-<commit>). SHAs verified 2026-12.
+# The setup action installs `flyctl` only: the `fly` alias comes from Homebrew and the install script.
 jobs:
   deploy:
     needs: [build]
@@ -197,7 +198,7 @@ jobs:
       - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa # master
         with:
           version: 0.5.42 # your pinned release (current 2026-12); unset installs the latest
-      - run: fly deploy --image registry.fly.io/my-app:sha-${{ github.sha }}
+      - run: flyctl deploy --image registry.fly.io/my-app:sha-${{ github.sha }}
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 ```
