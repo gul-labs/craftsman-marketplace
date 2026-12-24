@@ -26,8 +26,9 @@ belong to `craft-ux`.
 
 Serve fonts and static libraries from the app's own origin: `next/font` downloads Google fonts at
 build time so the browser sends Google nothing, and `@fontsource/*` packages work with Vite and
-other bundlers. It removes a third-party connection from first paint. Why it matters legally is
-`craft-compliance`.
+other bundlers. It removes a third-party connection from first paint. Check the font's licence first:
+Adobe Fonts (`use.typekit.net`) does not allow self-hosting (verified 2026-12), so the fix there is a
+web licence from the foundry or an openly licensed font. Why it matters legally is `craft-compliance`.
 
 Third-party scripts load late (`async`, `defer` or the framework's script component), and tracking
 scripts also wait for consent (`architecture.md`).

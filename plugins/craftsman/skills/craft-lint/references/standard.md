@@ -74,7 +74,10 @@ Apply by context; a package carries only the rows that match it.
 | `tests` | test files | limited relaxations, focused-test blocks, layer boundaries |
 | `architecture` | project invariants | restricted imports and syntax |
 
-Vue, Svelte and Astro use their own ESLint plugin's recommended rules in place of `react` and `a11y`.
+Vue, Svelte and Astro use their own ESLint plugin's recommended rules in place of `react`. Those carry
+no accessibility rules (verified 2026-12), so check `a11y` separately: `eslint-plugin-vuejs-accessibility`
+for Vue; for Svelte the compiler's `a11y_` warnings, made to fail the run (`svelte/valid-compile` as an
+error, or `svelte-check --fail-on-warnings`); the Astro plugin's `jsx-a11y-recommended` config.
 
 ## Rule contract
 
@@ -155,14 +158,15 @@ export default defineConfig([
     },
   },
   {
-    files: ['**/*.{jsx,tsx}'],
+    // .js and .ts too: custom hooks often live in files with no JSX
+    files: ['**/*.{js,jsx,ts,tsx}'],
     extends: [reactHooks.configs.flat.recommended],
     languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
   },
   prettier,
   // after prettier, which turns curly off
   { rules: { curly: ['error', 'all'], eqeqeq: 'error' } },
-  { files: ['**/*.{jsx,tsx}'], rules: { 'react-hooks/exhaustive-deps': 'error' } },
+  { files: ['**/*.{js,jsx,ts,tsx}'], rules: { 'react-hooks/exhaustive-deps': 'error' } },
 ])
 ```
 
@@ -176,7 +180,10 @@ Turning on every typed rule at once produces a wall of errors that gets switched
 1. Start with `no-floating-promises`, `no-misused-promises`, `rules-of-hooks`, `exhaustive-deps` and
    `no-explicit-any`, each set to error.
 2. Record what already violates them with `eslint --suppress-rule <rule>` (repeat the flag per rule)
-   and commit `eslint-suppressions.json`. New code is held to the rule from the first day.
+   and commit `eslint-suppressions.json`. From then on a violation fails in any file with no entry, or
+   when it takes a file past its recorded count. ESLint compares only the count per file and rule, so a
+   new violation that replaces a fixed one in the same file passes: look for that when reviewing changes
+   to a listed file.
 3. The file is the burn-down list. After fixing entries, run `eslint --prune-suppressions`, or the run
    fails on the stale ones.
 4. Add the remaining rules the same way. Prefer this to staged warnings, which nobody reads.

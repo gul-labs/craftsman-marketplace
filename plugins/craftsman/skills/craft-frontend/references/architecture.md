@@ -76,8 +76,9 @@ independent section and pair it with a real error state.
 | Vite SPA | `react-error-boundary` or a class boundary around the routes |
 | SvelteKit, Nuxt, Expo Router | `+error.svelte`, `error.vue`, the route's `ErrorBoundary` export |
 
-A hand-rolled boundary stays in its error state after navigation: reset it on route change
-(`resetKeys={[pathname]}` or `key={pathname}`).
+A boundary you place yourself stays in its error state after navigation: reset it on route change with
+`key={pathname}`, or `resetKeys={[pathname]}` on `react-error-boundary`. React gives `resetKeys` no
+meaning, so a class boundary ignores it unless its own code handles it.
 
 ## Next.js traps
 

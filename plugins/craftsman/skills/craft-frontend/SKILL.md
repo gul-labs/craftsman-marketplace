@@ -14,21 +14,22 @@ description: >-
 # Frontend Craft
 
 The standard for the application layer of a frontend: where data comes from, where state lives,
-what runs on the server and what ships to the device. The method is here; the framework, data
-library, form library and router are discovered from the repo and extended. A second pattern
-beside an established one costs more than the gap it closes.
+what runs on the server and what ships to the device. Discover the framework, data library, form
+library and router from the repo and extend them. A second pattern beside an established one costs
+more than the gap it closes.
 
-**Building:** discover the stack, add the smallest piece that closes the gap, then run the app and
-exercise the success, error and empty paths.
+**Building:** add the smallest piece that closes the gap, then run the app and exercise the success,
+error and empty paths.
 
-**Auditing:** work from the checklist below. It is a read-only pass: trace the code, run the
-project's own scripts only when its dependencies are already installed, and change no product code.
+**Auditing:** work from the checklist below. It is read-only: trace the code and change no product
+code. Run a project script only when its dependencies are installed and after reading what it runs;
+ask before anything that resets data, deploys or calls a paid or external service.
 
-Open a reference only for a checklist item that applies or a build step that needs its method.
+Open a reference only when a checklist item or build step needs it.
 
 ## Applicability
 
-The examples are React. Judge the principle, not the API name, and do not propose a framework move.
+The examples are React. Judge the principle, not the API name; propose no framework move.
 
 | Stack | What changes |
 | --- | --- |
@@ -48,13 +49,13 @@ query keys and invalidation are N-A. State, async states, forms, boundaries, per
 checks transfer. Server-side rules live in `supabase/migrations/`, `supabase/functions/`, Firebase
 rules files or `convex/`, or only in a dashboard; they belong to security and database audits. One
 frontend item reads them: the Forms check on blank or junk values (read the table's constraints and any
-server code that stores the form; where nothing in the repo shows what is stored, write no finding and list the form under
+server code that stores the form; if the repo does not show what is stored, write no finding and list the form under
 "Skipped checks").
 
 ## Scope boundaries
 
-- **How it looks, design tokens, component contracts, accessibility** → `craft-ux`. What each state
-  looks like → `craft-ux`; whether the code reaches each state (pending, empty, error) → here.
+- **How it looks (each state included), design tokens, component contracts, accessibility** →
+  `craft-ux`. Whether the code reaches each state (pending, empty, error) → here.
 - **Server code, API handlers, authentication** → `craft-backend`. **Schema and queries** → `craft-db`.
 - **Authorization, secrets in client code, unsafe HTML, dependency advisories** → `craft-security`.
 - **Tests and test design** → `craft-testing`. **Field performance data, session-replay masking** →
@@ -67,11 +68,11 @@ server code that stores the form; where nothing in the repo shows what is stored
   (`form-error-swallowed`).
 
 In an audit, a serious problem in another domain is not a frontend finding. Name it with `file:line`
-and its consequence under "Seen outside this domain" in your reply, never in `findings.md`, so it
-gets routed: for example a
-service-role key or server-only module imported into client code, `dangerouslySetInnerHTML`,
-`v-html` or `{@html}` on user or model text, a server handler that trusts client validation, or whole
-database records handed to a client component.
+and its consequence under "Seen outside this domain" in your reply, not in `findings.md`
+(`workspace.md` has the exception for a domain not in the run): for example a service-role key or
+server-only module imported into client code, `dangerouslySetInnerHTML`, `v-html` or `{@html}` on
+user or model text, a server handler that trusts client validation, or whole database records handed
+to a client component.
 
 ## Standing opinions
 
@@ -88,8 +89,8 @@ Apply these unless the user overrides them.
 - **Independent requests run in parallel.** Each sequential hop is a round trip the user waits for.
 - **One schema per form shape** drives both the type and the runtime check, and the server parses
   again.
-- **Measure before optimizing.** Lighthouse, a bundle analyzer and the React DevTools profiler are
-  the sources; an unmeasured number is not reported.
+- **Measure before optimizing** with Lighthouse, a bundle analyzer or the React DevTools profiler.
+  Report no unmeasured number.
 
 ## Reference index
 
@@ -198,7 +199,8 @@ severity or status bullets in the body.
 - [ ] **After a write.** Fresh data on success, and a failure not lost (one the code handles while the
   screen says nothing, outside a form, is `craft-ux`'s): a mutation or Server
   Action that changes shown data without invalidating or refreshing it (`stale-after-write`; React
-  Router reruns loaders after actions, so do not flag that); an optimistic update with no rollback,
+  Router reruns loaders after actions, so flag it only where `shouldRevalidate` or
+  `defaultShouldRevalidate` stops the affected loader); an optimistic update with no rollback,
   or on something the server cannot reverse (`unsafe-optimistic-update`). →
   `references/data-fetching.md § Mutations, § Optimistic updates` (Next.js Server Actions: also
   `§ Server prefetch and server caching`)
@@ -226,21 +228,19 @@ severity or status bullets in the body.
   report, rate from the imports and mark `**Confidence:** inferred`. Existing `useMemo`/`memo` is
   not a finding. → `references/performance.md § Ship less, later, § Runtime,
   § Memoization and React Compiler`
-- [ ] **Measurement.** If the app can be built and run as it stands, run the stack's bundle analyzer
-  and Lighthouse and record LCP, CLS, TBT and chunk sizes, plus field INP if the project collects it.
-  Otherwise record "not measured" with the reason. Not measuring is not a finding, and no number is
-  estimated; a key page failing a Core Web Vital is `core-web-vital-failing`. →
-  `references/performance.md § Measure`
+- [ ] **Measurement.** If the app builds and runs as it stands, record LCP, CLS, TBT and chunk sizes
+  from Lighthouse and the stack's bundle analyzer, plus field INP if the project collects it.
+  Otherwise record "not measured" and why, which is not a finding; a key page failing a Core Web
+  Vital is `core-web-vital-failing`. → `references/performance.md § Measure`
 - [ ] **Third-party hosts.** Search HTML and CSS for `fonts.googleapis.com`, `fonts.gstatic.com`,
-  `use.typekit.net` and public CDN hosts. Loading from them is not a frontend finding: name it under
-  "Seen outside this domain" for `craft-compliance`, with self-hosting as the fix. →
-  `references/performance.md § Fonts and third-party assets`
+  `use.typekit.net` and public CDN hosts. A hit is not a frontend finding: name it under
+  "Seen outside this domain" for `craft-compliance`, with self-hosting as the fix (Adobe Fonts forbids
+  it: use another font or licence). → `references/performance.md § Fonts and third-party assets`
 - [ ] **Consent-gated scripts.** Find each analytics, ad and replay script or SDK `init` and trace
   what must be true before it runs; also whether the browser's Global Privacy Control signal is read.
   A tracker running before the consent state is read (`tracking-before-consent`; in an audit
-  `craft-compliance` writes it: owner table). Code is enough for
-  a verified finding when the load is unconditional; confirm in the Network tab when the app runs.
+  `craft-compliance` writes it: owner table). An unconditional
+  load in the code is a verified finding; confirm in the Network tab when the app runs.
   N-A with no such scripts. → `references/architecture.md § Consent before tracking`
 - [ ] **Test cache isolation.** Only where component tests exist and use TanStack Query: a fresh
-  `QueryClient` per test with retries off (`shared-test-cache`). Missing or weak tests are
-  `craft-testing` findings. → `references/testing.md`
+  `QueryClient` per test with retries off (`shared-test-cache`). → `references/testing.md`

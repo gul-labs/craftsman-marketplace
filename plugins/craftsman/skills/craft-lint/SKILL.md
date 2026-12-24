@@ -39,9 +39,11 @@ Go or Rust linter goes to infrastructure: in an audit, name it under "Seen outsi
 
 ## Audit or change
 
-**Audit.** Leave the project as it is. Reading, searching, running the installed ESLint with
-`--print-config`, and running the project's own lint and typecheck scripts need no approval (read a
-script first: one with `--fix` rewrites files). Install nothing, and do not fetch a linter from a
+**Audit.** Leave the project as it is. Reading and searching need no approval. Neither do the
+installed ESLint with `--print-config` and the project's own lint and typecheck scripts, after reading
+what they run: an ESLint config is JavaScript that runs when ESLint loads it, and a script with `--fix`
+rewrites files, so do not run that one. Ask before anything that resets data, deploys or calls a paid
+or external service. Install nothing, and do not fetch a linter from a
 registry to run a check, because the installed version is the one that gates the code. In an audit,
 write only inside `.craftsman/audits/<scope>/lint/`.
 
@@ -95,7 +97,8 @@ departure from the preferred setup alone is not one (the 🟢 list above says wh
 failing for one cause (no typed config, say) are one finding that lists them, several missing presets
 are one finding unless their levels differ, and the same violation in many places is one finding with the first five locations
 and a count. A serious problem that belongs to another domain gets no finding here; name it in the
-reply, never in `findings.md`, under "Seen outside this domain" with file, line and consequence.
+reply, not in `findings.md`, under "Seen outside this domain" with file, line and consequence
+(`workspace.md` has the exception for a domain not in the run).
 
 Reading rule: open a reference only for an item that applies. Read its opening (down to the Contents list), the sections the item names, its Quick-reject checklist if it has one, and any other section whose heading names something this project has; list the headings with `grep -n '^##' <file>`. A pointer with no § means the whole file. Samples and walkthroughs elsewhere are for building and fixing.
 
@@ -124,9 +127,9 @@ Reading rule: open a reference only for an item that applies. Read its opening (
       missing (`rule-not-failing`, `missing-lint-presets`). `warn` is accepted when the lint script
       runs with `--max-warnings 0`. In a hook alone the flag does not count, because a hook can be
       skipped: list those rules in the gate finding. Promise, hooks and `any` rules count without
-      a hit, and so does every rule the config turns off by name for application source: list each one. An off scoped to
+      a hit, and so does every rule except `curly` the config turns off by name for application source: list each one. An off scoped to
       tests, generated files or copied-in components counts only when it drops a promise, hooks or
-      focused-test rule. Any other absent rule (`eqeqeq`, `curly`) counts only with a cited line where the
+      focused-test rule. Any other absent rule (`eqeqeq`), and `curly` absent or off, counts only with a cited line where the
       mistake it prevents would change behaviour; otherwise it is setup advice. Name the class by the cause:
       typed rules absent because nothing supplies type information, `no-typed-linting`; a rule turned off,
       missing while its plugin is loaded, or at a `warn` not accepted above, `rule-not-failing`; an absent plugin or preset,
