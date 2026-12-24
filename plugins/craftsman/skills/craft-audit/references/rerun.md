@@ -30,12 +30,16 @@ the finding stays `open`. Otherwise the user is told a hole is closed when nobod
    below are writes, and another run may own the workspace. Then, before scheduling anything, settle
    each row that reads ❔ Unaudited from what is on disk, because a delegated run that stopped early
    leaves its rows unfilled (the counts command in `synthesis.md` lists every file):
-   - no `findings.md`: a first run;
-   - a `findings.md` that fails the findings gate, or whose `plan.md` is missing or has an item neither
-     ticked nor skipped with a reason: the audit did not finish, so a first run (item 3 keeps the file);
-   - a `findings.md` with a coverage comment: queue only what it did not reach ("An audit that stopped
-     halfway", below);
+   - no `findings.md`, or one that fails the findings gate: a first run (item 3 keeps the file);
+   - a `findings.md` that passes the gate and has a coverage comment: queue only what it did not reach
+     ("An audit that stopped halfway", below);
+   - one with no coverage comment whose `plan.md` is missing or has an item neither ticked nor
+     skipped with a reason: the audit did not finish, so a first run;
    - any other `findings.md`: audited. It goes through Part 1 like the rest, and step 8 fills its row.
+
+   The stopped run's "Seen outside this domain" lines were in its workers' replies and are gone. Say
+   in the report that hand-offs between those pairs were not routed, unless every one of them is
+   audited again in this run.
 3. **Take a copy before writing.** Copy each `findings.md` and `remediation-reviews.md` you are about
    to update to `.craftsman/history/<YYYY-MM-DD-HHMM>/<scope>/<domain>/`. The workspace is git-ignored,
    so this copy is the only way back if a rewrite loses findings.

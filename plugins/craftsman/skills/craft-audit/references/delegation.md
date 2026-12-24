@@ -63,9 +63,10 @@ For a re-run, add the items listed in `rerun.md`, "Delegated re-runs", to each w
 ## When a worker returns
 
 1. Confirm the files exist, and run the findings gate on them (`findings-gate.md`).
-2. Leave the tracker's rows alone. Step 8 fills every row from one run of the counts command
+2. Write no counts or grades into the tracker yet. Step 8 fills them from one run of the counts command
    (`synthesis.md`, "Counts for the tracker"), after the follow-up answers of item 5, because an answer
-   can add a finding or change one.
+   can add a finding or change one. Until then a row reads ❔ Unaudited; the only row changes are the
+   ones the discovery review causes (SKILL.md, step 5).
 3. Do not check "Seen outside this domain" lines yourself: the domain that owns a line answers for it.
    When every worker has returned and the discovery review, if one ran, has answered (a worker that review adds
    returns first too), group the lines by owning domain (and by scope, where

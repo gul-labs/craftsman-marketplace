@@ -78,7 +78,8 @@ The Audit status rows are computed from the findings files, not typed from a wor
 command prints a line for each file:
 
 ```
-find .craftsman/audits -name findings.md -exec awk 'function close_finding(){ if (s=="open"||s=="regressed") { if (u) h[v]++; else e[v]++ } s="" } /^ ? ? ?(```|~~~)/{ fence=!fence; next } tolower($0) ~ /<!--.*coverage/{ c=1 } fence{ next } /^## /{ close_finding(); split($0,a," · "); v=a[2]; sub(/^severity /,"",v); s=a[3]; sub(/^status /,"",s); u=0 } /^[ \t]*\*\*Confidence:\*\*/{ x=$0; sub(/^[ \t]*\*\*Confidence:\*\*[ \t]*/,"",x); sub(/[ \t]+$/,"",x); if (x=="unverified-from-repo") u=1 } END{ close_finding(); printf "%s | eligible %d | open 🔴/🟡/🟢 %d / %d / %d | human checks 🔴/🟡/🟢 %d / %d / %d%s\n", FILENAME, e["🔴"]+e["🟡"]+e["🟢"], e["🔴"], e["🟡"], e["🟢"], h["🔴"], h["🟡"], h["🟢"], (c ? " | coverage comment: ❔ Incomplete" : "") }' {} \;
+find .craftsman/audits -name findings.md -exec awk 'function close_finding(){ if (s=="open"||s=="regressed") { if (v!="🔴"&&v!="🟡"&&v!="🟢") odd++; else if (u) h[v]++; else e[v]++ } else if (s!=""&&s!~/^(fixed|wontfix)/) odd++; s="" } { sub(/\r$/,"") } /^ ? ? ?(```|~~~)/{ fence=!fence; next } tolower($0) ~ /<!--.*coverage/{ c=1 } fence{ next } /^## /{ close_finding(); split($0,a," · "); v=a[2]; sub(/^severity /,"",v); s=a[3]; sub(/^status /,"",s); u=0 } /^[ \t]*\*\*Confidence:\*\*/{ if (index($0,"unverified-from-repo")) u=1 } END{ close_finding(); printf "%s | eligible %d | open 🔴/🟡/🟢 %d / %d / %d | human checks 🔴/🟡/🟢 %d / %d / %d%s%s\n", FILENAME, e["🔴"]+e["🟡"]+e["🟢"], e["🔴"], e["🟡"], e["🟢"], h["🔴"], h["🟡"], h["🟢"], (c ? " | coverage comment: ❔ Incomplete" : ""), (odd ? " | " odd " heading(s) not counted: read the file" : "") }' {} \;
+```|~~~)/{ fence=!fence; next } tolower($0) ~ /<!--.*coverage/{ c=1 } fence{ next } /^## /{ close_finding(); split($0,a," · "); v=a[2]; sub(/^severity /,"",v); s=a[3]; sub(/^status /,"",s); u=0 } /^[ \t]*\*\*Confidence:\*\*/{ x=$0; sub(/^[ \t]*\*\*Confidence:\*\*[ \t]*/,"",x); sub(/[ \t]+$/,"",x); if (x=="unverified-from-repo") u=1 } END{ close_finding(); printf "%s | eligible %d | open 🔴/🟡/🟢 %d / %d / %d | human checks 🔴/🟡/🟢 %d / %d / %d%s\n", FILENAME, e["🔴"]+e["🟡"]+e["🟢"], e["🔴"], e["🟡"], e["🟢"], h["🔴"], h["🟡"], h["🟢"], (c ? " | coverage comment: ❔ Incomplete" : "") }' {} \;
 ```
 
 Each line gives the file, the number of eligible findings (`open` or `regressed`, with a Confidence
@@ -86,8 +87,14 @@ value other than `unverified-from-repo`), those split by severity, and the open 
 severity. Fenced code is skipped, so a quoted label or heading counts for nothing. "coverage comment"
 means the file is ❔ Incomplete: any comment that speaks of coverage counts, the older form with a word
 before `coverage:` included, and one quoted inside evidence too, because the safe reading of an odd
-one is "not finished". Apply the grade rules in `templates.md` to these numbers. The numbers mean
-nothing for a file that fails the findings gate, so run the gate first.
+one is "not finished". "heading(s) not counted" means a finding whose severity or status the command
+could not read: open the file and settle it before writing the row. Apply the grade rules in
+`templates.md` to these numbers. The numbers mean nothing for a file that fails the findings gate, so
+run the gate first.
+
+The other cells of a row come from elsewhere: Applies from `applicability.md`, Plan from whether the
+pair's `plan.md` exists, Last run from the date in the file's `> Generated` line, and what an
+❔ Incomplete area did not cover from its coverage comment.
 
 Run it in step 8 on the final files (in an inline run, also after each audit), for the tracker check
 below, after a targeted re-check changes a status (`rerun.md`), and to see what is on disk when

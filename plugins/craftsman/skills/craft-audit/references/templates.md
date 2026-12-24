@@ -268,6 +268,6 @@ here means `open` or `regressed`. "Eligible" means not marked `unverified-from-r
   not solid while part of it is unchecked. Open 🔴 and 🟡 found in an ❔ Incomplete area still count.
 - An ❔ Incomplete cell names what was not covered: `❔ Incomplete · not covered: routes F–H`.
 - **Distance** is how many items stand between a surface and the next grade: blockers to 🟡 (or to whichever
-  grade is left when the surface has no risks), risks to 🟢 (or to ⚪ when human checks also remain),
+  grade is left when the surface has no risks), risks to 🟢 (or to ⚪ when an open 🔴 or 🟡 human check also remains),
   human checks to 🟢.
 - No numeric scores. They suggest a precision the audit does not have.
