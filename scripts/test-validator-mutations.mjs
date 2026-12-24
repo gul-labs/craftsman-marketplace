@@ -71,6 +71,9 @@ Object.assign(LINE, {
   "label as link text": (l) => l.replace(/^\*\*([^*]+):\*\*/, "**[$1](x.md):**"),
   "label as a link": (l) => l.replace(/^\*\*([^*]+):\*\*/, "[$1](x.md):"),
   "label as reference link text": (l) => l.replace(/^\*\*([^*]+):\*\*/, "**[$1][r]:**"),
+  "nothing between label and value": (l) => l.replace(/:\*\* /, ":**"),
+  "a hyphen stuck to the label": (l) => l.replace(/:\*\* /, ":**-"),
+  "emphasis splits the label word": (l) => l.replace(/^\*\*([^*]{4})([^*]+):\*\*/, "**$1**$2:"),
 });
 // Each separator the formats use, written as each of the others.
 const SEPARATORS = { "an em dash": " — ", "an en dash": " – ", "a hyphen": " - ", "a colon": ": " };
@@ -88,6 +91,9 @@ const SHAPES = [
   (label, mark, value) => `__${label.toLowerCase()}__${mark} ${value}`,
   (label, mark, value) => `\`${label}\`${mark} ${value}`,
   (label, mark, value) => `[${label}](x.md)${mark} ${value}`,
+  // The word split by markup.
+  (label, mark, value) => `**${label.slice(0, 6)}**${label.slice(6)}${mark} ${value}`,
+  (label, mark, value) => `[${label.slice(0, 6)}](x.md)${label.slice(6)}${mark} ${value}`,
 ];
 const labelForms = (label, value) => [
   ...SHAPES.flatMap((shape) => MARKS.map((mark) => shape(label, mark, value))),
@@ -111,7 +117,8 @@ function* appended(line, section, file, deep) {
     for (const separator of Object.values(SEPARATORS)) {
       spaced.push(["scope", `- [apps/ghost](x)${separator}x`], ["scope", `- apps/ghost${separator}x`], ["scope", `- \`apps/ghost\`${separator}apps/ghost${separator}spa`]);
     }
-    spaced.push(["scope", "2. apps/ghost — x"]);
+    spaced.push(["scope", "2. apps/ghost — x"], ["scope", "2. apps/ghost: x"]);
+    for (const mark of ["-", "*", "+"]) spaced.push(["scope", `${mark} apps/ghost — apps/ghost — spa — x`], ["scope", `${mark} apps/ghost: apps/ghost, spa`]);
   }
   if (line.startsWith("|") && (file.endsWith("applicability.md") || READ_SECTIONS.test(section))) extra.push(["row", line]);
   if (file.endsWith("findings.md") && /^\*\*[^*]+:\*\*/.test(line)) {
@@ -121,6 +128,10 @@ function* appended(line, section, file, deep) {
   }
   if (!deep) return;
   for (const [what, added] of spaced) yield { name: `${what} in another form appended`, text: `${line} ${added}` };
+  // The same with the list mark of both entries changed together.
+  if (file.endsWith("discovery.md") && section === "## Scopes" && line.startsWith("- ")) {
+    for (const mark of ["*", "+"]) yield { name: "two entries under another list mark", text: `${mark}${line.slice(1)} ${mark} apps/ghost — apps/ghost — spa — x` };
+  }
   // The same on a line of its own.
   for (const [what, added] of spaced) if (what === "label" && !added.startsWith("<!--")) yield { name: "label in another form on its own line", text: `${line}\n${added}` };
   // And inside a comment, where no reader sees it.

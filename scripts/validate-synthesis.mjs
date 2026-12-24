@@ -6,6 +6,8 @@
 // plugins/craftsman/skills/craft-audit/references/synthesis.md ("Synthesis gate" and "Tracker
 // check") and templates.md ("Grade rules"); keep them in step.
 //
+// In discovery.md every line under "## Scopes" is one "- <scope> — <path> — <shape> — <purpose>" entry.
+//
 // Limit: it does not detect content deliberately packed inside another field's free text, where a
 // reader would see it as part of that field (a sentence in a Purpose cell that describes another app).
 // Nor a scope, section name or readiness claim spelled with look-alike characters or written through a
@@ -193,6 +195,15 @@ function joinsHeading(line) {
   return title !== undefined && SECTIONS.some((name) => namesSection(title, name));
 }
 
+// Rule B. Every line of the Scopes section is one entry written as the template writes it,
+// "- <scope> — <path> — <shape> — <purpose>", and anything else there fails. A field holds no mark that
+// would open another list entry, so a second entry cannot ride along.
+function scopeOf(line) {
+  const [first, ...fields] = line.split(" — ");
+  const whole = fields.length === 3 && fields.every((field) => field.trim() && !/(?:^|\s)(?:[-*+]|\d+[.)])\s/.test(field));
+  return whole ? first.match(/^- [`*]*([^\s`*:,]+)[`*]*$/)?.[1] : undefined;
+}
+
 // The tables of a text, each as the heading above it and its rows as { <header>: <cell> } objects.
 function tablesIn(text, where) {
   const cells = (line) => line.trim().replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|/).map((cell) => cell.trim());
@@ -375,12 +386,8 @@ function checkTracker(workspace, map, distinct) {
     .split("\n")
     .filter((line) => line.trim())
     .flatMap((line) => {
-      // Only the dash of the template separates. ":" or " - " would leave open what the entry names.
-      const scope = line.match(/^\s*[-*+]\s+[`*]*([^\s`*:,]+)[`*]*(?:\s*[—–]|\s*$)/)?.[1];
-      if (!scope) fail(`discovery.md: this line under ## Scopes is not "- <scope> — …": ${line.trim()}`);
-      if (/\s(?:[-*+]|\d+[.)])\s+[`*]*[\w./-]+[`*]*(?:\s*[—–:]|\s+-\s)/.test(rendered(line.trimStart().slice(1)))) {
-        fail(`discovery.md: two scope entries on one line: ${line.trim()}`);
-      }
+      const scope = scopeOf(line);
+      if (!scope) fail(`discovery.md: this line under ## Scopes is not "- <scope> — <path> — <shape> — <purpose>": ${line.trim()}`);
       return scope ?? [];
     });
   if (discovered.length === 0) fail("discovery.md is missing or lists no scope under ## Scopes");

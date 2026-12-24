@@ -304,7 +304,9 @@ has findings, keep their IDs and number a new one above the highest in the file,
 
 **Not accepted:** any other heading level or shorthand (`### …`, `## ID · 🔴 · open`), severity or
 status repeated as a bullet in the body, a missing or repeated required field, or a `## ` section that
-is not a finding. Skipped checks go in `plan.md`, not here. With no `plan.md` (a domain skill run on
+is not a finding. The words confidence, deployment state, fix attempt, last checked and fingerprint are
+reserved for their labels: on any other line, in any spelling or markup, the gate refuses the file, so
+use other words in prose (certainty, live, an earlier try). Skipped checks go in `plan.md`, not here. With no `plan.md` (a domain skill run on
 its own), list them in the reply under "Skipped checks". A serious problem that belongs to another
 domain in the run also goes in the reply, never in this file, under "Seen outside this domain" with file,
 line and consequence; when that domain is not in the run (or the skill is used on its own), write it as a

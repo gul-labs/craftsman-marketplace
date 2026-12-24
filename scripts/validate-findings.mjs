@@ -10,10 +10,18 @@
 //   - findings-gate.md (the written checklist this script mirrors)
 // This script is read-only: it never rewrites, normalizes, or repairs a findings.md file.
 //
+// Labels. A label that starts a line has a space or nothing after it. The words confidence, deployment
+// state, fix attempt, last checked and fingerprint are reserved: outside fenced code and code spans, what
+// follows the label, or a whole line without one, must not spell them in its letters and digits, comments
+// included. So "**Technical:** the fix attempt failed" fails, as intended: write it another way or quote
+// it in code. Technical, Fix and What breaks are ordinary words: elsewhere they fail only when written as
+// a label, emphasised with a colon.
+//
 // Limit: it does not detect content deliberately packed inside another field's free text, where a
 // reader would see it as part of that field. Nor a label spelled with look-alike characters, split by
-// words, or written through a renderer feature this script does not model. And a finding whose
-// Deployment-state is left out altogether cannot be told from one that never needed it.
+// other words, quoted in code together with its value, or written through a renderer feature this script
+// does not model. And a finding whose Deployment-state is left out altogether cannot be told from one
+// that never needed it.
 //
 // Checks implemented (all six from the spec):
 //   1. Every finding heading matches the canonical `## ` heading grammar (severity + status,
@@ -267,71 +275,60 @@ function splitFindingBlocks(lines) {
 // prose like "this will require a **Fix:** eventually" from being misread as a label line.
 const LABEL_LINE_RE = /^\*\*[^*\n]+:\*\*/;
 
-// A label written any other way (listed, quoted, not bold, other punctuation or emphasis, further along a
-// line) is read by nothing below, so the field or the whole finding it belongs to would be passed over.
+// Rule A. Five labels change what is graded or verified, and their words are reserved: outside code, each
+// stands only as the label that starts its own line, at the margin. Anywhere else it fails, however it is
+// written or marked up, because the test is on the letters and digits alone.
 const CANONICAL_LABELS = [...REQUIRED_LABELS, CONFIDENCE_LABEL, DEPLOYMENT_STATE_LABEL, FIX_ATTEMPT_LABEL];
-
-// The labels that can change a grade or a status, and every label word the format has.
-const GRADING_WORDS = "confidence|deployment[-_ ]?state|fix[-_ ]attempt|fingerprint|last[-_ ]checked";
-const CAPITALISED_WORDS = "Confidence|Deployment[-_ ]?[Ss]tate|Fix[-_ ][Aa]ttempt|Fingerprint|Last[-_ ][Cc]hecked";
-const EMPHASIS = String.raw`(?<![\p{L}\p{N}])(?:\*\*|__|\*|_)\s*`;
-const CLOSING = String.raw`\s*(?:\*\*|__|\*|_)?\s*`;
-const PUNCTUATION = String.raw`(?::|=|\||—|–|→|->|\s-\s)`;
-const NOT_IN_A_WORD = String.raw`(?<![\p{L}\p{N}-])`;
-
-// Found anywhere on a line.
-const LABEL_ANYWHERE = [
-  // Emphasised and punctuated, in any case.
-  new RegExp(`${EMPHASIS}(?:what breaks[^:*_]*|technical|fix|severity|status)${CLOSING}:`, "iu"),
-  new RegExp(`${EMPHASIS}(?:${GRADING_WORDS})${CLOSING}${PUNCTUATION}`, "iu"),
-  // Capitalised as a label is: emphasised with nothing after it, or plain with punctuation.
-  new RegExp(String.raw`${EMPHASIS}(?:${CAPITALISED_WORDS})(?![\p{L}\p{N}-])`, "u"),
-  new RegExp(String.raw`${NOT_IN_A_WORD}(?:What breaks(?: \(plain language\))?|${CAPITALISED_WORDS})\s*${PUNCTUATION}`, "u"),
-];
-// A grading word, then one of its field's values with no word in between, whatever stands there instead.
-const LABEL_WITH_VALUE = new RegExp(
-  String.raw`${NOT_IN_A_WORD}(?:confidence[^\p{L}]*(?:${[...CONFIDENCE_VALUES].join("|")})` +
-    String.raw`|deployment[-_ ]?state[^\p{L}]*(?:active|pending|not-applicable|unverified-from-repo)` +
-    String.raw`|(?:fix[-_]attempt|last[-_]checked)[^\p{L}\p{N}]*\d{4}-\d{2}-\d{2})(?![\p{L}\p{N}-])`,
-  "iu",
-);
-// At the start of a line, plain and punctuated, in any case.
-const LABEL_AT_START = new RegExp(
-  String.raw`^(?:What breaks(?: \(plain language\))?|${GRADING_WORDS})\s*(?::|=|\||—|–|→|->|-\s)`,
-  "i",
-);
-const BARE_LABEL_WORD = new RegExp(`^[^\\p{L}]*(?:${GRADING_WORDS})[^\\p{L}]*$`, "iu");
+const lettersOf = (text) => text.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+const GUARDED_WORDS = [CONFIDENCE_LABEL, DEPLOYMENT_STATE_LABEL, FIX_ATTEMPT_LABEL, "**Fingerprint:**", "**Last-checked:**"].map(lettersOf);
 
 // What a reader sees of a line: links and images as their text (every reference form too), and no
-// footnote marks, strike-through marks, escaping backslashes or task boxes.
+// footnote marks or task boxes, which would split a word.
 function asShown(line) {
   let text = line.replace(/^\[[ xX]\]\s+/, "").replace(/\[\^[^\]]*\]/g, "");
   for (let before = ""; before !== text; ) {
     before = text;
     text = text.replace(/!?\[([^[\]]*)\](?:\((?:[^()]|\([^()]*\))*\)|\[[^[\]]*\])?/g, "$1");
   }
-  return text.replace(/~~/g, "").replace(/\\(?=[!-/:-@[-`{-~])/g, "");
+  return text;
 }
+
+const holdsGuardedWord = (line) =>
+  [line, asShown(line)].some((view) => GUARDED_WORDS.some((word) => lettersOf(view).includes(word)));
+
+// A code span quotes. One that holds nothing but such a word is the label itself in code font.
+const unquoted = (line) =>
+  line.replace(/(`+)((?:(?!\1)[^\n])+)\1/g, (span, ticks, inside) => (GUARDED_WORDS.includes(lettersOf(inside)) ? inside : " "));
+
+// Fenced code is a quotation too. A closing fence carries no text, and backticks after an opening one
+// make it a code span, not a fence.
+const withoutFences = (text) =>
+  text.replace(/^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})[\s\S]*?^ {0,3}\1[`~]* *$/gm, (found) => found.replace(/[^\n]/g, ""));
+
+// Technical, Fix and What breaks are ordinary words, so only the emphasised, punctuated form is a label.
+const COMMON_LABEL_RE = /(?<![\p{L}\p{N}])(?:\*\*|__|\*|_)\s*(?:what breaks[^:*_]*|technical|fix|severity|status)\s*(?:\*\*|__|\*|_)?\s*:/iu;
 
 // Whether a line holds a label other than the one it starts with, written as the format writes it.
 function hasStrayLabel(line) {
+  // The label that starts the line is set aside; what follows it, or the whole line, holds no such word.
+  const prefix = CANONICAL_LABELS.find((label) => line.startsWith(label));
+  const after = prefix ? line.slice(prefix.length) : line;
+  // "**Fix:**-attempt" would otherwise pass as the Fix label and a word of its own.
+  if (prefix && after && !after.startsWith(" ")) return true;
+  if (holdsGuardedWord(unquoted(after))) return true;
   const own = CANONICAL_LABELS.find((label) => lineStartsWithLabel(line, label));
-  const rest = asShown(own ? line.trimStart().slice(own.length) : unwrapMarkdownContainers(line));
-  const quiet = rest.replace(/`[^`]*`/g, "``");
-  if (!own && LABEL_AT_START.test(quiet)) return true;
-  // Code that names a label and says more is a quotation. A word or a value alone in code still reads.
-  const read = rest.replace(/`([^`]*)`/g, (span, inside) =>
-    new RegExp(GRADING_WORDS, "i").test(inside) && !BARE_LABEL_WORD.test(inside) ? "``" : inside,
-  );
-  return LABEL_ANYWHERE.some((shape) => shape.test(quiet)) || LABEL_WITH_VALUE.test(read);
+  const rest = own ? line.trimStart().slice(own.length) : unwrapMarkdownContainers(line);
+  return COMMON_LABEL_RE.test(asShown(rest).replace(/`[^`]*`/g, "``"));
 }
 
-// Whether a line of a comment holds a label, however written, or a finding heading.
+// Whether a line of a comment holds a label, however written, or a finding heading. No reader sees it,
+// so nothing there is a quotation.
 function holdsRecord(line) {
   const shown = unwrapMarkdownContainers(line);
   return (
+    holdsGuardedWord(shown) ||
     CANONICAL_LABELS.some((label) => shown.startsWith(label)) ||
-    hasStrayLabel(line) ||
+    COMMON_LABEL_RE.test(asShown(shown)) ||
     /· *severity\b/i.test(shown) ||
     (/^#{1,6}\s/.test(shown) && FINDING_SHAPED_RE.test(shown))
   );
@@ -597,7 +594,7 @@ function validateFindingsFile(filePath, scope, domain, workspaceDir) {
   for (const i of preambleErrors(lines, blocks[0]?.headingLineIdx ?? lines.length)) {
     addError(i, `unrecognized text before the first "## " finding heading: ${lines[i].trim()}`);
   }
-  lines.forEach((line, i) => {
+  withoutFences(content).split("\n").forEach((line, i) => {
     if (hasStrayLabel(line)) addError(i, `a label is written as the format shows, at the start of its own line: ${line.trim()}`);
   });
   for (const i of rawHtmlLines(content)) addError(i, `raw HTML outside a code span: ${lines[i].trim()}`);

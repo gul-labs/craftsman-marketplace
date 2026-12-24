@@ -112,7 +112,8 @@ auth, and authorization on each resource>
 One row per craft domain. In a monorepo, repeat the table for each scope, under a `## <scope>` heading
 that spells the scope as its folder under `audits/` does. A Verdict cell holds one of `applies`,
 `partial` or `N-A` and nothing else. In `discovery.md`, the Scopes section holds only
-`- <scope> — …` lines, one per scope, with the dash shown: a colon or a hyphen there is not read. Inside a purpose, write no `- word —`, ` - word - ` or ` - word:`: each reads as a second scope.
+`- <scope> — <path> — <shape> — <purpose>` lines at the margin, one per scope, each with exactly those
+three dashes: no field holds a dash of its own, ` - `, ` * ` or ` 1. `, and any other line in the section fails.
 
 ```markdown
 # Applicability
