@@ -85,7 +85,7 @@ Emit each gap once, under its owner:
 - `references/iac.md`: platform config files (Fly.io, Render, Railway, Vercel, Cloudflare), state,
   plan and apply in CI
 - `references/runtime-health.md`: probes, shutdown, pools by runtime, scheduled jobs and workers
-- `references/scale-resilience.md`: timeouts, retries, breakers, edge limits, load check
+- `references/scale-resilience.md`: function region, timeouts, retries, breakers, edge limits, load check
 
 ## Severity anchors
 

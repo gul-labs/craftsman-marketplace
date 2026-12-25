@@ -126,6 +126,13 @@ the browser fetches again. Give queries a `staleTime` above 0 for the same reaso
   `headers()`. Read the user id outside and hand it in as an argument. Identity that reaches it any other way (a
   module variable, a client bound to one user) is not in the key and leaks across users.
 - `unstable_cache` (older code) needs outer variables listed in `keyParts`.
+- **Keep revalidation on in development.** `next dev` also serves cached `fetch` results, so a write that
+  skips its invalidation can leave the old list on screen. The one exception is a memory problem you have
+  reproduced: many on-demand revalidations against a running `next dev` (a bulk edit, or another app calling a
+  revalidate route) growing the `next-server` process to many GB. It was seen in one project in July 2026 and
+  is not confirmed on current Next. Measure that process, then merge the burst into one call per path or
+  tag. If that is not enough, skip revalidation in that bulk path only, in development only, behind an opt-in
+  variable, and leave the variable off when testing cache behavior.
 
 ## Mutations
 

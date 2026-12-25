@@ -94,7 +94,7 @@ Read only the files your applicable items point to.
 - `references/validation.md`: parsing at the edge, coercion, unknown fields, body size, uploads
 - `references/error-contract.md`: error shape, codes, status codes, exception mapping
 - `references/side-effects.md`: ordering, outbox, idempotency, outside calls, jobs, schedules, email and SMS
-- `references/api-design.md`: handler and service split, collection limits, versioning, rate limiting
+- `references/api-design.md`: handler and service split, collection limits, growth, versioning, rate limiting
 
 ## Severity in this domain
 
