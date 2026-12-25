@@ -15,6 +15,7 @@ response. That keeps business rules testable without HTTP and gives authorizatio
 - [Service function example](#service-function-example)
 - [Routes and responses](#routes-and-responses)
 - [Collections need a maximum](#collections-need-a-maximum)
+- [What fails first at ten times the load](#what-fails-first-at-ten-times-the-load)
 - [Changing a published API](#changing-a-published-api)
 - [Rate limiting](#rate-limiting)
 - [Rate limiter example](#rate-limiter-example)
@@ -107,6 +108,35 @@ whole table in one request. Every list that grows has a default and a maximum pa
   `supabase/config.toml` configures the local stack, so the hosted value is `unverified-from-repo`.
 
 This skill records the missing limit. `craft-db` records the slow query or missing index behind it.
+
+## What fails first at ten times the load
+
+Ask this when designing something meant to grow: at ten times the tenants or the data, which query, pool or
+hot row fails first? Name one and its reason. In an audit, future scale alone is not a finding.
+
+- **Query:** its cost grows with the table, not with the page (`craft-db` → `indexing.md`).
+- **Pool:** connections per instance times instances passes the limit (`craft-db` →
+  `connection-pooling.md`).
+- **Hot row:** one row that every request updates, such as a tenant's counter or running total. Each writer
+  holds its lock until commit, so the others queue. Update it last, in a short transaction. If that is not
+  enough and the total may lag, insert one row per event and sum them in a job.
+
+Where a limit must be exact, keep the single row and put the limit in the `UPDATE` itself. The lock alone does
+not enforce it: two requests can both read 9, both find it under a cap of 10, and take the count to 11.
+
+```sql
+-- Postgres, READ COMMITTED: a writer that waited re-checks WHERE against the committed row
+UPDATE tenant_usage
+SET    used = used + $2
+WHERE  tenant_id = $1 AND $2 <= cap - used
+RETURNING used;
+```
+
+Validate `$2` as positive, and keep `used` and `cap` non-negative with a `CHECK`: then `cap - used` cannot
+overflow, as `used + $2` can. **Zero rows means the amount was not reserved:** stop, roll back, and answer with
+the limit error; if the row may not exist yet, tell that case apart. Run it in the same transaction as the
+write it guards, so a rollback gives the amount back. Under `REPEATABLE READ` or stricter the waiting writer
+fails with `40001` instead, and the whole transaction is retried.
 
 ## Changing a published API
 

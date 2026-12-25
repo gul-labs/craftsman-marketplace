@@ -13,6 +13,7 @@ request, function and health-check timeouts are this skill's.
 ## Contents
 
 - [Identify the runtime](#identify-the-runtime)
+- [Distance to the database](#distance-to-the-database)
 - [Timeouts](#timeouts)
 - [Retries](#retries)
 - [Circuit breakers](#circuit-breakers)
@@ -35,14 +36,34 @@ CDK Lambda definitions, `sst.config.ts`, `supabase/functions/`, `fly.toml`, `ren
 projects) and Workers isolates run several requests in one process, so another user's request can
 read it. Caching clients and configuration there is fine.
 
+## Distance to the database
+
+A function far from its database pays the round trip on every query, which looks like slow queries. Check
+this before building caches or precomputed tables:
+
+- **Match the function's region to the database's.** On Vercel, functions in a new project default to `iad1`
+  (Washington, D.C.) wherever the database is; the Edge runtime instead runs near the visitor, which can be
+  far from the database. Set `regions` in `vercel.json` or the function region in the dashboard
+  ([Vercel's region docs](https://vercel.com/docs/functions/configuring-functions/region), checked 2026-12).
+- **Measure from the deployed staging environment, against the staging database:** time `SELECT 1` through
+  the app's pool, then one representative read-only query. Where the call is metered (function compute, or a
+  database that bills for waking), get the owner's authorization first. A laptop measures its own distance to
+  the database, and a preview deployment may lack staging's variables or database.
+
 ## Timeouts
 
 Set one on every outbound call; many clients wait indefinitely by default.
 
 - `fetch`: `signal: AbortSignal.timeout(5_000)`. SDKs and other clients have their own options; use
   the one the repo's client documents, for both connecting and responding.
-- Keep it shorter than the platform's request limit, so the app can answer with an error instead of
-  being killed.
+- Keep it shorter than the effective request deadline, so the app can answer with an error instead of being
+  cut off. That deadline is the shortest limit on the path: the function's own, or a gateway, proxy or client
+  in front that gives up sooner. Dependency calls made one after another, their retries and the waits between
+  them share it, so their total has to fit below it with time left to respond.
+- On Vercel the function's limit is `maxDuration`, which can be at or below the plan's maximum; a function that
+  reaches it before responding returns a 504 instead of your error
+  ([Vercel's duration docs](https://vercel.com/docs/functions/configuring-functions/duration), checked
+  2026-12). Where to set it: `iac.md`.
 - Databases: a server-side statement timeout on the role, plus a separate connection-acquire
   timeout (`craft-db` → `connection-pooling.md`; a transaction pooler can drop or leak session
   settings).

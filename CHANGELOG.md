@@ -22,6 +22,30 @@ may still land in MINOR while the project settles). `1.0.0` is reserved for the 
 and workflow are considered stable enough to commit to strict SemVer against the trigger surface,
 not a synonym for "public."
 
+## [Unreleased]
+
+`craftsman`, PATCH: guidance added to existing references; no trigger, reference file or findings format
+changes.
+
+### Added
+
+- `craft-infra` `scale-resilience.md`: match the function region to the database's, and measure with a
+  read-only query on staging (authorized first when metered) before building caches; keep the total of
+  dependency calls and retries below the effective request deadline, with `maxDuration` at or below the
+  plan's maximum.
+- `craft-db` `indexing.md`: a `pg_trgm` GIN index for `ILIKE '%term%'`, with the extension and the concurrent
+  build as separate migration steps.
+- `craft-db` `access-patterns.md`: `limit + 1`, kept within the row cap, instead of a count before the list;
+  `reltuples` for authorized platform-wide estimates only; and a short list of Drizzle relational-query
+  mistakes, the 1.0 `defineRelations` change included.
+- `craft-observability` `otel-integration.md`: one instrumentation path per signal for `pg`, how to wrap its
+  queries by hand without breaking any query form, and a check that a breaker or timeout wrapper has real
+  callers before its "healthy" state is trusted.
+- `craft-frontend` `data-fetching.md`: keep on-demand revalidation on in development; skip it only in a bulk
+  path with a reproduced `next-server` memory problem.
+- `craft-backend` `api-design.md`: which query, pool or hot row fails first at ten times the load, and a
+  conditional `UPDATE` for a limit that must be exact.
+
 ## [0.12.0] (2026-12-24)
 
 Marketplace `0.12.0`; `craftsman` moves to `0.8.0`.

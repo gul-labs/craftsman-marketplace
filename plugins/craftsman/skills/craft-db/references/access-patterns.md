@@ -18,6 +18,7 @@ depends on who can reach the database, so settle that first.
 - [Query shape](#query-shape): column selection, N+1, pagination
 - [Keyset cursor queries](#keyset-cursor-queries)
 - [Raw SQL in Drizzle](#raw-sql-in-drizzle)
+- [Relational queries in Drizzle](#relational-queries-in-drizzle)
 - [Writes: updates and deletes](#writes-updates-and-deletes)
 - [Quick-reject checklist](#quick-reject-checklist)
 
@@ -298,6 +299,20 @@ Every list that can grow has a limit. `supabase-js` returns at most 1,000 rows b
 (`api.max_rows`) with no error, so an unpaged read used for a mailing or an export silently skips
 people. Page it with `.range()` and a stable order.
 
+**Do not run a count before the list just to know whether another page exists:** it adds a round trip and
+a full count. Fetch `limit + 1` rows, return `limit`, and treat the extra row as "there is more". The next
+cursor comes from the last row you return, not from the extra one.
+
+**Keep `limit + 1` within the row cap.** With a page size of 1,000 under a cap of 1,000, the extra row never
+arrives and the list ends early with no error. The largest page is the effective cap minus one: 999 at
+Supabase's default. Check the hosted project's own setting.
+
+**Approximate totals are for platform-wide reporting only.** `SELECT reltuples FROM pg_class WHERE oid =
+'public.orders'::regclass` reads the planner's estimate without a count. It covers every tenant's rows,
+soft-deleted ones included, and row-level security does not scope it, so serve it only to staff authorized
+to see the whole platform, never to a tenant's own admin. Label it approximate, and show `-1` as unknown,
+not as a number. `VACUUM`, `ANALYZE` and a few DDL commands such as `CREATE INDEX` refresh it.
+
 `OFFSET n` reads and throws away `n` rows, so deep pages get slower, and rows shift between pages while
 people write. It is fine for bounded lists, admin tables and page-number interfaces. For feeds and lists
 that will reach many thousands of rows, use a keyset cursor:
@@ -360,6 +375,22 @@ db.update(dossiers)
 
 Where a column object cannot be used, write the physical name (`dossier_id`). In a repo with several
 Postgres schemas, qualify raw table names: `schema.md` "Multi-schema repos and search_path".
+
+---
+
+## Relational queries in Drizzle
+
+- **`db.query.invoices` is undefined** (0.x): the key is the name the table has in the `schema` object, not
+  the SQL table name, so `{ billingInvoices: invoices }` gives `db.query.billingInvoices`. Check that key
+  first, then that the client was created with `drizzle(pool, { schema })` and that `schema` includes the table.
+- **`with: { … }` fails although the foreign key exists:** `.references()` creates the database constraint;
+  the relational API reads only declared relations. Declare both, and in 0.x export the `relations()` from
+  `schema` too.
+- **Moving to Drizzle 1.0:** check the installed version first; on 0.x the two points above apply unchanged.
+  In the 1.0 release candidate, `defineRelations(schema, (r) => …)` replaces the per-table `relations()`,
+  and the client takes `drizzle(pool, { relations })` instead of `{ schema }`. Its database drivers no longer
+  support the old form, so convert in the same change as the upgrade:
+  [Drizzle's guide](https://orm.drizzle.team/docs/relations-v1-v2) (checked 2026-12, at rc.5).
 
 ---
 

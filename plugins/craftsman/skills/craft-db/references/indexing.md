@@ -14,6 +14,7 @@ planner uses it, and never remove one that also enforces a rule.**
 - [Covering indexes](#covering-indexes)
 - [Partial indexes](#partial-indexes)
 - [GIN indexes for JSONB](#gin-indexes-for-jsonb)
+- [Substring search with ILIKE](#substring-search-with-ilike)
 - [When not to index](#when-not-to-index)
 - [Removing an index safely](#removing-an-index-safely)
 - [Bloat](#bloat)
@@ -123,6 +124,30 @@ key-exists operators `?`, `?|` and `?&`; use it when you need those. GIN is cost
 
 ---
 
+## Substring search with ILIKE
+
+A B-tree cannot serve a pattern that starts with a wildcard, such as `ILIKE '%term%'`. A trigram GIN index
+can. It takes two migration steps, in this order:
+
+```sql
+-- Postgres, step 1: an ordinary migration
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+```
+
+```sql
+-- Postgres, step 2: its own file, registered as non-transactional
+CREATE INDEX CONCURRENTLY idx_clients_name_trgm ON clients USING GIN (name gin_trgm_ops);
+```
+
+In one file, a runner that wraps it in a transaction fails on `CONCURRENTLY`. How to register the second step
+and recover from a failed build: `migrations.md`, "Building indexes on a live table".
+
+A term with no extractable trigram scans the whole index. Only letters and digits count, so ask for at least
+three in a row, not three characters: `'---'` has none. Keep the tenant condition in the query and its own
+index beside this one; Postgres can combine the two. On a small table, accept the scan.
+
+---
+
 ## When not to index
 
 - A column with few distinct values, by itself. Use a partial index.
@@ -188,4 +213,5 @@ on a busy table, not from a repo audit.
 | Index on a boolean alone | Partial index |
 | Exact duplicate index | Drop the one that backs no constraint |
 | Partial index whose condition the query does not repeat | Match the query, or use a full index |
+| B-tree index meant to speed up `ILIKE '%term%'` | `pg_trgm` GIN index, or none on a small table |
 | Index for a query not in the code | Leave it out |

@@ -157,6 +157,23 @@ export function chargeInvoice(invoiceId: string) {
 - Ids are fine on spans and belong there, unlike on metric labels. Personal data belongs in neither.
 - Use the stable names `db.system.name` and `db.query.text`. `db.system` and `db.statement` are the older
   ones. Record parameterized SQL, not the values.
+- **One instrumentation path per signal for `pg`.** `@opentelemetry/instrumentation-pg` already creates a span
+  for each `client.query`; a wrapper that creates spans as well records every query twice. Use the package for
+  spans, and wrap by hand only for a signal nothing else records, such as a slow-query log.
+- **Wrapping `pg` by hand:** wrap `client.query` once per client, in `pool.on('connect')`. That covers
+  transactions, which run on a checked-out client, and `pool.query`, which calls `client.query` itself;
+  wrapping both counts those queries twice. Keep every form the project uses working: call the original with
+  the same `this` and arguments, a timed callback being the only substitution, and return exactly what it
+  returns.
+  - The first argument is a string, a `QueryConfig` (what Drizzle passes) or a submittable object such as
+    `pg-cursor`. Read the text from the first two.
+  - With no callback, `query` returns a promise: observe it without replacing it, and handle the rejection on
+    your own branch. With a callback, as `pool.query` calls it, it returns nothing: substitute
+    a callback that records the time, then calls the original with the receiver and arguments it was given.
+    Where the callback sits on the `QueryConfig`, put the substitute on a shallow copy, `{ ...config, callback }`.
+    Never change the caller's object: a reused config would be wrapped again on every call.
+  - A submittable is returned itself, not a promise. Pass it through untouched, and time it from its own
+    events or callback only if you need to.
 
 ---
 
@@ -219,6 +236,11 @@ app.get('/ready', async (_req, res) => {
 ```
 
 Log on the change of state, or rate-limit the line, because a probe runs every few seconds.
+
+**A "healthy" state proves nothing until something feeds it.** Before you trust or show the state of a
+circuit breaker, timeout wrapper or leak tracker, search for its real callers. With none, it stays "closed,
+0 failures" through an outage and misleads whoever is debugging. Put it on the real call path, or delete it
+and stop reporting it.
 
 ---
 
