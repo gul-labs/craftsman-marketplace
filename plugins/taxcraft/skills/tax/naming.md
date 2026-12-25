@@ -2,6 +2,16 @@
 
 Every slug and filename the skill writes or expects. Referenced by `init.md`, `migrate.md`, `intake.md`, and every sub-skill that emits files. Do not duplicate these rules elsewhere.
 
+## Contents
+
+- [Folder slugs](#folder-slugs)
+- [Slug registry (`workspace-profile/slugs.md`)](#slug-registry-workspace-profileslugsmd)
+- [`<scope>` / `<scope-root>` shorthand](#scope--scope-root-shorthand)
+- [Document filenames (canonical)](#document-filenames-canonical)
+- [Collision rules](#collision-rules)
+- [Parsed cache slugs](#parsed-cache-slugs)
+- [Cross-workspace K-1 references](#cross-workspace-k-1-references)
+
 ## Folder slugs
 
 | Scope | Slug form | Example |

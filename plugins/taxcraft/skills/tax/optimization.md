@@ -9,6 +9,15 @@ Use for: "find tax leakage", "optimize my taxes", "what am I missing", entity /
 intercompany structuring reviews, audit-defense gap analysis, or router item 10
 when the ask is a review rather than a single named strategy.
 
+## Contents
+
+- [Inputs](#inputs)
+- [Analysis frame (per material strategy)](#analysis-frame-per-material-strategy)
+- [Position classification + doctrine stress-test](#position-classification--doctrine-stress-test)
+- [Adversarial pass (mandatory, per recommendation)](#adversarial-pass-mandatory-per-recommendation)
+- [Output format](#output-format)
+- [Persistence](#persistence)
+
 ## Inputs
 
 Everything in `strategy.md` → Inputs, plus for each in-scope taxpayer:

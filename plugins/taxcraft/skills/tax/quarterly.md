@@ -5,6 +5,17 @@ installments, corporate §6655 installments, entity quarterly-close outputs, and
 separately applicable state estimates. It does not authorize journal posting,
 filing, portal use, or payment.
 
+## Contents
+
+- [Entry gates](#entry-gates)
+- [Periods are method-specific](#periods-are-method-specific)
+- [Individual installments — §6654](#individual-installments--6654)
+- [Corporate installments — §6655](#corporate-installments--6655)
+- [Entity-classification gates](#entity-classification-gates)
+- [Quarterly close flow](#quarterly-close-flow)
+- [Recommendation contract](#recommendation-contract)
+- [Artifacts](#artifacts)
+
 ## Entry gates
 
 1. Resolve taxpayer/entity, tax classification, tax year, fiscal-year start and

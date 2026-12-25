@@ -8,6 +8,19 @@ The bundled `rules/*.json` files are curated inputs, not self-authenticating
 authority. Never treat the presence of a value in a rules file as proof that it
 is current or applicable.
 
+## Contents
+
+- [Required result](#required-result)
+- [Run-specific authority](#run-specific-authority)
+- [Authority status](#authority-status)
+- [Point-of-use verification](#point-of-use-verification)
+- [Source hierarchy](#source-hierarchy)
+- [Rules-file contract](#rules-file-contract)
+- [Freshness: bundled values expire](#freshness-bundled-values-expire)
+- [Regression fixtures for qualitative propositions](#regression-fixtures-for-qualitative-propositions)
+- [Failure behavior](#failure-behavior)
+- [Qualitative propositions (not just values)](#qualitative-propositions-not-just-values)
+
 ## Required result
 
 For every rule actually used, record:

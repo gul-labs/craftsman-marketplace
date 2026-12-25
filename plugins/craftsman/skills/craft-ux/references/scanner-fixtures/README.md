@@ -4,6 +4,11 @@ Known-good and known-bad lines for the scanner in `../token-audit.md` → Buildi
 prove two things a regex review misses: that each check still fires, and that the exemptions work on
 the scanner's real output. Run this whenever you edit a check.
 
+## Contents
+
+- [Self-test](#self-test)
+- [Fixtures](#fixtures)
+
 ## Self-test
 
 The block builds a tiny project in a scratch directory, copies the scanner out of `token-audit.md`,

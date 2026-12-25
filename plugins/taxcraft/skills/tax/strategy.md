@@ -4,6 +4,14 @@ Goal: identify tax-saving opportunities given the taxpayer's profile, and run sc
 
 For a full optimization review (multi-entity sweep, doctrine stress-tests, adversarial pass, documentation matrices), also load `optimization.md` — it layers the deep-dive rigor on top of this catalog.
 
+## Contents
+
+- [Inputs](#inputs)
+- [Strategy Catalog (match to profile)](#strategy-catalog-match-to-profile)
+- [Scenario Runner](#scenario-runner)
+- [Year-End Checklist Template](#year-end-checklist-template)
+- [When to Pump the Brakes](#when-to-pump-the-brakes)
+
 ## Inputs
 - `workspace-profile/owner.md`, `workspace-profile/entities-index.md` — scope awareness
 - `individual/profile.md` + `individual/carryforwards.json` — individual-level facts

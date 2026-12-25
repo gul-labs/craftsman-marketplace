@@ -17,6 +17,18 @@ Load only the references needed for the run:
 - `quarterly.md` for §6654/§6655 installment mechanics or state estimates;
 - applicable state modules only for state components.
 
+## Contents
+
+- [1. Resolve the run](#1-resolve-the-run)
+- [2. Operating modes](#2-operating-modes)
+- [3. Separate status axes](#3-separate-status-axes)
+- [4. Failure precedence](#4-failure-precedence)
+- [5. Evidence and close gates](#5-evidence-and-close-gates)
+- [6. Computation and recommendation](#6-computation-and-recommendation)
+- [7. Canonical artifacts](#7-canonical-artifacts)
+- [8. Payment boundary](#8-payment-boundary)
+- [9. Release checks](#9-release-checks)
+
 ## 1. Resolve the run
 
 Record before loading private data:

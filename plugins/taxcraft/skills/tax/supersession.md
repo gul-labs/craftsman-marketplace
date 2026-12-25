@@ -6,6 +6,18 @@ for computed runs and parsed documents respectively. This file owns everything e
 operative file may contain, when a change needs a memo, what is kept, what is pruned, and the
 order of operations. Do not duplicate these rules elsewhere.
 
+## Contents
+
+- [Why this file exists](#why-this-file-exists)
+- [1. Operative files and records](#1-operative-files-and-records)
+- [2. The rule for operative files](#2-the-rule-for-operative-files)
+- [3. Correction or decision](#3-correction-or-decision)
+- [4. Decision memos](#4-decision-memos)
+- [5. Order of operations](#5-order-of-operations)
+- [6. Retain or prune](#6-retain-or-prune)
+- [7. Registers](#7-registers)
+- [8. What the doctor flags](#8-what-the-doctor-flags)
+
 ## Why this file exists
 
 Without version control, agents preserve by annotating: a `§0a Update (date)` block prepended

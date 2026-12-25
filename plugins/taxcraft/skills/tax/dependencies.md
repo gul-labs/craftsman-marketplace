@@ -11,6 +11,16 @@ validator die on ImportError, and a stack trace reads like noise; a missing
 blob. Both look like "something went wrong" rather than "the number you are
 about to rely on was never checked."
 
+## Contents
+
+- [The one command](#the-one-command)
+- [Rules (STRICT)](#rules-strict)
+- [Layer 0 — the skill itself](#layer-0--the-skill-itself)
+- [Layer 1 — poppler (required for every PDF)](#layer-1--poppler-required-for-every-pdf)
+- [Layer 2 — validator packages (required for every artifact gate)](#layer-2--validator-packages-required-for-every-artifact-gate)
+- [Layer 3 — optional, probed at point of use](#layer-3--optional-probed-at-point-of-use)
+- [When the user declines](#when-the-user-declines)
+
 ## The one command
 
 Run this before the first request that touches a PDF or a validator:

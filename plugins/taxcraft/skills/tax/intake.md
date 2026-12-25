@@ -5,6 +5,19 @@ Goal: canonicalize inbound filenames, parse documents, update the scope's `tax-s
 
 Owns orchestration only. Naming rules → `naming.md`. PDF read + cache index + JSON schemas → `parsing.md`.
 
+## Contents
+
+- [Privilege Exclusion (STRICT)](#privilege-exclusion-strict)
+- [Entry](#entry)
+- [Drop-Zone Mode (`_intake/`)](#drop-zone-mode-_intake)
+- [Inputs by Scope](#inputs-by-scope)
+- [Flow](#flow)
+- [Parsed document schemas](#parsed-document-schemas)
+- [Entity-Specific Intake Notes](#entity-specific-intake-notes)
+- [Receipt Intake Rules](#receipt-intake-rules)
+- [Missing-Doc Workflow](#missing-doc-workflow)
+- [After Ingest](#after-ingest)
+
 ## Privilege Exclusion (STRICT)
 
 Any path containing `privileged` (e.g. `*attorney-client-privileged*`) is excluded from scanning, parsing, caching, and summarization — privilege-waiver risk. Only touch such paths on explicit user instruction inside that matter's own persona folder, where the workspace defines one. See SKILL.md → "Privacy & redaction".

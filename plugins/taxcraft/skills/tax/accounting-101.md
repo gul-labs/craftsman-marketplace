@@ -2,6 +2,18 @@
 
 Primer on how professional bookkeeping and tax work are organized — what lives where, and why. Read once. Re-read whenever the folder structure feels arbitrary; it isn't.
 
+## Contents
+
+- [The three timelines](#the-three-timelines)
+- [AICPA framing — "permanent file" vs "current file"](#aicpa-framing--permanent-file-vs-current-file)
+- [Folder-to-concept mapping (entity scope)](#folder-to-concept-mapping-entity-scope)
+- [The data flow](#the-data-flow)
+- [Non-cash transactions — the second source of truth](#non-cash-transactions--the-second-source-of-truth)
+- [Why `books/` has no FY subfolder](#why-books-has-no-fy-subfolder)
+- [Common confusions](#common-confusions)
+- [CPA / audit handoff](#cpa--audit-handoff)
+- [Not in the textbooks — workspace-specific conventions](#not-in-the-textbooks--workspace-specific-conventions)
+
 ## The three timelines
 
 Real bookkeeping has three separate clocks. Conflating them is the #1 source of confusion for self-prepared entities.

@@ -2,6 +2,14 @@
 
 Owns: PDF read rules, parsed-cache index format, TTL classes, and per-doctype JSON schemas. Referenced by `init.md` (prior-return extraction) and `intake.md` (ongoing ingestion). Do not duplicate these rules elsewhere.
 
+## Contents
+
+- [Privilege Exclusion (STRICT)](#privilege-exclusion-strict)
+- [PDF read discipline (NEVER violate)](#pdf-read-discipline-never-violate)
+- [Parsed-cache index](#parsed-cache-index)
+- [Parsed JSON schemas](#parsed-json-schemas)
+- [Name-level verification (on every parse)](#name-level-verification-on-every-parse)
+
 ## Privilege Exclusion (STRICT)
 
 Never parse, cache, or summarize any file under a path containing `privileged` (e.g. `*attorney-client-privileged*`). Privilege-waiver risk. Only proceed on explicit user instruction inside that matter's own persona. See SKILL.md → "Privacy & redaction".

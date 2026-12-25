@@ -4,6 +4,13 @@ Audit-defense layer between raw source documents and P&L / balance-sheet generat
 
 Owns methodology, aging, and sign-off. Naming → `naming.md`. Inputs come from parsed cache per `parsing.md`.
 
+## Contents
+
+- [When to run (by scope)](#when-to-run-by-scope)
+- [Rec types](#rec-types)
+- [Reconciling-item aging](#reconciling-item-aging)
+- [Sign-off rule](#sign-off-rule)
+
 ## When to run (by scope)
 
 | Close | Recs required |

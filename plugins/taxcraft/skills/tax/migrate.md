@@ -4,6 +4,19 @@ Convert a legacy workspace (ad-hoc folders, vendor-supplied filenames) into the 
 
 **Never move or rename silently.** Every batch is dry-run → approval → execute → verify.
 
+## Contents
+
+- [Inputs](#inputs)
+- [Phase M1 — Scan](#phase-m1--scan)
+- [Phase M2 — Folder migration map](#phase-m2--folder-migration-map)
+- [Phase M3 — Slug registry seed](#phase-m3--slug-registry-seed)
+- [Phase M4 — File rename map](#phase-m4--file-rename-map)
+- [Phase M5 — Parsed cache rebuild](#phase-m5--parsed-cache-rebuild)
+- [Phase M6 — Pointer migration (cross-workspace K-1s)](#phase-m6--pointer-migration-cross-workspace-k-1s)
+- [Sync-conflict & duplicate sweep](#sync-conflict--duplicate-sweep)
+- [Phase M6b — Stock-issuance artifact migration (schema break, taxcraft 0.2.0)](#phase-m6b--stock-issuance-artifact-migration-schema-break-taxcraft-020)
+- [Phase M7 — Verification](#phase-m7--verification)
+
 ## Inputs
 
 - `layout.md` — target layout

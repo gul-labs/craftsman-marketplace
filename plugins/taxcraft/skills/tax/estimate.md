@@ -6,6 +6,15 @@ status, and payment boundaries. Installment mechanics live in `quarterly.md`.
 
 This module does not authorize file writes or payment activity.
 
+## Contents
+
+- [Entry gates](#entry-gates)
+- [Field-state contract](#field-state-contract)
+- [Form-line computation order](#form-line-computation-order)
+- [Required computation identities](#required-computation-identities)
+- [Output contract](#output-contract)
+- [Special routing](#special-routing)
+
 ## Entry gates
 
 Before computing:

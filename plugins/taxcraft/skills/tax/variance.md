@@ -10,6 +10,16 @@ do not label a raw two-month-versus-three-month change as a business driver.
 When prior value is zero, negative, or missing, report `NEW`, `NM`, or `UNKNOWN`
 instead of an infinite or misleading percentage.
 
+## Contents
+
+- [When to run](#when-to-run)
+- [Decomposition](#decomposition)
+- [Materiality thresholds (default)](#materiality-thresholds-default)
+- [Narrative](#narrative)
+- [Tax-specific risk triggers (run on every flagged line)](#tax-specific-risk-triggers-run-on-every-flagged-line)
+- [Output format](#output-format)
+- [Carryforward to estimate](#carryforward-to-estimate)
+
 ## When to run
 
 | Scope | Comparisons |

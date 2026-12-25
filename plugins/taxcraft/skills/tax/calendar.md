@@ -6,6 +6,18 @@ Use this file when the user asks for upcoming deadlines, overdue items, renewals
 
 This is a read-only projection layer. It computes views from canonical source files and rules. It is not a registry of entity facts.
 
+## Contents
+
+- [Source-of-Truth Boundaries](#source-of-truth-boundaries)
+- [Output Modes](#output-modes)
+- [Required Preflight](#required-preflight)
+- [Deadline Categories](#deadline-categories)
+- [Status Classification](#status-classification)
+- [Action Items](#action-items)
+- [Generated Snapshots](#generated-snapshots)
+- [External Site Rules](#external-site-rules)
+- [Report Shape](#report-shape)
+
 ## Source-of-Truth Boundaries
 
 Do not copy canonical facts into this file.

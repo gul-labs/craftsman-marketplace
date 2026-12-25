@@ -8,6 +8,24 @@ documents do we need?” audit, start with `scenarios/corporate-records.md`; thi
 file supplies only the state-law, intake, and drafting branch it requests.
 **Does not file** with agencies or execute documents.
 
+## Contents
+
+- [Why Governance Matters](#why-governance-matters)
+- [Scope](#scope)
+- [State-Parameterization](#state-parameterization)
+- [Preflight (governance audit)](#preflight-governance-audit)
+- [Baseline Compliance Checklist (per entity)](#baseline-compliance-checklist-per-entity)
+- [Conflicting-Interest Transactions in Owner-Controlled Entities](#conflicting-interest-transactions-in-owner-controlled-entities)
+- [Document Intake (post-filing)](#document-intake-post-filing)
+- [Authority Chains and Drafting Integrity](#authority-chains-and-drafting-integrity)
+- [Document Drafting Patterns](#document-drafting-patterns)
+- [Output Files](#output-files)
+- [BOI current-rule branch](#boi-current-rule-branch)
+- [Corporate-Veil Discipline Audit](#corporate-veil-discipline-audit)
+- [Multi-State Compliance](#multi-state-compliance)
+- [Red Flags Requiring Counsel Referral](#red-flags-requiring-counsel-referral)
+- [Always End With](#always-end-with)
+
 ## Why Governance Matters
 
 For a sole-shareholder or closely-held entity, governance is **audit defense**:

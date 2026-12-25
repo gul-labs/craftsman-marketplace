@@ -5,6 +5,17 @@ First-time setup of a tax/business workspace. Triggered when SKILL.md router fin
 
 Target layout: see `layout.md`. Naming conventions: see `naming.md`. PDF/parse rules: see `parsing.md`. Legacy workspace migration: see `migrate.md`.
 
+## Contents
+
+- [Pre-flight](#pre-flight)
+- [Phase 1 — Discover the Landscape](#phase-1--discover-the-landscape)
+- [Phase 2 — Deep-Read Prior Returns](#phase-2--deep-read-prior-returns)
+- [Phase 3 — Draft the Workspace Profile](#phase-3--draft-the-workspace-profile)
+- [Phase 4 — Scaffold the Workspace](#phase-4--scaffold-the-workspace)
+- [Phase 5 — Pick an Active Scope](#phase-5--pick-an-active-scope)
+- [Phase 6 — Hand Off](#phase-6--hand-off)
+- [Re-Init / Profile Refresh](#re-init--profile-refresh)
+
 ## Pre-flight
 
 1. Confirm cwd is intended as a tax/business workspace (look for year-named folders, `Entities/` or entity-named folders, `business-info.md`). Ask if ambiguous.

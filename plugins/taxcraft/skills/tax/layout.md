@@ -2,6 +2,13 @@
 
 Loaded by `init.md` and `migrate.md` only. Not needed in steady state — `CLAUDE.md` pointer map is the working reference once the workspace exists.
 
+## Contents
+
+- [Tree](#tree)
+- [Regarded vs. disregarded (critical)](#regarded-vs-disregarded-critical)
+- [Individual structure is conditional](#individual-structure-is-conditional)
+- [Accounts are account-level, not year-level](#accounts-are-account-level-not-year-level)
+
 ## Tree
 
 ```
